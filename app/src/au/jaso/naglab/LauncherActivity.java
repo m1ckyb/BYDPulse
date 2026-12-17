@@ -59,8 +59,8 @@ public class LauncherActivity extends Activity {
     private TextView powerValTv, chargeTitleTv, chargeEtaTv, tripStripTv;
     private PowerMeterView powerMeter;
     private BatteryViews.Bar chargeBar;
-    private LinearLayout tpTileFl, tpTileFr, tpTileRl, tpTileRr;
-    private TextView tpFl, tpFr, tpRl, tpRr;
+    private LiveViews.TyreCar tyreCar;
+    private TextView liveMiniVal;
     private List<Trips.Trip> cachedTrips;
     private int cachedTripsVer = -1;
 
@@ -276,7 +276,9 @@ public class LauncherActivity extends Activity {
 
         dateTv = txt("Wed, 2 Dec", 14, BrandConfig.SUB, false);
 
-        // Driver Profiles button (opens profile switcher modal)
+        // Live Gauges quick button + Driver Profiles button
+        TextView liveBtn = topActionBtn("Live", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT,
+                () -> startActivity(new Intent(this, LiveActivity.class)));
         driverBtn = topActionBtn("👤 Drivers", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, this::showDriverModal);
 
         if (portrait) {
@@ -292,6 +294,7 @@ public class LauncherActivity extends Activity {
             row1.addView(clockTv);
             row1.addView(dateTv);
             row1.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+            addPill(row1, liveBtn);
             addPill(row1, driverBtn);
             wrap.addView(row1, new LinearLayout.LayoutParams(-1, -2));
 
@@ -320,6 +323,7 @@ public class LauncherActivity extends Activity {
         bar.addView(dateTv);
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
+        addPill(bar, liveBtn);
         addPill(bar, pillMode);
         addPill(bar, pillRegen);
         addPill(bar, pill12v);
@@ -355,48 +359,44 @@ public class LauncherActivity extends Activity {
 
     private View buildTelemetryCard() {
         LinearLayout c = card();
+        c.setOrientation(portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
 
-        // Top row: Hero SoC + Range on left, Speed/Gear + Cabin/Shade on right
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        // Left column (or top section in portrait): Battery & Range + Power/Charge + Climate & Live tiles
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout socBox = new LinearLayout(this);
-        socBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout hdrRow = new LinearLayout(this);
+        hdrRow.setOrientation(LinearLayout.HORIZONTAL);
+        hdrRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView batLbl = txt("BATTERY & RANGE", 11, BrandConfig.SUB, true);
+        batLbl.setLetterSpacing(0.1f);
+        heroSpeed = txt("PARKED", 14, BrandConfig.ACCENT, true);
+        heroSpeed.setGravity(Gravity.END);
+        hdrRow.addView(batLbl, new LinearLayout.LayoutParams(0, -2, 1f));
+        hdrRow.addView(heroSpeed, new LinearLayout.LayoutParams(-2, -2));
+        left.addView(hdrRow, new LinearLayout.LayoutParams(-1, -2));
+
         LinearLayout socRow = new LinearLayout(this);
         socRow.setGravity(Gravity.BOTTOM);
-        heroSoc = txt("—%", 44, BrandConfig.TEXT, true);
+        socRow.setPadding(0, dp(2), 0, 0);
+        heroSoc = txt("—%", 42, BrandConfig.TEXT, true);
         heroSoc.setIncludeFontPadding(false);
         socRow.addView(heroSoc);
-        heroRange = txt("— km", 20, BrandConfig.ACCENT_TEXT, true);
-        heroRange.setPadding(dp(12), 0, 0, dp(6));
+        heroRange = txt("— km", 19, BrandConfig.ACCENT_TEXT, true);
+        heroRange.setPadding(dp(10), 0, 0, dp(6));
         socRow.addView(heroRange);
-        socBox.addView(socRow);
+        left.addView(socRow, new LinearLayout.LayoutParams(-1, -2));
 
         heroRangeSub = txt("Car — km · — kWh/100km", 12, BrandConfig.SUB, false);
         heroRangeSub.setSingleLine(true);
         heroRangeSub.setEllipsize(TextUtils.TruncateAt.END);
         heroRangeSub.setPadding(0, dp(2), 0, 0);
-        socBox.addView(heroRangeSub);
+        left.addView(heroRangeSub, new LinearLayout.LayoutParams(-1, -2));
 
         heroBar = new BatteryViews.Bar(this);
-        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(dp(240), dp(8));
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(8));
         barLp.topMargin = dp(6);
-        socBox.addView(heroBar, barLp);
-        top.addView(socBox, new LinearLayout.LayoutParams(0, -2, 1.2f));
-
-        LinearLayout rightInfo = new LinearLayout(this);
-        rightInfo.setOrientation(LinearLayout.VERTICAL);
-        rightInfo.setGravity(Gravity.END);
-        heroSpeed = txt("PARKED", 20, BrandConfig.ACCENT, true);
-        heroCabin = txt("Cabin Set: — / —", 14, BrandConfig.SUB, false);
-        heroShade = txt("Sunshade: —", 14, BrandConfig.SUB, false);
-        rightInfo.addView(heroSpeed);
-        rightInfo.addView(heroCabin);
-        rightInfo.addView(heroShade);
-        top.addView(rightInfo, new LinearLayout.LayoutParams(0, -2, 0.9f));
-
-        c.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        left.addView(heroBar, barLp);
 
         // Live Regen (Green) / Power Usage (Red) bidirectional meter (hidden while charging)
         powerSection = new LinearLayout(this);
@@ -405,11 +405,11 @@ public class LauncherActivity extends Activity {
         pwrHdr.setOrientation(LinearLayout.HORIZONTAL);
         pwrHdr.setGravity(Gravity.CENTER_VERTICAL);
         pwrHdr.setPadding(0, dp(10), 0, dp(4));
-        TextView regenLbl = txt("◀ REGEN", 11, BrandConfig.GREEN, true);
+        TextView regenLbl = txt("◀ REGEN", 10, BrandConfig.GREEN, true);
         regenLbl.setLetterSpacing(0.08f);
-        powerValTv = txt("0 kW", 13, BrandConfig.SUB, true);
+        powerValTv = txt("0 kW", 12, BrandConfig.SUB, true);
         powerValTv.setGravity(Gravity.CENTER);
-        TextView useLbl = txt("POWER ▶", 11, 0xFFEF4444, true);
+        TextView useLbl = txt("POWER ▶", 10, 0xFFEF4444, true);
         useLbl.setLetterSpacing(0.08f);
         useLbl.setGravity(Gravity.END);
         pwrHdr.addView(regenLbl, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -418,75 +418,130 @@ public class LauncherActivity extends Activity {
         powerSection.addView(pwrHdr, new LinearLayout.LayoutParams(-1, -2));
 
         powerMeter = new PowerMeterView();
-        powerSection.addView(powerMeter, new LinearLayout.LayoutParams(-1, dp(12)));
-        c.addView(powerSection, new LinearLayout.LayoutParams(-1, -2));
+        powerSection.addView(powerMeter, new LinearLayout.LayoutParams(-1, dp(10)));
+        left.addView(powerSection, new LinearLayout.LayoutParams(-1, -2));
 
         // Live Charging Banner (replaces Power/Regen meter when plugged in)
         chargeSection = new LinearLayout(this);
         chargeSection.setOrientation(LinearLayout.VERTICAL);
         chargeSection.setBackground(pillBg(0xFF0E291C, dp(12), BrandConfig.GREEN, dp(1)));
-        chargeSection.setPadding(dp(12), dp(8), dp(12), dp(8));
+        chargeSection.setPadding(dp(10), dp(7), dp(10), dp(7));
         chargeSection.setVisibility(View.GONE);
         LinearLayout chTop = new LinearLayout(this);
         chTop.setOrientation(LinearLayout.HORIZONTAL);
         chTop.setGravity(Gravity.CENTER_VERTICAL);
-        chargeTitleTv = txt("⚡ CHARGING", 13, BrandConfig.GREEN, true);
-        chargeEtaTv = txt("", 12, BrandConfig.TEXT, true);
+        chargeTitleTv = txt("⚡ CHARGING", 12, BrandConfig.GREEN, true);
+        chargeEtaTv = txt("", 11, BrandConfig.TEXT, true);
         chargeEtaTv.setGravity(Gravity.END);
         chTop.addView(chargeTitleTv, new LinearLayout.LayoutParams(0, -2, 1.2f));
         chTop.addView(chargeEtaTv, new LinearLayout.LayoutParams(0, -2, 1f));
         chargeSection.addView(chTop, new LinearLayout.LayoutParams(-1, -2));
         chargeBar = new BatteryViews.Bar(this);
-        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(-1, dp(8));
-        cbLp.topMargin = dp(6);
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(-1, dp(7));
+        cbLp.topMargin = dp(5);
         chargeSection.addView(chargeBar, cbLp);
         LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(-1, -2);
         csLp.topMargin = dp(8);
-        c.addView(chargeSection, csLp);
+        left.addView(chargeSection, csLp);
 
         // Compact Current Trip strip (shown while a trip is in progress)
         tripStripTv = txt("", 12, BrandConfig.ACCENT_TEXT, true);
         tripStripTv.setSingleLine(true);
         tripStripTv.setEllipsize(TextUtils.TruncateAt.END);
-        tripStripTv.setPadding(0, dp(8), 0, 0);
+        tripStripTv.setPadding(0, dp(6), 0, 0);
         tripStripTv.setVisibility(View.GONE);
-        c.addView(tripStripTv, new LinearLayout.LayoutParams(-1, -2));
+        left.addView(tripStripTv, new LinearLayout.LayoutParams(-1, -2));
 
-        // 4-Wheel TPMS strip
-        TextView tpLbl = txt("TYRE PRESSURES", 11, BrandConfig.SUB, true);
+        if (!portrait) {
+            left.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        }
+
+        // Bottom mini-tiles: Climate Set + Live Monitor shortcut
+        LinearLayout miniRow = new LinearLayout(this);
+        miniRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams miniLp = new LinearLayout.LayoutParams(-1, -2);
+        miniLp.topMargin = dp(8);
+
+        LinearLayout climTile = new LinearLayout(this);
+        climTile.setOrientation(LinearLayout.VERTICAL);
+        climTile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+        climTile.setPadding(dp(11), dp(8), dp(11), dp(8));
+        TextView climLbl = txt("CLIMATE SET", 10, BrandConfig.SUB, true);
+        climLbl.setLetterSpacing(0.08f);
+        heroCabin = txt("— / —", 14, BrandConfig.TEXT, true);
+        heroCabin.setSingleLine(true);
+        heroCabin.setEllipsize(TextUtils.TruncateAt.END);
+        heroShade = txt("Shade: —", 11, BrandConfig.SUB, false);
+        heroShade.setSingleLine(true);
+        climTile.addView(climLbl);
+        climTile.addView(heroCabin);
+        climTile.addView(heroShade);
+        miniRow.addView(climTile, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        LinearLayout liveTile = new LinearLayout(this);
+        liveTile.setOrientation(LinearLayout.VERTICAL);
+        liveTile.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(12), BrandConfig.ACCENT, dp(1)));
+        liveTile.setPadding(dp(11), dp(8), dp(11), dp(8));
+        liveTile.setClickable(true);
+        liveTile.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
+        TextView liveLbl = txt("LIVE MONITOR", 10, BrandConfig.ACCENT, true);
+        liveLbl.setLetterSpacing(0.08f);
+        liveMiniVal = txt("0 kW", 14, BrandConfig.TEXT, true);
+        liveMiniVal.setSingleLine(true);
+        TextView liveSub = txt("Open Live Dials ›", 11, BrandConfig.ACCENT_TEXT, false);
+        liveSub.setSingleLine(true);
+        liveTile.addView(liveLbl);
+        liveTile.addView(liveMiniVal);
+        liveTile.addView(liveSub);
+        LinearLayout.LayoutParams liveTileLp = new LinearLayout.LayoutParams(0, -1, 1f);
+        liveTileLp.leftMargin = dp(8);
+        miniRow.addView(liveTile, liveTileLp);
+
+        left.addView(miniRow, miniLp);
+
+        // Right column (or bottom section in portrait): Live top-down car & 4-wheel TPMS
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView tpLbl = txt("VEHICLE & TYRES", 11, BrandConfig.SUB, true);
         tpLbl.setLetterSpacing(0.1f);
-        tpLbl.setPadding(0, dp(8), 0, dp(6));
-        c.addView(tpLbl);
+        tpLbl.setGravity(Gravity.CENTER);
+        right.addView(tpLbl, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout tpRow = new LinearLayout(this);
-        tpFl = txt("—", 15, BrandConfig.TEXT, true);
-        tpFr = txt("—", 15, BrandConfig.TEXT, true);
-        tpRl = txt("—", 15, BrandConfig.TEXT, true);
-        tpRr = txt("—", 15, BrandConfig.TEXT, true);
-        tpTileFl = addTpTile(tpRow, "FL", tpFl, false);
-        tpTileFr = addTpTile(tpRow, "FR", tpFr, true);
-        tpTileRl = addTpTile(tpRow, "RL", tpRl, true);
-        tpTileRr = addTpTile(tpRow, "RR", tpRr, true);
-        c.addView(tpRow, new LinearLayout.LayoutParams(-1, 0, 1f));
+        tyreCar = new LiveViews.TyreCar(this);
+        tyreCar.setClickable(true);
+        tyreCar.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
+        if (portrait) {
+            right.addView(tyreCar, new LinearLayout.LayoutParams(-1, dp(180)));
+        } else {
+            right.addView(tyreCar, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+
+        TextView tapHint = txt("Tap car for Live Gauges", 11, BrandConfig.SUB, false);
+        tapHint.setGravity(Gravity.CENTER);
+        right.addView(tapHint, new LinearLayout.LayoutParams(-1, -2));
+
+        if (portrait) {
+            c.addView(left, new LinearLayout.LayoutParams(-1, -2));
+            View div = new View(this);
+            div.setBackgroundColor(BrandConfig.LINE);
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-1, dp(1));
+            dLp.topMargin = dp(10);
+            dLp.bottomMargin = dp(8);
+            c.addView(div, dLp);
+            c.addView(right, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            c.addView(left, new LinearLayout.LayoutParams(0, -1, 1.05f));
+            View div = new View(this);
+            div.setBackgroundColor(BrandConfig.LINE);
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(1), -1);
+            dLp.leftMargin = dp(14);
+            dLp.rightMargin = dp(14);
+            c.addView(div, dLp);
+            c.addView(right, new LinearLayout.LayoutParams(0, -1, 0.95f));
+        }
         return c;
-    }
-
-    private LinearLayout addTpTile(LinearLayout row, String corner, TextView val, boolean margin) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
-        tile.setPadding(dp(12), dp(8), dp(12), dp(8));
-        TextView lbl = txt(corner, 11, BrandConfig.SUB, true);
-        lbl.setLetterSpacing(0.08f);
-        tile.addView(lbl);
-        val.setSingleLine(true);
-        val.setEllipsize(TextUtils.TruncateAt.END);
-        tile.addView(val);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
-        if (margin) lp.leftMargin = dp(8);
-        row.addView(tile, lp);
-        return tile;
     }
 
     private View buildMediaCard() {
@@ -1220,21 +1275,15 @@ public class LauncherActivity extends Activity {
 
             String setL = t.mainTemp > 0 ? t.mainTemp + "°C" : "—";
             String setR = t.deputyTemp > 0 ? t.deputyTemp + "°C" : "—";
-            heroCabin.setText("A/C Set: " + setL + " / " + setR);
-            heroShade.setText("Sunshade: " + (t.sunshadePct >= 0 ? t.sunshadePct + "%" : "—"));
+            heroCabin.setText(setL + " / " + setR);
+            heroShade.setText("Shade: " + (t.sunshadePct >= 0 ? t.sunshadePct + "%" : "—"));
 
-            tpFl.setText(PulseFeatures.tyreText(t.fl));
-            tpFr.setText(PulseFeatures.tyreText(t.fr));
-            tpRl.setText(PulseFeatures.tyreText(t.rl));
-            tpRr.setText(PulseFeatures.tyreText(t.rr));
-            float[] allPsi = {
-                    PulseFeatures.tyrePsi(t.fl), PulseFeatures.tyrePsi(t.fr),
-                    PulseFeatures.tyrePsi(t.rl), PulseFeatures.tyrePsi(t.rr)
-            };
-            styleTpTile(tpTileFl, tpFl, PulseFeatures.tyreAlertLevel(allPsi[0], allPsi));
-            styleTpTile(tpTileFr, tpFr, PulseFeatures.tyreAlertLevel(allPsi[1], allPsi));
-            styleTpTile(tpTileRl, tpRl, PulseFeatures.tyreAlertLevel(allPsi[2], allPsi));
-            styleTpTile(tpTileRr, tpRr, PulseFeatures.tyreAlertLevel(allPsi[3], allPsi));
+            if (tyreCar != null) {
+                tyreCar.set(new String[]{
+                        Live.tyreText(t.fl), Live.tyreText(t.fr),
+                        Live.tyreText(t.rl), Live.tyreText(t.rr)
+                }, new String[4]);
+            }
 
             // Clear optimistic overrides once real telemetry settles
             long nowMs = SystemClock.elapsedRealtime();
@@ -1245,20 +1294,6 @@ public class LauncherActivity extends Activity {
         renderPowerMeter();
         renderDynamicControls();
         renderMedia();
-    }
-
-    private void styleTpTile(LinearLayout tile, TextView val, int alertLevel) {
-        if (tile == null || val == null) return;
-        if (alertLevel >= 2) {
-            tile.setBackground(pillBg(0xFF2E1418, dp(12), 0xFFEF4444, dp(2)));
-            val.setTextColor(0xFFEF4444);
-        } else if (alertLevel == 1) {
-            tile.setBackground(pillBg(0xFF2B2110, dp(12), BrandConfig.WARN, dp(1)));
-            val.setTextColor(BrandConfig.WARN);
-        } else {
-            tile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
-            val.setTextColor(BrandConfig.TEXT);
-        }
     }
 
     private void renderPowerMeter() {
@@ -1273,8 +1308,9 @@ public class LauncherActivity extends Activity {
             }
         }
 
-        // Swap Power/Regen meter for Live Charging Banner when plugged in
+        // Swap Power/Regen meter (and hero battery bar) for Live Charging Banner when plugged in
         if (NagService.plugged && chargeSection != null && powerSection != null) {
+            if (heroBar != null) heroBar.setVisibility(View.GONE);
             powerSection.setVisibility(View.GONE);
             chargeSection.setVisibility(View.VISIBLE);
             float ckw = NagService.chargeKw;
@@ -1293,9 +1329,16 @@ public class LauncherActivity extends Activity {
                 chargeBar.setLow(false);
                 chargeBar.set(-1, Math.max(0, soc), true);
             }
+            if (tyreCar != null) tyreCar.setDrive(Float.NaN, false, BrandConfig.ACCENT);
+            if (liveMiniVal != null) {
+                liveMiniVal.setText(!Float.isNaN(ckw) && ckw > 0.1f
+                        ? String.format(Locale.US, "⚡ %.1f kW", ckw) : "⚡ Plugged in");
+                liveMiniVal.setTextColor(BrandConfig.GREEN);
+            }
             return;
         }
         if (chargeSection != null && powerSection != null) {
+            if (heroBar != null) heroBar.setVisibility(View.VISIBLE);
             chargeSection.setVisibility(View.GONE);
             powerSection.setVisibility(View.VISIBLE);
         }
@@ -1306,18 +1349,38 @@ public class LauncherActivity extends Activity {
             kw = NagService.pulseTelemetry.livePowerKw;
         }
         powerMeter.setPowerKw(kw);
+        int dm = NagService.pulseTelemetry != null ? NagService.pulseTelemetry.driveMode : 0;
+        if (tyreCar != null) {
+            tyreCar.setDrive(kw, Live.awd(0, Float.NaN, Live.drive.peakOut), Live.modeColor(dm));
+        }
         if (Float.isNaN(kw)) {
             powerValTv.setText("— kW");
             powerValTv.setTextColor(BrandConfig.SUB);
+            if (liveMiniVal != null) {
+                liveMiniVal.setText("— kW");
+                liveMiniVal.setTextColor(BrandConfig.SUB);
+            }
         } else if (kw <= -1f) {
             powerValTv.setText(PulseFeatures.powerKwText(kw) + " REGEN");
             powerValTv.setTextColor(BrandConfig.GREEN);
+            if (liveMiniVal != null) {
+                liveMiniVal.setText(PulseFeatures.powerKwText(kw));
+                liveMiniVal.setTextColor(BrandConfig.GREEN);
+            }
         } else if (kw >= 1f) {
             powerValTv.setText(PulseFeatures.powerKwText(kw) + " USAGE");
             powerValTv.setTextColor(0xFFEF4444);
+            if (liveMiniVal != null) {
+                liveMiniVal.setText("+" + PulseFeatures.powerKwText(kw));
+                liveMiniVal.setTextColor(BrandConfig.TEXT);
+            }
         } else {
             powerValTv.setText("0 kW");
             powerValTv.setTextColor(BrandConfig.SUB);
+            if (liveMiniVal != null) {
+                liveMiniVal.setText("0 kW");
+                liveMiniVal.setTextColor(BrandConfig.TEXT);
+            }
         }
     }
 

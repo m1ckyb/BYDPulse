@@ -78,6 +78,7 @@ final class AdasClient {
     private static final String SENSOR_DESC = "com.ts.lib.caradapter.sensor.ICarSensorService";
     private static final String HVAC_DESC = "com.ts.lib.caradapter.hvac.IHvacAdapterService";
     private static final String DRIVE_MODE_DESC = "com.ts.lib.caradapter.drivemode.IDriveModeService";
+    private static final String SELFSTUDY_DESC = "com.ts.lib.caradapter.selfstudy.ISelfStudyService";
     /** Built-in numbers from the owner's AU car. Only used when the car's own
      *  ts-framework.jar can't be read; normally every number is looked up by name on the car
      *  itself (see Codes), because BYD moves them between firmware builds (issue #2: EU cars
@@ -122,7 +123,8 @@ final class AdasClient {
     static final int OFF = 1, ON = 2;   // WRITE values for tone, speed-limit warning, FCTB, ELKA, AEB
 
     private final Context ctx;
-    private volatile IBinder assist, setting, body, general, cabin, sensor, hvac, driveMode;
+    private volatile IBinder assist, setting, body, general, cabin, sensor, hvac, driveMode, selfstudy;
+    private volatile int driveConfigKnown;
     private boolean bound;
     /** Bumped by disconnect(): an attach thread from an older binding must not publish. */
     private int generation;
@@ -148,6 +150,7 @@ final class AdasClient {
             sensor = null;
             hvac = null;
             driveMode = null;
+            selfstudy = null;
             disconnectedAt = android.os.SystemClock.elapsedRealtime();
         }
 
@@ -202,6 +205,7 @@ final class AdasClient {
         sensor = null;
         hvac = null;
         driveMode = null;
+        selfstudy = null;
         if (bound) {
             try {
                 ctx.unbindService(conn);
@@ -222,6 +226,7 @@ final class AdasClient {
         IBinder hv = sub(adapter, "hvac");
         IBinder dm = sub(adapter, "drive_mode");
         if (dm == null) dm = sub(adapter, "drivemode");
+        IBinder ss = sub(adapter, "selfstudy");
         synchronized (this) {
             if (gen != generation) return;      // disconnect() ran meanwhile
             if (b != null) {
@@ -233,6 +238,7 @@ final class AdasClient {
                 sensor = se;
                 hvac = hv;
                 driveMode = dm;
+                selfstudy = ss;
             } else {
                 disconnect();                   // lookup failed: unbind so connect() retries
             }
@@ -420,6 +426,18 @@ final class AdasClient {
     }
 
     static volatile String lastAmbientLog = "none yet";
+
+    /** getEnginePower alone (one call), drive +, regen -. NaN when not given. */
+    float power() {
+        Codes c = Codes.get();
+        int p = call(body, BODY_DESC, c.code(c.body, "getEnginePower"), "getEnginePower", null);
+        return p == Integer.MIN_VALUE ? Float.NaN : p;
+    }
+
+    /** Regen braking level as the car's Settings shows it: getEnergyFeedback, 2 Standard, 3 High. */
+    int regenLevel() {
+        return settingCall("getEnergyFeedback", null);
+    }
 
     /** Set cabin ambient lighting colour via DiLink 5 ICarBodyService.setIalColor(area=0, color=ial, mode=1). */
     boolean setAmbientColorIndex(int presetIdx) {
@@ -899,6 +917,65 @@ final class AdasClient {
             }
         }
         return new float[]{plug, kw, rest, state};
+    }
+
+    /** Live page (#53), all read-only body getters, raw. NaN / MIN_VALUE = not given.
+     *  {power (getEnginePower 41, int, meaning unproven: 0 to -36 on the owner's drive),
+     *   motor speed (getEngineSpeed 42, 8191 = none on the owner's RWD),
+     *   last 50 km kWh/100km (getLast50KmElectricConAvg 35, 16.0 on the owner's car),
+     *   tyres Lf Rf Lb Rb (344-347, raw = tenths of the dash's own unit, 442 = 44.2 psi),
+     *   tyre temperature (352)} */
+    float[] readLive() {
+        Codes c = Codes.get();
+        float[] v = new float[8];
+        int p = call(body, BODY_DESC, c.code(c.body, "getEnginePower"), "getEnginePower", null);
+        v[0] = p == Integer.MIN_VALUE ? Float.NaN : p;
+        int s = call(body, BODY_DESC, c.code(c.body, "getEngineSpeed"), "getEngineSpeed", null);
+        v[1] = s == Integer.MIN_VALUE ? Float.NaN : s;
+        v[2] = callFloat(body, BODY_DESC, c.code(c.body, "getLast50KmElectricConAvg"), "getLast50KmElectricConAvg");
+        String[] t = {"getTyrePressureValueByTypeLf", "getTyrePressureValueByTypeRf",
+                "getTyrePressureValueByTypeLb", "getTyrePressureValueByTypeRb"};
+        for (int i = 0; i < 4; i++) v[3 + i] = callFloat(body, BODY_DESC, c.code(c.body, t[i]), t[i]);
+        int tt = call(body, BODY_DESC, c.code(c.body, "getTyreTemperatureValue"), "getTyreTemperatureValue", null);
+        v[7] = tt == Integer.MIN_VALUE ? Float.NaN : tt;
+        return v;
+    }
+
+    /** Which wheels drive, as the car was built: the "selfstudy" binder's getDriveConfig (6 on
+     *  the owner's AU car, looked up by name like every other number), read-only. 3 on the
+     *  owner's rear-drive car in every snapshot; see Live.awd for what the others mean.
+     *  Integer.MIN_VALUE when the car has no such command or doesn't answer; 0 is the car's own
+     *  "not known". It never changes on a car: asked until the car gives a figure, then that
+     *  figure is kept (driveConfigKnown, 0 until then). */
+    int driveConfig() {
+        if (driveConfigKnown > 0) return driveConfigKnown;
+        Codes c = Codes.get();
+        int v = call(selfstudy, SELFSTUDY_DESC, c.code(c.selfstudy, "getDriveConfig"), "getDriveConfig", null);
+        if (v > 0) driveConfigKnown = v;
+        return v;
+    }
+
+    /** For the car report, read-only and untouched: the kWh the car says is in its battery, as
+     *  {getEvRemainingBatteryPower, getRemainingBatteryPower} (23.4 / 26.4 on the owner's car).
+     *  NaN = no answer. The Shark 6 gave the app something far over its battery's size here
+     *  (discussion #57); the report shows what. */
+    float[] batteryKwhRaw() {
+        Codes c = Codes.get();
+        return new float[]{
+                callFloat(general, GENERAL_DESC, c.code(c.general, "getEvRemainingBatteryPower"), "getEvRemainingBatteryPower"),
+                callFloat(general, GENERAL_DESC, c.code(c.general, "getRemainingBatteryPower"), "getRemainingBatteryPower")};
+    }
+
+    /** For the car report, read-only and untouched: {fuel range km, fuel percent, range on
+     *  battery and fuel together} (general getFuelDrivingRangeValue, getFuelPercentageValue,
+     *  getDrivingRangeAll). The owner's car has no fuel and answers 2046, 255 and 2047, its
+     *  "no data"; what a plug-in hybrid answers is not known yet. */
+    int[] fuelRaw() {
+        Codes c = Codes.get();
+        return new int[]{
+                call(general, GENERAL_DESC, c.code(c.general, "getFuelDrivingRangeValue"), "getFuelDrivingRangeValue", null),
+                call(general, GENERAL_DESC, c.code(c.general, "getFuelPercentageValue"), "getFuelPercentageValue", null),
+                call(general, GENERAL_DESC, c.code(c.general, "getDrivingRangeAll"), "getDrivingRangeAll", null)};
     }
 
     /** The car's VIN, or null. Only for the owner's own battery report, which stays on the car

@@ -436,7 +436,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 || p.getInt(KEY_HOT_MASK, 0) != 0
                 || AdbRescue.isKeepWifiEnabled(c)
                 || SteeringKeys.isEnabled(c)
-                || keepWifiOn(c) || tripsOn(c) || openOn(c) || Drivers.two(c);
+                || keepWifiOn(c) || tripsOn(c) || openOn(c) || Drivers.two(c)
+                || p.getBoolean(KEY_LIVE_DASH, false);
     }
 
     // ---- Trips: copies of the car's own trip counters (see Trips). No extra polling: one
@@ -655,6 +656,18 @@ public class NagService extends Service implements DmsClient.Listener {
     /** On the handler thread: a look is under way / giving up has been logged for this drive. */
     private boolean wifiBusy, wifiGaveUpLogged;
     private final Runnable wifiCheck = this::keepWifiCheck;
+    /** The last few Keep Wi-Fi lines, for the car report (#54: owners can't read the log). */
+    static final java.util.ArrayDeque<String> wifiNotes = new java.util.ArrayDeque<>();
+    private volatile String wifiLastSeen = "";
+
+    static void wifiNote(String line) {
+        Log.w(TAG, line);
+        String stamp = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+        synchronized (wifiNotes) {
+            wifiNotes.addLast(stamp + " " + line.replace("keep-wifi: ", ""));
+            while (wifiNotes.size() > 12) wifiNotes.pollFirst();
+        }
+    }
 
     static boolean keepWifiOn(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_KEEP_WIFI, false);
@@ -698,27 +711,34 @@ public class NagService extends Service implements DmsClient.Listener {
                 // offerKey=false: never pop up "Allow USB debugging?" while driving
                 adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7",
                         3000, false, 10_000, null);
-                boolean phone = KeepWifi.phoneLinked(adb.shell(AutoOpen.RESUMED), adb.shell(KeepWifi.LINKS));
+                String resumed = adb.shell(AutoOpen.RESUMED);
+                KeepWifi.Look look = KeepWifi.look(adb.shell(KeepWifi.PROBE));
+                boolean phone = KeepWifi.phoneLinked(resumed, look);
                 long now = SystemClock.elapsedRealtime();
                 long d = keepWifi.decide(now, phone);
+                String seen = (AutoOpen.phoneOnScreen(resumed) ? "phone on screen, " : "") + look;
+                if (!seen.equals(wifiLastSeen)) {   // changes only: small log buffer
+                    wifiLastSeen = seen;
+                    wifiNote("keep-wifi: Wi-Fi off, " + seen + " -> " + (phone ? "phone connected" : "no phone"));
+                }
                 if (d == KeepWifi.GO || d == KeepWifi.RESTORE) {
                     String out = adb.shell(KeepWifi.SWITCH_ON);
                     if (d == KeepWifi.GO) keepWifi.switchedOn(now);
-                    Log.w(TAG, (d == KeepWifi.GO
+                    wifiNote((d == KeepWifi.GO
                             ? "keep-wifi: switched back on after CarPlay/AA turned it off"
                             : "keep-wifi: CarPlay/AA ended, Wi-Fi switched back on")
                             + (out == null || out.trim().isEmpty() ? "" : " -> " + out.trim().replace('\n', ' ')));
                 } else if (d == KeepWifi.IDLE) {
-                    Log.w(TAG, "keep-wifi: Wi-Fi off without CarPlay/AA -> leaving off");
+                    wifiNote("keep-wifi: Wi-Fi off without CarPlay/AA -> leaving off");
                 } else {
                     again = d;
                     logGaveUp = phone && keepWifi.gaveUp();
                     if (!phone && d == KeepWifi.SETTLE_MS) {
-                        Log.w(TAG, "keep-wifi: CarPlay/AA gone, Wi-Fi back on in " + (d / 1000) + " s");
+                        wifiNote("keep-wifi: CarPlay/AA gone, Wi-Fi back on in " + (d / 1000) + " s");
                     }
                 }
             } catch (Throwable t) {
-                Log.w(TAG, "keep-wifi: local ADB failed: " + t.getMessage());
+                wifiNote("keep-wifi: local ADB failed: " + t.getMessage());
             } finally {
                 if (adb != null) adb.close();
                 final long wait = again;
@@ -727,7 +747,7 @@ public class NagService extends Service implements DmsClient.Listener {
                     wifiBusy = false;
                     if (gave && !wifiGaveUpLogged) {
                         wifiGaveUpLogged = true;
-                        Log.w(TAG, "keep-wifi: the car keeps switching Wi-Fi off (" + KeepWifi.MAX_IN_WINDOW
+                        wifiNote("keep-wifi: the car keeps switching Wi-Fi off (" + KeepWifi.MAX_IN_WINDOW
                                 + " times), leaving it off until CarPlay/AA ends");
                     }
                     if (wait > 0) {
@@ -851,7 +871,189 @@ public class NagService extends Service implements DmsClient.Listener {
         fastUntil = SystemClock.elapsedRealtime() + FAST_WINDOW_MS;
         Log.w(TAG, "service created");
         h.post(this::checkBootReceiver);
+        Live.stats.load(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LIVE_STATS, null));
+        h.postDelayed(energyLoop, 5_000);
+        if (dashWanted(this)) h.postDelayed(dashLoop, 3_000);
     }
+
+    // ---- Live on the dash (#53, test): see LiveDash. Four readings a second while it's wanted;
+    // it comes down by itself when the car stops answering for 10 s, and goes back up after.
+    static final String KEY_LIVE_DASH = "live_dash";
+    private static final long DASH_MS = 250, DASH_LOST_MS = 10_000, DASH_RETRY_MS = 10_000;
+    private LiveDash dash;
+    private float dashPer100 = Float.NaN;
+    /** Which map the dash is showing for navigation: 0 none (BYD's map, no route), 1 BYD's own
+     *  navigation, 2 CarPlay, 3 Android Auto (BYDAutoInstrumentDevice MAP_TYPE_*). 1 stays set
+     *  after a BYD route has ended (17 Dec), so it can't tell us a route is running: ours shows
+     *  at 0 and 1 (covering BYD's map, route or not) and steps aside for CarPlay/Android Auto. */
+    private static volatile int dashFocus;
+    static final String FOCUS_KEY = "moet_extension_navi_focus_map";
+    /** The dash's navigation display as last read (Live.NAV_MODE_KEY: 1 off .. 4 full),
+     *  MIN_VALUE when the car doesn't keep it. Only read: a change goes in the log. */
+    private int dashNav = Integer.MIN_VALUE;
+    /** The car gave a power reading within the last DASH_LOST_MS. */
+    private static volatile boolean dashCarOk;
+    /** The last try to put the picture up failed: said once in the event log, not every try. */
+    private boolean dashFailed;
+    /** This start's fresh picture has been seen to (dashAtStart); armed again in carOff. */
+    private boolean dashDone;
+    private int dashTicks, dashMode = Integer.MIN_VALUE, dashRegen = Integer.MIN_VALUE, dashReal = -1;
+    /** AdasClient.driveConfig and the motor-speed reading, for Live.awd. */
+    private int dashDrive = Integer.MIN_VALUE;
+    private float dashMotor = Float.NaN;
+    private long dashOkAt = -1;
+    /** Written on the main thread (where the window lives), read by the loop. */
+    private volatile long dashTriedAt = -DASH_RETRY_MS;
+
+    static boolean dashWanted(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_LIVE_DASH, false);
+    }
+
+    static void setDash(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LIVE_DASH, on).apply();
+        Log.w(TAG, "dash: " + (on ? "wanted" : "not wanted"));
+        NagService s = self;
+        if (s != null) {
+            // The owner's own tap puts the picture up at once. The wait between tries is for a
+            // window the car refused; on 17 Dec 2026 it also held back a tap that came within
+            // ten seconds of the last time the picture went up, by up to 7 s.
+            if (on) s.dashTriedAt = SystemClock.elapsedRealtime() - DASH_RETRY_MS;
+            s.h.removeCallbacks(s.dashLoop);
+            s.h.post(s.dashLoop);
+        } else if (on) {
+            sync(c);
+        }
+    }
+
+    /** Where Live on the dash stands, for the Live page's tester line and the car report. */
+    static String dashState(Context c) {
+        NagService s = self;
+        LiveDash d = s == null ? null : s.dash;
+        android.content.ContentResolver cr = c.getContentResolver();
+        return Live.dashState(dashWanted(c), d == null ? null : d.up(), s != null && dashCarOk,
+                android.provider.Settings.Global.getInt(cr, FOCUS_KEY, 0), d == null ? null : d.why,
+                android.provider.Settings.Global.getInt(cr, Live.NAV_MODE_KEY, Integer.MIN_VALUE));
+    }
+
+    private final Runnable dashLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            if (!dashWanted(NagService.this)) {
+                mainH.post(() -> {
+                    if (dash != null) dash.hide();
+                });
+                return;
+            }
+            long now = SystemClock.elapsedRealtime();
+            final LiveDash.Data d = new LiveDash.Data();
+            try {
+                if (adas.isReady()) {
+                    d.power = Live.drive(adas.power());
+                    if (dashTicks++ % 8 == 0) {
+                        dashMode = adas.driveMode();
+                        dashRegen = adas.regenLevel();
+                        dashReal = live == null ? -1 : realRangeKm(NagService.this);
+                        float[] l = adas.readLive();
+                        dashPer100 = l == null ? Float.NaN : l[2];
+                        dashMotor = l == null ? Float.NaN : l[1];
+                        dashDrive = adas.driveConfig();
+                    }
+                    d.ok = !Float.isNaN(d.power);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "dash read: " + t);
+            }
+            if (dashTicks % 4 == 1) {
+                int f = android.provider.Settings.Global.getInt(getContentResolver(), FOCUS_KEY, 0);
+                if (f != dashFocus) Log.w(TAG, "dash: map focus " + dashFocus + " -> " + f);
+                dashFocus = f;
+                int nav = android.provider.Settings.Global.getInt(getContentResolver(), Live.NAV_MODE_KEY, Integer.MIN_VALUE);
+                if (nav != dashNav) {
+                    Log.w(TAG, "dash: navigation display " + (dashNav == Integer.MIN_VALUE ? "?" : String.valueOf(dashNav))
+                            + " -> " + (nav == Integer.MIN_VALUE ? "?" : nav + " " + Live.navWord(nav)));
+                }
+                dashNav = nav;
+            }
+            if (d.ok) dashOkAt = now;
+            dashCarOk = dashOkAt >= 0 && now - dashOkAt < DASH_LOST_MS;
+            d.mode = dashMode;
+            d.regen = dashRegen;
+            d.real = dashReal;
+            d.per100 = dashPer100;
+            Trips.Reading r = live;
+            d.soc = r == null ? -1 : r.soc;
+            synchronized (Live.drive) {
+                d.outKwh = Live.drive.outKwh;
+                d.inKwh = Live.drive.inKwh;
+                d.peakOut = Live.drive.peakOut;
+                d.peakIn = Live.drive.peakIn;
+                d.km = Live.drive.km;
+            }
+            d.awd = Live.awd(dashDrive, dashMotor, d.peakOut);
+            d.back = Live.drive.backPct();
+            final boolean up = dashCarOk && dashFocus <= 1;
+            final boolean retry = now - dashTriedAt >= DASH_RETRY_MS;
+            mainH.post(() -> {
+                if (!running) return;
+                if (dash == null) dash = new LiveDash(NagService.this);
+                if (up) {
+                    if (!dash.showing() && retry) {
+                        dashTriedAt = SystemClock.elapsedRealtime();
+                        boolean ok = dash.show();
+                        if (ok == dashFailed) {   // the first failure, and the first time it works again
+                            event(NagService.this, ok ? "live dash: up after all, " + dash.how : "live dash: not up, " + dash.why);
+                        }
+                        dashFailed = !ok;
+                    }
+                    dash.update(d);
+                } else if (dash.showing()) {
+                    Log.w(TAG, dashFocus != 0 ? "dash: navigation on the dash (" + dashFocus + "), stepping aside"
+                            : "dash: car quiet for 10 s, taking it down");
+                    dash.hide();
+                }
+            });
+            h.postDelayed(this, DASH_MS);
+        }
+    };
+    // ---- Live (#53): this drive's energy and the by-mode totals. Once a second while the car is
+    // in D or R or moving (one call: getEnginePower); every 10 s otherwise (gear and speed).
+    static final String KEY_LIVE_STATS = "live_stats";
+    private static final long ENERGY_DRIVING_MS = 1_000, ENERGY_PARKED_MS = 10_000, ENERGY_SAVE_MS = 15_000;
+    private int energyMode = Integer.MIN_VALUE, energyRegen = Integer.MIN_VALUE, energyTicks;
+    private long energySavedAt;
+
+    private final Runnable energyLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            long next = ENERGY_PARKED_MS, now = SystemClock.elapsedRealtime();
+            try {
+                if (adas.isReady()) {
+                    float speed = adas.speed();
+                    int gear = adas.gear();
+                    boolean driving = gear == 2 || gear == 4 || (!Float.isNaN(speed) && speed >= 1);
+                    if (driving) {
+                        if (energyTicks++ % 5 == 0) {
+                            energyMode = adas.driveMode();
+                            energyRegen = adas.regenLevel();
+                        }
+                        Live.drive.add(Live.drive(adas.power()), speed, energyMode, energyRegen, now);
+                        next = ENERGY_DRIVING_MS;
+                    } else {
+                        Live.drive.add(0f, 0f, energyMode, energyRegen, now);
+                    }
+                }
+                if (Live.stats.changed && now - energySavedAt >= ENERGY_SAVE_MS) {
+                    energySavedAt = now;
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_LIVE_STATS, Live.stats.save()).apply();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "live energy: " + t);
+            }
+            h.postDelayed(this, next);
+        }
+    };
 
     /**
      * "Start at boot": the car's Disable Autostart list switches off an app's boot receiver
@@ -1631,8 +1833,31 @@ public class NagService extends Service implements DmsClient.Listener {
         sunshadeTick();
         hotTick();
         driveAtStart();
+        dashAtStart();
         Updater.checkOnStart(this, null);
         seatTick(anyAuto);
+    }
+
+    /** Live on the dash, once per start: the picture is taken down and put straight back up a
+     *  few seconds in, and a presentation window once more later (Live.dashAfresh says why).
+     *  The app is a fresh process at every start, so nothing here depends on what the last
+     *  drive left behind. Handler thread. */
+    private void dashAtStart() {
+        if (dashDone) return;
+        dashDone = true;
+        if (!dashWanted(this)) return;
+        for (int look = 0; look < Live.DASH_AFRESH_MS.length; look++) {
+            final int l = look;
+            mainH.postDelayed(() -> dashAfresh(l), Live.DASH_AFRESH_MS[look]);
+        }
+    }
+
+    /** Main thread. The loop puts the picture back up on its next turn, a quarter of a second on. */
+    private void dashAfresh(int look) {
+        if (!running || dash == null || !dash.showing() || !Live.dashAfresh(look, dash.overlay())) return;
+        Log.w(TAG, "dash: car start, putting the picture up afresh (look " + look + ", was " + dash.how + ")");
+        dash.hide();
+        dashTriedAt = SystemClock.elapsedRealtime() - DASH_RETRY_MS;
     }
 
     /** The car reads off: everything that is done once per start is armed for the next one,
@@ -1662,6 +1887,7 @@ public class NagService extends Service implements DmsClient.Listener {
         keepWifi.reset();
         wifiGaveUpLogged = false;
         driveDone = false;
+        dashDone = false;
         pendingDrive = false;      // the next start sets it anyway
         Updater.resetRun();
         outsideTemp = Float.NaN;   // a start decides on a fresh reading, never last drive's
@@ -2786,6 +3012,12 @@ public class NagService extends Service implements DmsClient.Listener {
 
     private static volatile NagService self;
 
+    /** The service's car connection, for the Live page (#53, reads only). Null when not running. */
+    static AdasClient adasNow() {
+        NagService s = self;
+        return s == null ? null : s.adas;
+    }
+
     /** Move the driver's seat to position 1 or 2. */
     static void recallSeat(int slot, SeatMoved cb) {
         seatMemory(slot, false, cb);
@@ -3169,9 +3401,13 @@ public class NagService extends Service implements DmsClient.Listener {
 
     @Override
     public void onDestroy() {
+        if (Live.stats.changed) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_LIVE_STATS, Live.stats.save()).apply();
+        }
         running = false;
         self = null;
         connected = false;
+        if (dash != null) dash.close();
         quick.hide();
         if (drivers != null) drivers.hide();
         try {

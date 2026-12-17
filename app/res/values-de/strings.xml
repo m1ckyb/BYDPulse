@@ -412,6 +412,50 @@
     <string name="main_prereleases_sub">"Update suchen bietet auch Testversionen an."</string>
     <string name="main_car_report">"Fahrzeugbericht"</string>
     <string name="main_check_update">"Update suchen"</string>
+    <!-- #53: the Live page (test build). -->
+    <string name="live_open">"Live ›"</string>
+    <string name="live_title">"Live"</string>
+    <string name="live_test_note">"Testversion"</string>
+    <string name="live_no_car">"Warte auf das Auto"</string>
+    <string name="live_speed">"Geschwindigkeit"</string>
+    <string name="live_kmh">"km/h"</string>
+    <string name="live_power_test">"Leistung (Test)"</string>
+    <string name="live_charging">"Lädt"</string>
+    <string name="live_charge_done">"Geladen"</string>
+    <string name="live_battery">"Batterie"</string>
+    <string name="live_per_hour">"Reichweite pro Stunde"</string>
+    <string name="live_to_full">"Bis voll"</string>
+    <string name="live_range">"Reichweite laut Auto"</string>
+    <string name="live_real_range">"Reichweite bei deiner Fahrweise"</string>
+    <string name="live_last50">"Letzter Verbrauch, kWh/100"</string>
+    <string name="live_gear">"Gang"</string>
+    <string name="live_tyres">"Reifen, wie im Kombiinstrument"</string>
+    <string name="live_tyres_temp">"Reifen, wie im Kombiinstrument · %1$d °C"</string>
+    <string name="live_drive_snow">"Schnee"</string>
+    <string name="live_regen">"Rekuperation"</string>
+    <string name="live_power">"Leistung"</string>
+    <string name="live_session">"Seit Live geöffnet"</string>
+    <string name="live_used">"Verbraucht"</string>
+    <string name="live_recovered">"Rekuperiert"</string>
+    <string name="live_back">"Zurückgewonnen"</string>
+    <string name="live_your_range">"Bei deiner Fahrweise"</string>
+    <string name="live_recent">"Letzter Verbrauch"</string>
+    <string name="live_dash">"Im Kombiinstrument zeigen"</string>
+    <string name="live_dash_on">"Im Kombiinstrument"</string>
+    <string name="live_dash_after1">"Erscheint nach der ersten Strecke"</string>
+    <string name="live_dash_same">"Wie zuletzt"</string>
+    <string name="live_dash_under">"%1$s unter zuletzt"</string>
+    <string name="live_dash_over">"%1$s über zuletzt"</string>
+    <string name="live_tab_drive">"Diese Fahrt"</string>
+    <string name="live_tab_modes">"Nach Modus"</string>
+    <string name="live_rwd">"Heckantrieb"</string>
+    <string name="live_awd">"Allradantrieb"</string>
+    <string name="live_tyre_latest">"zuletzt gelesener Reifen %1$d °C"</string>
+    <string name="live_m_use">"kWh/100"</string>
+    <string name="live_m_km">"km"</string>
+    <string name="live_modes_empty">"Fahr ein Stück in jedem Modus und jeder Rekuperationsstufe, dann stehen sie hier nebeneinander."</string>
+    <string name="live_modes_note">"Nur Motorenergie, aus allen Fahrten seit dieser Version."</string>
+    <string name="live_raw">"Vom Auto:"</string>
 
     <!-- ===== Updates ===== -->
     <string name="main_update_available">"Update verfügbar"</string>
@@ -430,6 +474,16 @@
     <!-- ===== Car report box ===== -->
     <string name="main_making_report">"Erstelle Fahrzeugbericht..."</string>
     <string name="main_report_saved">"Ganzer Bericht gespeichert unter:\n%1$s\n\nHolen mit:\n%2$s"</string>
+    <string name="main_report_send">"Senden"</string>
+    <string name="main_report_send_title">"Diesen Bericht senden?"</string>
+    <string name="main_report_send_body">"Er geht so, wie du ihn hier siehst, an den eigenen Server des Nag-Killer-Entwicklers. Keine FIN, Seriennummern, Adressen oder Namen sind darin. Du bekommst einen kurzen Code: schreib ihn in deinen Beitrag auf GitHub oder Facebook, damit dein Bericht gefunden wird. Nach 90 Tagen wird er gelöscht."</string>
+    <string name="main_report_send_go">"Senden"</string>
+    <string name="main_report_sending">"Bericht wird gesendet..."</string>
+    <string name="main_report_sent_title">"Bericht gesendet"</string>
+    <string name="main_report_sent_body">"Dein Code:"</string>
+    <string name="main_report_sent_note">"Poste diesen Code mit deiner Frage auf GitHub oder Facebook. Nur der Entwickler kann den Bericht öffnen."</string>
+    <string name="main_report_send_offline">"Server nicht erreichbar. Das Auto braucht WLAN oder seine eigenen Daten: in einer Minute nochmal versuchen."</string>
+    <string name="main_report_send_refused">"Der Server hat den Bericht nicht angenommen. Poste stattdessen ein Foto davon."</string>
 
     <!-- ##################### Start-up page ##################### -->
 

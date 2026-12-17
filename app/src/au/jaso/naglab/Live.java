@@ -1,0 +1,398 @@
+package au.jaso.naglab;
+
+/**
+ * The Live page's numbers (#53). Pure, no Android: what counts as a real reading and how it's
+ * written. Nothing here goes on screen unless the car gave a sane value.
+ */
+final class Live {
+    private Live() {
+    }
+
+    /** Power, raw from getEnginePower. Unproven: the owner's drive read 0, -13, -36, -22, -33,
+     *  so it may be kW with drive as negative, or something else. Shown only as a test figure,
+     *  as the car gives it, until it's been lined up with the dash. */
+    static boolean powerOk(float raw) {
+        return !Float.isNaN(raw) && raw > -500 && raw < 800;
+    }
+
+    /** Power with drive positive and regen negative, which is how the car gives it: on the
+     *  owner's lap (16 Dec, 23:04) it read +82 to +138 while speeding up and -11 to -32 while
+     *  slowing down. */
+    static float drive(float raw) {
+        return powerOk(raw) ? raw : Float.NaN;
+    }
+
+    /** Drive mode as getOperationMode reads it: 0 Normal, 1 Eco, 2 Sport, 3 Snow. Null = unknown. */
+    static String modeKey(int m) {
+        switch (m) {
+            case 0: return "pure_drive_normal";
+            case 1: return "pure_drive_eco";
+            case 2: return "pure_drive_sport";
+            case 3: return "live_drive_snow";
+            default: return null;
+        }
+    }
+
+    /** Regen level as getEnergyFeedback reads it: 2 Standard, 3 High. Null = unknown. */
+    static String regenKey(int r) {
+        return r == 2 ? "pure_regen_standard" : r == 3 ? "pure_regen_high" : null;
+    }
+
+    /**
+     * This drive's motor energy, added up by the service once a second while the car is in gear
+     * or moving (NagService.energyLoop). A gap over 5 s is skipped, not guessed. A drive ends
+     * after 10 minutes parked: the next move starts a new one. Each step also goes into the
+     * by-mode totals (stats).
+     */
+    static final class Energy {
+        static final long GAP_MS = 5_000, NEW_DRIVE_MS = 10 * 60_000L;
+        double outKwh, inKwh, km;
+        float peakOut, peakIn;
+        long last = -1, lastMove = -1;
+        final Stats stats;
+
+        Energy(Stats stats) {
+            this.stats = stats;
+        }
+
+        /** kw: drive +, regen -. mode/regen as the car reads them (Integer.MIN_VALUE = unknown). */
+        synchronized void add(float kw, float speed, int mode, int regen, long now) {
+            if (Float.isNaN(kw)) return;
+            boolean moving = !Float.isNaN(speed) && speed >= 1;
+            if (moving && lastMove >= 0 && now - lastMove > NEW_DRIVE_MS) reset();
+            if (last >= 0 && now > last && now - last <= GAP_MS) {
+                long dt = now - last;
+                double e = kw * dt / 3_600_000.0;
+                double d = moving ? speed * dt / 3_600_000.0 : 0;
+                double o = e > 0 ? e : 0, in = e < 0 ? -e : 0;
+                outKwh += o;
+                inKwh += in;
+                km += d;
+                if (stats != null) stats.add(mode, regen, d, o, in);
+            }
+            last = now;
+            if (moving) lastMove = now;
+            if (kw > peakOut) peakOut = kw;
+            if (-kw > peakIn) peakIn = -kw;
+        }
+
+        synchronized void reset() {
+            outKwh = inKwh = km = 0;
+            peakOut = peakIn = 0;
+            last = -1;
+        }
+
+        /** How much of what went out came back through regen, in %. -1 until there's enough. */
+        synchronized int backPct() {
+            return Live.backPct(outKwh, inKwh);
+        }
+    }
+
+    static int backPct(double out, double in) {
+        if (out < 0.02) return -1;
+        return (int) Math.round(in / out * 100);
+    }
+
+    /** Motor kWh per 100 km (out less what regen gave back). -1 under 1 km. */
+    static float per100(double km, double out, double in) {
+        if (km < 1) return -1;
+        return (float) ((out - in) / km * 100);
+    }
+
+    /** Totals per drive mode and regen level, kept across drives (saved by the service), so
+     *  Normal, Eco and Sport, Standard and High regen can be set side by side. */
+    static final class Stats {
+        /** key = mode * 10 + regen; {km, out kWh, in kWh} */
+        final java.util.TreeMap<Integer, double[]> rows = new java.util.TreeMap<>();
+        boolean changed;
+
+        static int key(int mode, int regen) {
+            return mode * 10 + regen;
+        }
+
+        synchronized void add(int mode, int regen, double km, double out, double in) {
+            if (modeKey(mode) == null || regenKey(regen) == null) return;
+            double[] r = rows.get(key(mode, regen));
+            if (r == null) rows.put(key(mode, regen), r = new double[3]);
+            r[0] += km;
+            r[1] += out;
+            r[2] += in;
+            changed = true;
+        }
+
+        synchronized String save() {
+            StringBuilder b = new StringBuilder();
+            for (java.util.Map.Entry<Integer, double[]> e : rows.entrySet()) {
+                double[] r = e.getValue();
+                b.append(e.getKey()).append(':').append(r[0]).append(':').append(r[1]).append(':').append(r[2]).append(';');
+            }
+            changed = false;
+            return b.toString();
+        }
+
+        synchronized void load(String s) {
+            rows.clear();
+            if (s == null) return;
+            for (String part : s.split(";")) {
+                String[] f = part.split(":");
+                if (f.length != 4) continue;
+                try {
+                    rows.put(Integer.parseInt(f[0]), new double[]{Double.parseDouble(f[1]),
+                            Double.parseDouble(f[2]), Double.parseDouble(f[3])});
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+
+        /** A copy, for the screen: {mode, regen, km, out, in} per row, most driven first. */
+        synchronized java.util.List<double[]> list() {
+            java.util.List<double[]> out = new java.util.ArrayList<>();
+            for (java.util.Map.Entry<Integer, double[]> e : rows.entrySet()) {
+                double[] r = e.getValue();
+                out.add(new double[]{e.getKey() / 10, e.getKey() % 10, r[0], r[1], r[2]});
+            }
+            out.sort((a, b) -> Double.compare(b[2], a[2]));
+            return out;
+        }
+    }
+
+    static final Stats stats = new Stats();
+    /** The one running count, fed by the service. */
+    static final Energy drive = new Energy(stats);
+
+    /** The car's drive configuration (AdasClient.driveConfig) in the words of BYD's own data
+     *  app, which sends it on as the car's motor layout: 1 front drive, 2 dual drive, 3 rear
+     *  drive, 4 four-wheel drive, 5 front drive with two motors (hybrids), 0 not known. The
+     *  owner's rear-drive car reads 3 in every snapshot. No all-wheel-drive car has been read
+     *  yet: the car report prints the figure so the first one settles it. */
+    static final int DRIVE_FRONT = 1, DRIVE_DUAL = 2, DRIVE_REAR = 3, DRIVE_FOUR = 4, DRIVE_FRONT_TWO = 5;
+
+    /** All-wheel drive? Yes when the car's drive configuration says a motor on each axle, or
+     *  when the drive shows it: a front-motor speed, or more power than one rear motor has
+     *  (230 kW). The second way alone got the all-wheel-drive cars in #53 wrong: they give no
+     *  motor speed either (8191, like the rear-drive car), and one peaked at 192 kW. It stays,
+     *  as that much power is all-wheel drive whatever the configuration turns out to read. */
+    static boolean awd(int driveConfig, float motorRaw, float peakOut) {
+        return driveConfig == DRIVE_DUAL || driveConfig == DRIVE_FOUR
+                || rpmOk(motorRaw) && motorRaw > 0 || peakOut > 240;
+    }
+
+    /** Rear-wheel drive, to write under the car on the Live page? Only on the car's own word
+     *  (3), and not when the drive itself shows a second motor. When the car hasn't said, the
+     *  page says neither: an all-wheel-drive car that answers something else isn't called
+     *  rear-wheel drive (#53). */
+    static boolean rwd(int driveConfig, float motorRaw, float peakOut) {
+        return driveConfig == DRIVE_REAR && !awd(driveConfig, motorRaw, peakOut);
+    }
+
+    /** For the car report: the drive configuration in words, "" for a figure not in BYD's list. */
+    static String driveWord(int driveConfig) {
+        switch (driveConfig) {
+            case 0: return "not known to the car";
+            case DRIVE_FRONT: return "front-wheel drive";
+            case DRIVE_DUAL: return "dual drive";
+            case DRIVE_REAR: return "rear-wheel drive";
+            case DRIVE_FOUR: return "four-wheel drive";
+            case DRIVE_FRONT_TWO: return "front-wheel drive, two motors";
+            default: return "";
+        }
+    }
+
+    /** Where the power dial ends, kW: 250 with one motor (the rear-drive car has 230), 400 with
+     *  two (390), or once the drive itself has gone past what one motor gives. */
+    static float driveDialMax(boolean awd, float kwNow, float peakOut) {
+        return awd || Math.max(peakOut, Float.isNaN(kwNow) ? 0 : kwNow) > 245 ? 400 : 250;
+    }
+
+    /** Where the charging dial ends, kW: 25 on AC (the car takes 11 at most), 250 on a fast
+     *  charger (the big-battery car takes up to 230, see Trips.BIG_PACK_KW). */
+    static float chargeDialMax(float kw) {
+        return kw > 22 ? 250 : 25;
+    }
+
+    // ---- Live on the dash (LiveDash)
+
+    /** The dash's navigation display, which the car's cluster service keeps in Settings.Global
+     *  for any app to read: 1 off, 2 simple, 3 small, 4 full (BYDAutoInstrumentDevice.NAV_*, the
+     *  same four the car's own Instrument settings page offers). The owner's car read 4 with
+     *  Full picked there (16 Dec 2026). The dash shows a picture of ours only inside that
+     *  display. Nothing is written here: the app only reads it. */
+    static final String NAV_MODE_KEY = "moet_extension_navi_display_mode";
+    static final int NAV_OFF = 1, NAV_SIMPLE = 2, NAV_SMALL = 3, NAV_FULL = 4;
+
+    /** For the car report: the navigation display in words, "" for a figure not in BYD's list. */
+    static String navWord(int mode) {
+        switch (mode) {
+            case NAV_OFF: return "off";
+            case NAV_SIMPLE: return "simple";
+            case NAV_SMALL: return "small";
+            case NAV_FULL: return "full";
+            default: return "";
+        }
+    }
+
+    /** The kinds of window LiveDash can put on the dash display. */
+    static final int DASH_WINDOW = 1, DASH_DISPLAY = 2, DASH_OVERLAY = 3;
+
+    /** Which kinds to try, in order. BYD's own dash map is a presentation window, and of two
+     *  presentation windows the one added last is on top (ours showed on 17 Dec 2026 because
+     *  it was added after the map), so a map put up again later would cover ours. An app
+     *  overlay ("display over other apps", the quick button's permission) is above every
+     *  presentation window whenever it was added, so it goes first when the app may draw one.
+     *  CarPlay's and Android Auto's dash maps are system windows, above both. */
+    static int[] dashWays(boolean overlayAllowed) {
+        return overlayAllowed ? new int[]{DASH_OVERLAY, DASH_WINDOW, DASH_DISPLAY} : new int[]{DASH_WINDOW, DASH_DISPLAY};
+    }
+
+    /** How long after a car start the picture is put up afresh, ms: the first look, and the later
+     *  one for a presentation window. */
+    static final long[] DASH_AFRESH_MS = {5_000, 30_000};
+
+    /** At a car start, is the picture taken down and put straight back up at this look (0 the
+     *  first, 1 the later one)? The first, always: a picture left from before the car slept may
+     *  no longer be on the dash. The later one only for a presentation window, which BYD's map
+     *  covers if the map is put up after it. */
+    static boolean dashAfresh(int look, boolean overlay) {
+        return look == 0 || look == 1 && !overlay;
+    }
+
+    /** Where Live on the dash stands, for the tester line on the Live page and the car report.
+     *  how = the kind of window that is up, null when none is; why = what the last try to put
+     *  one up ran into, null when nothing has; nav = NAV_MODE_KEY, MIN_VALUE when the car
+     *  doesn't keep it. */
+    static String dashState(boolean wanted, String how, boolean carAnswers, int focus, String why, int nav) {
+        String s;
+        if (!wanted) {
+            s = "off";
+        } else if (how != null) {
+            s = how;
+        } else if (focus > 1) {
+            s = "waiting, map " + focus;          // the phone's map has the dash (2 CarPlay, 3 Android Auto)
+        } else if (!carAnswers) {
+            s = "waiting for the car";
+        } else {
+            s = why == null ? "starting" : why;
+        }
+        return nav == Integer.MIN_VALUE ? s : s + ", nav " + nav;
+    }
+
+    /** Colour of each drive mode: Normal white, Eco a cool green, Sport red, Snow ice blue. */
+    static int modeColor(int mode) {
+        switch (mode) {
+            case 1: return 0xFF5ED6A9;
+            case 2: return 0xFFFF4D3D;
+            case 3: return 0xFF7CC8FF;
+            default: return 0xFFF2F2F2;
+        }
+    }
+
+    /** The dash is in its day colours: Android's night bit (0x30 of Configuration.uiMode) reads
+     *  "not night" (0x10). On the owner's car that bit follows sunrise and sunset (night mode
+     *  "auto", read 17 Dec 2026), as BYD's own screens do. Night, or not known, is the dark
+     *  picture: a light picture on a dark dash would glare at night, a dark one on a light
+     *  dash only looks odd. */
+    static boolean dashDay(int uiMode) {
+        return (uiMode & 0x30) == 0x10;
+    }
+
+    static DashLook dashLook(boolean day) {
+        return day ? DashLook.DAY : DashLook.NIGHT;
+    }
+
+    /** The colours of the picture on the dash, one set for night and one for day. */
+    static final class DashLook {
+        /** The picture as it has always been, on black, for the dash's dark theme. */
+        static final DashLook NIGHT = new DashLook(false);
+        /** For the dash's light theme: on the grey BYD's own dash map has by day (0xDFE1E3, read
+         *  off the owner's car on 17 Dec 2026), with each colour darkened until it reads on it.
+         *  The figure after a day colour is its contrast against that grey. */
+        static final DashLook DAY = new DashLook(true);
+
+        final boolean day;
+        /** What the whole picture sits on. */
+        final int bg;
+        /** Figures; labels and units; ticks and outlines (never text). */
+        final int text, sub, dim;
+        /** The arc's hairline, and the fainter ring inside it. */
+        final int track, inner;
+        /** The top of the power range: ticks and fill; that stretch of the track; its figures. */
+        final int red, redZone, redFigure;
+        /** Regen orange: fills; text. */
+        final int accent, accentText;
+        /** The regen side: ticks; small figures; the track's tint at regen High. */
+        final int regenTick, regenFigure, regenHigh;
+        /** The bar across the tip of the fill, and how strong the glow around it is (0-255). */
+        final int marker, glow;
+
+        private DashLook(boolean day) {
+            this.day = day;
+            bg = day ? 0xFFDFE1E3 : 0xFF000000;
+            text = day ? 0xFF16181C : 0xFFF4F5F7;          // 13.6:1
+            sub = day ? 0xFF555B63 : 0xFF9BA0A8;           // 5.2:1
+            dim = day ? 0xFF7A8088 : 0xFF6B7078;           // 3.0:1
+            track = day ? 0xFFB4B9BF : 0xFF2C2E33;
+            inner = day ? 0xFFCDD1D5 : 0xFF17181B;
+            red = day ? 0xFFCF2217 : 0xFFFF3B30;           // 4.1:1
+            redZone = day ? 0x99CF2217 : 0x66FF3B30;
+            redFigure = 0xFFB0443C;                        // 4.3:1 by day, 3.7:1 on black
+            accent = day ? 0xFFC9520A : 0xFFE2620E;        // 3.4:1
+            accentText = day ? 0xFFA03E06 : 0xFFF2894A;    // 5.0:1
+            regenTick = day ? 0xFFA8754F : 0xFF6B4A33;     // 3.0:1
+            regenFigure = day ? 0xFF8F5326 : 0xFFB0764E;   // 4.7:1
+            regenHigh = day ? 0xB3C9520A : 0x80E2620E;
+            marker = day ? 0xFF16181C : 0xFFFFFFFF;
+            glow = day ? 56 : 110;
+        }
+
+        /** Colour of each drive mode. Night: Normal white, Eco a cool green, Sport red, Snow ice
+         *  blue (modeColor). Day: Normal is the ink, the other three darkened for the grey. */
+        int mode(int mode) {
+            if (!day) return modeColor(mode);
+            switch (mode) {
+                case 1: return 0xFF0B7552;   // 4.3:1
+                case 2: return 0xFFCF2217;   // 4.1:1
+                case 3: return 0xFF1670B8;   // 4.0:1
+                default: return text;
+            }
+        }
+    }
+
+    /** Motor speed: 8191 (all ones) = none, seen on the owner's RWD. */
+    static boolean rpmOk(float raw) {
+        return !Float.isNaN(raw) && raw >= 0 && raw < 8000;
+    }
+
+    /** kWh/100km: 102.3 / 0 = no data, as the lifetime figure. */
+    static boolean consumptionOk(float v) {
+        return !Float.isNaN(v) && v >= 5 && v <= 60;
+    }
+
+    /** Tyres: the car gives tenths of whatever unit its own tyre page uses (bar, psi or kPa):
+     *  442 = 44.2 psi on the owner's car. 0 and all-ones = nothing. */
+    static float tyre(float raw) {
+        if (Float.isNaN(raw) || raw <= 0 || raw >= 10000) return Float.NaN;
+        return raw / 10f;
+    }
+
+    static String tyreText(float raw) {
+        float v = tyre(raw);
+        if (Float.isNaN(v)) return "–";
+        return v >= 100 ? String.valueOf(Math.round(v)) : String.format(java.util.Locale.US, "%.1f", v);
+    }
+
+    static boolean tyreTempOk(float c) {
+        return !Float.isNaN(c) && c > -40 && c < 120;
+    }
+
+    /** Range the charge is adding per hour at this power and this driving: kW over kWh/100km.
+     *  -1 when either isn't known. (Power at the car, so a little over what reaches the battery.) */
+    static int kmPerHour(float kw, float per100) {
+        if (Float.isNaN(kw) || kw <= 0 || kw > 400 || !consumptionOk(per100)) return -1;
+        return Math.round(kw / per100 * 100f);
+    }
+
+    /** Charging view or driving view: a charging plug in (AC, DC or both). V2L is not charging. */
+    static boolean charging(int plug) {
+        return plug >= 1 && plug <= 3;
+    }
+}

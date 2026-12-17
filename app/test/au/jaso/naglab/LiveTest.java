@@ -1,0 +1,169 @@
+package au.jaso.naglab;
+
+public final class LiveTest {
+    private static int fails;
+
+    public static void main(String[] a) {
+        check(Live.powerOk(0) && Live.powerOk(-36) && Live.powerOk(150), "power: the owner's drive values pass");
+        check(!Live.powerOk(Float.NaN) && !Live.powerOk(65535), "power: nothing / filler stays off screen");
+        check(Live.drive(138) == 138 && Live.drive(-32) == -32 && Float.isNaN(Live.drive(Float.NaN)),
+                "power: the car's sign as it is (lap 16 Dec: + speeding up, - slowing)");
+        check("pure_drive_sport".equals(Live.modeKey(2)) && "live_drive_snow".equals(Live.modeKey(3))
+                && Live.modeKey(-1) == null && Live.modeKey(Integer.MIN_VALUE) == null, "drive mode names");
+        check("pure_regen_high".equals(Live.regenKey(3)) && Live.regenKey(0) == null, "regen level names");
+        Live.Stats st = new Live.Stats();
+        Live.Energy e = new Live.Energy(st);
+        e.add(100, 36, 0, 3, 0);
+        e.add(100, 36, 0, 3, 3_600);           // 100 kW for 3.6 s = 0.1 kWh out, 36 m
+        e.add(-50, 36, 0, 3, 7_200);           // -50 kW for 3.6 s = 0.05 kWh back
+        check(Math.abs(e.outKwh - 0.1) < 1e-6 && Math.abs(e.inKwh - 0.05) < 1e-6, "energy: out and back added up");
+        check(Math.abs(e.km - 0.072) < 1e-6, "energy: distance from speed");
+        check(e.backPct() == 50 && e.peakOut == 100 && e.peakIn == 50, "energy: 50 % won back, peaks held");
+        double[] row = st.rows.get(Live.Stats.key(0, 3));
+        check(row != null && Math.abs(row[1] - 0.1) < 1e-6 && Math.abs(row[2] - 0.05) < 1e-6, "stats: Normal + High filled");
+        e.add(-50, 36, 0, 3, 60_000);          // a gap: skipped
+        check(Math.abs(e.inKwh - 0.05) < 1e-6, "energy: a gap is not guessed");
+        e.add(0, 0, 0, 3, 61_000);             // parked
+        e.add(10, 20, 2, 2, 61_000 + 11 * 60_000L);
+        check(e.outKwh == 0 && e.peakOut == 10, "energy: moving after 10 min parked = a new drive");
+        check(row[1] > 0.09, "stats: kept across drives");
+        e.add(10, 20, Integer.MIN_VALUE, 2, 61_000 + 11 * 60_000L + 1000);
+        check(st.rows.size() == 1, "stats: unknown mode not filed");
+        Live.Stats st2 = new Live.Stats();
+        st2.load(st.save());
+        check(st2.rows.size() == 1 && Math.abs(st2.rows.get(3)[1] - row[1]) < 1e-9, "stats: saved and loaded");
+        st2.load("junk;1:2;x:1:2:3");
+        check(st2.rows.isEmpty(), "stats: junk ignored");
+        check(new Live.Energy(null).backPct() == -1, "energy: nothing to say yet");
+        check(Math.abs(Live.per100(10, 2, 0.4) - 16f) < 1e-4 && Live.per100(0.5, 1, 0) == -1, "kWh/100 per mode");
+        // Which wheels drive: the car's own drive configuration says (3 on the owner's rear-drive
+        // car, every snapshot). The all-wheel-drive cars in #53 give no front-motor speed (8191,
+        // like the rear-drive car) and one peaked at 192 kW, so nothing the drive shows tells them apart.
+        final int none = Integer.MIN_VALUE;
+        check(Live.awd(4, 8191, 192) && Live.awd(2, 8191, 0) && Live.awd(4, Float.NaN, 0),
+                "drive configuration 2 or 4: all-wheel drive, with no motor speed and under 240 kW");
+        check(!Live.awd(3, 8191, 138) && !Live.awd(3, Float.NaN, 0) && !Live.awd(1, 8191, 138) && !Live.awd(5, 8191, 138)
+                && !Live.awd(0, 8191, 138) && !Live.awd(none, 8191, 138) && !Live.awd(7, 8191, 138),
+                "any other drive configuration, or none: not called all-wheel drive on that alone");
+        check(Live.awd(none, 3200, 50) && Live.awd(none, 8191, 300) && Live.awd(3, 8191, 300) && Live.awd(0, 3200, 50),
+                "a front-motor speed or over 240 kW is all-wheel drive whatever the configuration reads");
+        check(Live.rwd(3, 8191, 138) && Live.rwd(3, Float.NaN, 0) && !Live.rwd(3, 8191, 300) && !Live.rwd(3, 3200, 50)
+                && !Live.rwd(4, 8191, 192) && !Live.rwd(2, Float.NaN, 0),
+                "under the car: rear-wheel drive on the car's own word (3), unless the drive shows a second motor");
+        check(!Live.rwd(none, 8191, 138) && !Live.rwd(0, 8191, 138) && !Live.rwd(1, 8191, 138) && !Live.rwd(5, Float.NaN, 0)
+                && !Live.rwd(7, 8191, 0),
+                "under the car: neither when the car hasn't said which wheels drive (not rear-wheel drive by default)");
+        check(Live.driveWord(3).equals("rear-wheel drive") && Live.driveWord(4).equals("four-wheel drive")
+                && Live.driveWord(2).equals("dual drive") && Live.driveWord(0).equals("not known to the car")
+                && Live.driveWord(9).isEmpty() && Live.driveWord(none).isEmpty(), "drive configuration in words, for the car report");
+        check(Live.driveDialMax(false, 120f, 138f) == 250 && Live.driveDialMax(false, Float.NaN, 0f) == 250,
+                "power dial: one motor runs to 250 kW");
+        check(Live.driveDialMax(true, 0f, 0f) == 400 && Live.driveDialMax(true, Float.NaN, 192f) == 400,
+                "power dial: all-wheel drive runs to 400 kW from the start (pama84-spec's peaked at 192)");
+        check(Live.driveDialMax(false, 250f, 0f) == 400 && Live.driveDialMax(false, 10f, 251f) == 400,
+                "power dial: past 245 kW it runs to 400 either way");
+        check(Live.chargeDialMax(7f) == 25 && Live.chargeDialMax(22f) == 25 && Live.chargeDialMax(Float.NaN) == 25,
+                "charging dial: AC runs to 25 kW");
+        check(Live.chargeDialMax(91.2f) == 250 && Live.chargeDialMax(230f) == 250, "charging dial: a fast charger runs to 250 kW (the big battery takes 230)");
+        check(!Live.rpmOk(8191) && Live.rpmOk(4500), "motor speed: 8191 means none");
+        check(Live.consumptionOk(16.0f) && !Live.consumptionOk(102.3f) && !Live.consumptionOk(0), "kWh/100km: 102.3 and 0 are no data");
+
+        check(Live.tyreText(442).equals("44.2"), "tyres: 442 = 44.2 (psi on the owner's car)");
+        check(Live.tyreText(24).equals("2.4"), "tyres: a bar car");
+        check(Live.tyreText(2900).equals("290"), "tyres: a kPa car, no decimals");
+        check(Live.tyreText(0).equals("–") && Live.tyreText(Float.NaN).equals("–") && Live.tyreText(65535).equals("–"),
+                "tyres: nothing to show");
+        check(Live.tyreTempOk(29) && !Live.tyreTempOk(255), "tyre temperature: 255 = no data");
+
+        check(Live.kmPerHour(7f, 16f) == 44, "7 kW at 16 kWh/100km = 44 km an hour");
+        check(Live.kmPerHour(Float.NaN, 16f) == -1 && Live.kmPerHour(359.4f, 102.3f) == -1, "no figure without both");
+        check(Live.kmPerHour(0, 16f) == -1, "not charging: nothing added");
+
+        check(Live.charging(1) && Live.charging(2) && Live.charging(3), "AC, DC, both: charging view");
+        check(!Live.charging(0) && !Live.charging(4) && !Live.charging(-1), "unplugged or V2L: driving view");
+
+        // Live on the dash. The dash shows our picture only inside its navigation display, which
+        // the car keeps where any app can read it: 1 off, 2 simple, 3 small, 4 full.
+        check(Live.navWord(1).equals("off") && Live.navWord(2).equals("simple") && Live.navWord(3).equals("small")
+                && Live.navWord(4).equals("full") && Live.navWord(0).isEmpty() && Live.navWord(none).isEmpty(),
+                "dash navigation display in words, for the car report");
+        check(Live.dashState(true, "overlay 2038", true, 0, null, 4).equals("overlay 2038, nav 4")
+                && Live.dashState(true, "window context 2037", true, 1, "no dash display", none).equals("window context 2037"),
+                "dash: up, and by which kind of window; the navigation display when the car keeps one");
+        check(Live.dashState(true, null, true, 2, null, 4).equals("waiting, map 2, nav 4")
+                && Live.dashState(true, null, false, 3, null, 4).equals("waiting, map 3, nav 4"),
+                "dash: stepping aside for the phone's map (2 CarPlay, 3 Android Auto)");
+        check(Live.dashState(true, null, false, 0, null, 1).equals("waiting for the car, nav 1")
+                && Live.dashState(true, null, false, 1, "no dash display", 4).equals("waiting for the car, nav 4"),
+                "dash: wanted, but the car isn't answering");
+        check(Live.dashState(true, null, true, 0, "no dash display", 4).equals("no dash display, nav 4")
+                && Live.dashState(true, null, true, 0, null, 4).equals("starting, nav 4"),
+                "dash: wanted and the car answers, but the picture isn't up: why");
+        check(Live.dashState(false, null, true, 0, null, 4).equals("off, nav 4")
+                && Live.dashState(false, "overlay 2038", false, 2, "no dash display", none).equals("off"),
+                "dash: switched off says off, whatever else is going on");
+        check(java.util.Arrays.equals(Live.dashWays(true), new int[]{Live.DASH_OVERLAY, Live.DASH_WINDOW, Live.DASH_DISPLAY})
+                && java.util.Arrays.equals(Live.dashWays(false), new int[]{Live.DASH_WINDOW, Live.DASH_DISPLAY}),
+                "dash: an overlay window first when the app may draw one, else a presentation window");
+        // The app is a fresh process at every start (BYD stops it at power-off), so its picture can
+        // be on the dash display before BYD's own map is: put up afresh a few seconds in, and a
+        // presentation window, which a later map covers, once more after that.
+        check(Live.dashAfresh(0, true) && Live.dashAfresh(0, false), "dash: put up afresh once at every car start");
+        check(Live.dashAfresh(1, false) && !Live.dashAfresh(1, true) && !Live.dashAfresh(2, false),
+                "dash: a presentation window once more later in the start, an overlay not");
+        // Day and night. 0x13 is what the owner's car reads by day (a car, not night); night and
+        // "not known" both keep the dark picture, since a light one on a dark dash glares at night.
+        check(Live.dashDay(0x13) && Live.dashDay(0x11) && !Live.dashDay(0x23) && !Live.dashDay(0x03) && !Live.dashDay(0),
+                "dash: day colours only when the car says it is not night");
+        check(Live.dashLook(true) == Live.DashLook.DAY && Live.dashLook(false) == Live.DashLook.NIGHT
+                && Live.DashLook.NIGHT.bg == 0xFF000000 && Live.DashLook.DAY.bg == 0xFFDFE1E3,
+                "dash: black at night, the grey of BYD's own day map by day");
+        class Wcag {   // contrast of two colours, 1 (none) to 21 (black on white)
+            double lum(int c) {
+                double[] w = {0.2126, 0.7152, 0.0722};
+                double l = 0;
+                for (int i = 0; i < 3; i++) {
+                    double v = ((c >> (16 - 8 * i)) & 0xFF) / 255.0;
+                    l += w[i] * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+                }
+                return l;
+            }
+
+            double ratio(int a, int b) {
+                double x = lum(a), y = lum(b);
+                return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+            }
+        }
+        Wcag wcag = new Wcag();
+        for (Live.DashLook k : new Live.DashLook[]{Live.DashLook.NIGHT, Live.DashLook.DAY}) {
+            String by = k.day ? "day" : "night";
+            check(wcag.ratio(k.text, k.bg) >= 7 && wcag.ratio(k.sub, k.bg) >= 4.5 && wcag.ratio(k.accentText, k.bg) >= 4.5,
+                    "dash by " + by + ": figures, labels and regen text read on the ground");
+            check(wcag.ratio(k.regenFigure, k.bg) >= 3.5 && wcag.ratio(k.redFigure, k.bg) >= 3.5,
+                    "dash by " + by + ": the small kW figures round the arc read");
+            boolean fills = wcag.ratio(k.accent, k.bg) >= 3 && wcag.ratio(k.red, k.bg) >= 3 && wcag.ratio(k.marker, k.bg) >= 3;
+            for (int m = 0; m <= 3; m++) fills &= wcag.ratio(k.mode(m), k.bg) >= 3;
+            check(fills, "dash by " + by + ": the arc's fills, its marker and every drive mode's colour stand out");
+            check(wcag.ratio(k.dim, k.bg) >= 2.5 && wcag.ratio(k.regenTick, k.bg) >= 2.5
+                    && wcag.ratio(k.track, k.bg) > 1.2 && wcag.ratio(k.track, k.bg) < wcag.ratio(k.dim, k.bg),
+                    "dash by " + by + ": the ticks show, the track stays a hairline behind them");
+            check(k.mode(1) != k.mode(0) && k.mode(2) != k.mode(0) && k.mode(3) != k.mode(0) && k.mode(1) != k.mode(3),
+                    "dash by " + by + ": each drive mode keeps a colour of its own");
+        }
+
+        if (fails > 0) {
+            System.out.println(fails + " FAILED");
+            System.exit(1);
+        }
+        System.out.println("LiveTest: all passed");
+    }
+
+    private static void check(boolean ok, String what) {
+        if (ok) {
+            System.out.println("PASS " + what);
+        } else {
+            fails++;
+            System.out.println("FAIL " + what);
+        }
+    }
+}

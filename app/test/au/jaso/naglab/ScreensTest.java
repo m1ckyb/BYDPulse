@@ -311,6 +311,37 @@ public class ScreensTest {
         if (!shows(shown, "Parked 5:10 pm – 8:20 am")) fail("charging-parked: the charge time isn't marked as parked");
     }
 
+    /** A Shark 6 (discussion #57): a plug-in hybrid with a 29.58 kWh battery, whose car doesn't
+     *  give the kWh in it. Its charges are worked out from its own battery on every page (they
+     *  came out at the Sealion 7's 82.56: "about 34.7 kWh" for 57% to 99%), and no real range is
+     *  made up from a reading the car never gave ("~501 km real" beside 37 km). */
+    @Test
+    public void sharkCharges() throws Exception {
+        Trips.setCar(CarModel.SHARK_6);
+        try {
+            List<Trips.Trip> l = new ArrayList<>();
+            l.add(trip(2, 17, 0, 70, 60.0f, 15.4f, 82, 30, 5000f));
+            l.add(trip(1, 8, 0, 50, 43.0f, 11.2f, 100, 57, 5060f));   // charged 30 -> 100 overnight
+            l.add(trip(0, 8, 0, 55, 48.9f, 12.5f, 99, 56, 5103f));    // charged 57 -> 99
+            for (Trips.Trip t : l) t.batStart = t.batEnd = 131.07f;    // as 0.10.13 stored it: the car's "no data"
+            store(l);
+            NagService.live = car(false, 0f, 0, 0f, 55, 37, 5152f, Float.NaN);
+            NagService.live.bat = Trips.Reading.bat(131.07f);
+            for (int tab : new int[]{MainActivity.TAB_BATTERY, MainActivity.TAB_TRIPS}) {
+                String name = tab == MainActivity.TAB_BATTERY ? "shark-charging" : "shark-trips";
+                List<TextView> shown = check(name, tab);
+                if (!shows(shown, "about 12.4 kWh")) fail(name + ": 57% to 99% isn't about 12.4 kWh");
+                if (shows(shown, "34.7") || shows(shown, "57.8")) fail(name + ": a charge worked out from the Sealion 7's battery");
+                if (shows(shown, "km real")) fail(name + ": a real range without the battery's kWh");
+            }
+            // Health isn't built for the Shark yet (no battery kWh from the car, so the battery
+            // test can't start): only that the page draws.
+            check("shark-health", MainActivity.TAB_HEALTH);
+        } finally {
+            Trips.setCar(CarModel.SEALION_7);
+        }
+    }
+
     /** Parked, a full charge five days ago: the line under the figures says when and how far. */
     @Test
     public void chargingSinceFull() throws Exception {
@@ -468,6 +499,17 @@ public class ScreensTest {
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
         if (!shows(shown, "Show the quick button") || !shows(shown, "Child detection")) {
             fail("quick-sheet: the switch or the last nag isn't on the screen without scrolling");
+        }
+    }
+
+    /** Shout me a coffee (About): both QR codes, what each is for, both links and Close, all on
+     *  the screen without scrolling, so the owner can scan straight off the car. */
+    @Test
+    public void tipSheet() throws Exception {
+        List<TextView> shown = sheet("tip-sheet", MainActivity.TAB_NAGS, "tip");
+        for (String w : new String[] {"Card, Apple Pay, Google Pay", "PayPal", MainActivity.TIP_CARD_URL,
+                MainActivity.TIP_PAYPAL_URL, "No account or login", "Close"}) {
+            if (!shows(shown, w)) fail("tip-sheet: \"" + w + "\" isn't on the screen without scrolling");
         }
     }
 
@@ -755,6 +797,7 @@ public class ScreensTest {
      *  What's wrong is collected across all of them and reported together. */
     private void everySheet(String p) throws Exception {
         open(p + "about-sheet", MainActivity.TAB_NAGS, "about");
+        open(p + "tip-sheet", MainActivity.TAB_NAGS, "tip");
         open(p + "dms-sheet", MainActivity.TAB_NAGS, "dmsModeSheet");
         open(p + "language-sheet", MainActivity.TAB_NAGS, "languages");
         open(p + "driver-sheet-one", MainActivity.TAB_NAGS, "driverSheet");
@@ -1969,6 +2012,171 @@ public class ScreensTest {
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) fixedPartsWhole(scene, g.getChildAt(i));
+        }
+    }
+
+    /** Live on the dash (#53): the picture at the dash display's own size, with sample figures. */
+    @Test
+    public void liveDash() throws Exception {
+        dashPicture("live-dash", 0, 3, 42f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("live-dash-regen", 2, 3, -28f, 0.6, 0.15, 0.04, 17.2f);
+        dashPicture("live-dash-start", 1, 2, 0f, 0, 0, 0, Float.NaN);
+    }
+
+    /** Live on the dash, the window itself: nothing without the dash display; an overlay first
+     *  when the app may draw one, a presentation window when not; and when the dash display
+     *  goes away the app knows its picture went with it (Android doesn't say), so it isn't
+     *  left believing it is still up. */
+    @Test
+    public void dashWindow() throws Exception {
+        LiveDash dash = new LiveDash(app());
+        try {
+            if (dash.show() || dash.showing()) fail("dash: up with no dash display");
+            if (!"no dash display".equals(dash.why)) fail("dash: no dash display, but it says: " + dash.why);
+            int id = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w1920dp-h720dp-mdpi");
+            if (id != LiveDash.DISPLAY) fail("the test's second display has number " + id + ", the dash is " + LiveDash.DISPLAY);
+
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+            if (!dash.show()) fail("dash: not up with the overlay allowed: " + dash.why);
+            if (!"overlay 2038".equals(dash.up()) || !dash.overlay() || dash.why != null) {
+                fail("dash: overlay allowed, but up as " + dash.up() + " (why " + dash.why + ")");
+            }
+            dash.hide();
+            if (dash.showing() || dash.up() != null || dash.overlay()) fail("dash: taken down, still thought up");
+
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+            if (!dash.show()) fail("dash: not up as a presentation window: " + dash.why);
+            if (dash.overlay() || dash.up() == null || !dash.up().endsWith(" 2037")) {
+                fail("dash: no overlay allowed, but up as " + dash.up());
+            }
+            ShadowLooper.idleMainLooper();   // the window's first layout, while its display is there
+
+            org.robolectric.shadows.ShadowDisplayManager.removeDisplay(id);
+            ShadowLooper.idleMainLooper();
+            if (dash.showing() || dash.up() != null) fail("dash: the dash display went away and the picture is still thought to be up");
+            if (dash.show()) fail("dash: up again with the dash display gone");
+        } finally {
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+            dash.close();
+        }
+    }
+
+    /** The Live page's power dial, drawn alone at a typical size. */
+    @Test
+    public void liveDial() throws Exception {
+        LiveDial p = new LiveDial(app());
+        p.scale(-100, 250, 0, 10, 50, 212.5f);
+        p.look(0xFFFF453A, true);
+        p.value(96f, 140f, -30f);
+        p.centre("96", "kW", "Power", MainActivity.SUB);
+        p.top("SPORT", 0xFFFF453A, "Regen High", MainActivity.ACCENT, true);
+        p.bottom("72 %", MainActivity.TEXT, "Recent use  18.5 kWh/100");
+        LiveDial s = new LiveDial(app());
+        s.scale(0, 200, 0, 5, 20, Float.NaN);
+        s.look(MainActivity.TEXT, false);
+        s.value(64f, Float.NaN, Float.NaN);
+        s.centre("64", "km/h", "", MainActivity.SUB);
+        s.gears(new String[]{"P", "R", "N", "D"}, 3);
+        s.bottom("395 km", MainActivity.TEXT, "At your driving  ~308 km");
+        int w = 560;
+        Bitmap b = Bitmap.createBitmap(w * 2, w, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(MainActivity.BG);
+        for (LiveDial d : new LiveDial[]{s, p}) {
+            d.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY));
+            d.layout(0, 0, w, w);
+            for (int i = 0; i < 60; i++) d.draw(new Canvas(Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888)));
+        }
+        s.draw(c);
+        c.translate(w, 0);
+        p.draw(c);
+        File dir = new File(System.getProperty("screens.out", "build/screens"));
+        dir.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(dir, "live-dials.png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    /** Live on the dash by day: the same picture in its day colours, for the dash's light theme.
+     *  The night colours are the app's own, so they are held to them here. */
+    @Test
+    public void liveDashDay() throws Exception {
+        dashPicture("live-dash-day", 0, 3, 42f, 12.6, 3.1, 0.82, 18.5f, true);
+        dashPicture("live-dash-day-regen", 2, 3, -28f, 0.6, 0.15, 0.04, 17.2f, true);
+        dashPicture("live-dash-day-eco", 1, 2, 96f, 31.4, 6.9, 1.4, 19.1f, true);
+        dashPicture("live-dash-day-snow", 3, 2, 0f, 0, 0, 0, Float.NaN, true);
+        Live.DashLook n = Live.DashLook.NIGHT;
+        if (n.text != MainActivity.TEXT || n.sub != MainActivity.SUB || n.dim != MainActivity.DIM
+                || n.accent != MainActivity.ACCENT || n.accentText != MainActivity.ACCENT_TEXT) {
+            fail("the dash's night colours have drifted from the app's own");
+        }
+    }
+
+    /** Live on the dash follows the car's day and night: put up by day it is in its day colours,
+     *  and it turns with the car while it is up. */
+    @Test
+    public void dashDayAndNight() throws Exception {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+notnight");
+        int id = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w1920dp-h720dp-mdpi");
+        if (id != LiveDash.DISPLAY) fail("the test's second display has number " + id + ", the dash is " + LiveDash.DISPLAY);
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        LiveDash dash = new LiveDash(app());
+        try {
+            if (!dash.show() || !dash.day()) fail("dash: put up by day, not in its day colours (" + dash.why + ")");
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            org.robolectric.RuntimeEnvironment.setQualifiers("+night");
+            dash.update(new LiveDash.Data());
+            if (dash.day()) fail("dash: night fell, still in its day colours");
+            org.robolectric.RuntimeEnvironment.setQualifiers("+notnight");
+            dash.update(new LiveDash.Data());
+            if (!dash.day()) fail("dash: day came, still in its night colours");
+            dash.hide();
+            if (dash.day()) fail("dash: taken down, still says day colours");
+        } finally {
+            dash.close();
+        }
+    }
+
+    private void dashPicture(String name, int mode, int regen, float kw, double km, double out, double in, float per100)
+            throws Exception {
+        dashPicture(name, mode, regen, kw, km, out, in, per100, false);
+    }
+
+    private void dashPicture(String name, int mode, int regen, float kw, double km, double out, double in, float per100,
+            boolean day) throws Exception {
+        LiveDash.Data d = new LiveDash.Data();
+        d.ok = true;
+        d.power = kw;
+        d.mode = mode;
+        d.regen = regen;
+        d.real = 308;
+        d.per100 = per100;
+        d.km = km;
+        d.outKwh = out;
+        d.inKwh = in;
+        d.back = Live.backPct(out, in);
+        d.peakOut = Math.max(0, kw) + 60;
+        d.peakIn = 30;
+        LiveDash.Face f = new LiveDash.Face(app());
+        f.look(day);
+        f.set(d);
+        f.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY));
+        f.layout(0, 0, 1920, 720);
+        Bitmap b = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888);
+        for (int i = 0; i < 40; i++) f.draw(new Canvas(b));   // let the eased power settle
+        f.draw(new Canvas(b));
+        // the ground is the look's own, corner to corner: black at night, BYD's day grey by day
+        int want = Live.dashLook(day).bg;
+        if (b.getPixel(4, 4) != want || b.getPixel(1915, 715) != want) {
+            fail(name + ": the ground is " + Integer.toHexString(b.getPixel(4, 4)) + " / " + Integer.toHexString(b.getPixel(1915, 715))
+                    + ", not " + Integer.toHexString(want));
+        }
+        File dir = new File(System.getProperty("screens.out", "build/screens"));
+        dir.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
         }
     }
 

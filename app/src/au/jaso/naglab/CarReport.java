@@ -44,7 +44,25 @@ final class CarReport {
 
     private static final Pattern PROP_KEEP = Pattern.compile(
             "^(ro\\.build\\.|ro\\.product\\.|ro\\.board\\.|ro\\.hardware|ro\\.vendor\\.build\\.)"
-                    + "|version|region|country|market|area|sw|hw|carconfig|car_type|cartype");
+                    + "|version|region|country|market|area|sw|hw|carconfig|car_type|cartype"
+                    // which model the car says it is (ro.vehicle.type, persist.sys.AutoType and the
+                    // head unit's variant, 208 on the owner's Sealion 7): CarModel goes by the
+                    // software version's first number, so far on one Shark 6's word
+                    + "|vehicle\\.type|autotype|hut\\.variant");
+    /** Command names that have to do with seats (positions, memory, the motors). */
+    static final Pattern SEAT_CMD = Pattern.compile("(?i)seat|chair|mechanism|memory");
+    /** Settings.Global names that have to do with the dash (moet_extension_navi_* on the Sealion 7). */
+    static final Pattern DASH_SETTING = Pattern.compile("(?i)moet|cluster|instrument|navi|dashboard");
+    /** Never in the report, whatever the value: a navigation setting can hold a place. */
+    private static final Pattern DASH_DROP = Pattern.compile("(?i)addr|home|work|lat|lon|dest|poi|name|phone|city|street|route");
+    /** Only plain numbers and switches: a setting holding text could be anything. */
+    private static final Pattern DASH_VALUE = Pattern.compile("^(-?[0-9][0-9.]{0,11}|true|false)$");
+
+    /** A Settings.Global row that goes in the report's dash list. */
+    static boolean dashSetting(String name, String value) {
+        return name != null && value != null && DASH_SETTING.matcher(name).find() && !DASH_DROP.matcher(name).find()
+                && DASH_VALUE.matcher(value).matches();
+    }
     private static final Pattern PROP_DROP = Pattern.compile(
             "serial|vin|imei|iccid|imsi|mac|addr|bt\\.name|ssid|phone|token|key|password|user");
 
@@ -78,6 +96,13 @@ final class CarReport {
         top.append("model    ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append(" / ").append(Build.PRODUCT).append(" / ").append(Build.DEVICE).append('\n');
         top.append("build    ").append(Build.DISPLAY).append('\n');
+        // Android says the same thing on every BYD the app runs on, so which car this is taken
+        // for goes by BYD's own software version: say both. The battery is what that model was
+        // sold with, not the size the app works with: on a car sold with two, that one is only
+        // settled once the Charging or Health page has been opened.
+        String fw = CarModel.firmware();
+        top.append("car      taken for a ").append(Trips.CAR.name).append(" (battery new: ").append(Trips.CAR.sizes())
+                .append(" kWh), BYD software ").append(fw.isEmpty() ? "not given" : fw).append('\n');
         top.append("android  ").append(Build.VERSION.RELEASE).append(" (API ")
                 .append(Build.VERSION.SDK_INT).append("), patch ")
                 .append(Build.VERSION.SECURITY_PATCH).append('\n');
@@ -156,6 +181,21 @@ final class CarReport {
             int[] bt = adas.batteryTempRaw();
             top.append(String.format(Locale.US, "  %-40s %s / %s / %s / %s%n", "battery temp: charge/limit/control/hvac",
                     bt[0], bt[1], bt[2], bt[3]));
+            // issue #53: which wheels drive. 3 on the owner's rear-drive car; what an all-wheel-drive
+            // car answers is not known yet, and its Live page goes by it
+            int dc = adas.driveConfig();
+            String dw = Live.driveWord(dc);
+            top.append(String.format(Locale.US, "  %-40s %s%s%n", "drive configuration (getDriveConfig)",
+                    ans(dc), dw.isEmpty() ? "" : " (" + dw + ")"));
+            // discussion #57, a plug-in hybrid: the Shark 6 gave something far over its battery's
+            // size for the kWh in it, and what it gives for its fuel is not known yet
+            float[] bk = adas.batteryKwhRaw();
+            top.append(String.format(Locale.US, "  %-40s %s / %s%n", "battery kWh: getEvRemaining/getRemaining",
+                    Float.isNaN(bk[0]) ? "no answer" : String.valueOf(bk[0]),
+                    Float.isNaN(bk[1]) ? "no answer" : String.valueOf(bk[1])));
+            int[] fu = adas.fuelRaw();
+            top.append(String.format(Locale.US, "  %-40s %s / %s / %s%n", "fuel: range km/percent/with battery km",
+                    ans(fu[0]), ans(fu[1]), ans(fu[2])));
             // issue #36: what a car set to miles answers here is not known yet (owner's car is km)
             top.append(String.format(Locale.US, "  %-40s %s (app set to %s)%n", "distance units: odo/range/trip/use/speed",
                     adas.readUnits(), Units.word()));
@@ -168,6 +208,21 @@ final class CarReport {
         top.append("  DMS keep off switches off                ")
                 .append(NagService.dmsMode == DmsMode.DISTRACTION ? "distraction only (1/1/0)" : "everything (0/0/0)")
                 .append('\n');
+        // Live on the dash (#53): is the picture up and by which kind of window, and the two
+        // things the dash goes by, both kept by the car where any app can read them: which map
+        // has the dash (0 none, 1 BYD's, 2 CarPlay, 3 Android Auto) and its navigation display.
+        int nav = android.provider.Settings.Global.getInt(c.getContentResolver(), Live.NAV_MODE_KEY, Integer.MIN_VALUE);
+        String navWord = Live.navWord(nav);
+        top.append(String.format(Locale.US, "  %-40s %s%n", "Live on the dash", NagService.dashState(c)));
+        top.append(String.format(Locale.US, "  %-40s %s / %s%s%n", "dash: map shown / navigation display",
+                ans(android.provider.Settings.Global.getInt(c.getContentResolver(), NagService.FOCUS_KEY, Integer.MIN_VALUE)),
+                ans(nav), navWord.isEmpty() ? "" : " (" + navWord + ")"));
+        synchronized (NagService.wifiNotes) {
+            if (!NagService.wifiNotes.isEmpty()) {
+                top.append("  Keep Wi-Fi on, last looks:\n");
+                for (String l : NagService.wifiNotes) top.append("    ").append(l).append('\n');
+            }
+        }
 
         top.append("\nApp state:\n");
         StringBuilder kept = new StringBuilder();
@@ -247,6 +302,55 @@ final class CarReport {
             rest.append("  ").append(e.getValue()).append(' ').append(e.getKey()).append('\n');
         }
 
+        // For other models (discussion #57): the seat commands this car has, to see whether a
+        // seat position can be saved and recalled the way it is on the Sealion 7 (names and
+        // numbers only, nothing is called)...
+        rest.append("\nSeat commands on this car (names only, nothing called):\n");
+        java.util.TreeMap<String, Integer> seat = new java.util.TreeMap<>();
+        String[] where0 = {"body", "setting", "cabin"};
+        Map<?, ?>[] lists = {codes.body, codes.setting, codes.cabin};
+        for (int i = 0; i < lists.length; i++) {
+            for (Map.Entry<?, ?> e : lists[i].entrySet()) {
+                String k = String.valueOf(e.getKey());
+                if (SEAT_CMD.matcher(k).find()) seat.put(where0[i] + "." + k, (Integer) e.getValue());
+            }
+        }
+        if (seat.isEmpty()) rest.append("  none found\n");
+        for (Map.Entry<String, Integer> e : seat.entrySet()) {
+            rest.append("  ").append(e.getValue()).append(' ').append(e.getKey()).append('\n');
+        }
+        // ...and the screens and dash settings, for Live on the dash on a car whose dash isn't
+        // the Sealion's 1920x720.
+        rest.append("\nDisplays:\n");
+        try {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
+            for (android.view.Display d : dm.getDisplays()) {
+                android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                d.getRealMetrics(m);
+                rest.append(String.format(Locale.US, "  %d %s %dx%d %ddpi state %d flags %d%n", d.getDisplayId(),
+                        d.getName(), m.widthPixels, m.heightPixels, m.densityDpi, d.getState(), d.getFlags()));
+            }
+        } catch (Throwable t) {
+            rest.append("  can't read: ").append(t).append('\n');
+        }
+        rest.append("\nDash settings the car keeps:\n");
+        try (android.database.Cursor cur = c.getContentResolver().query(android.provider.Settings.Global.CONTENT_URI,
+                new String[]{"name", "value"}, null, null, null)) {
+            List<String> ds = new ArrayList<>();
+            while (cur != null && cur.moveToNext()) {
+                String n = cur.getString(0), v = cur.getString(1);
+                if (dashSetting(n, v)) {
+                    ds.add("  " + n + " = " + v);
+                }
+            }
+            Collections.sort(ds);
+            if (ds.isEmpty()) rest.append("  none found\n");
+            for (String s : ds) rest.append(s).append('\n');
+        } catch (Throwable t) {
+            rest.append("  can't read: ").append(t).append('\n');
+        }
+
         String summary = top.toString(), full = summary + rest;
         String where;
         try {
@@ -261,7 +365,12 @@ final class CarReport {
             where = "couldn't save: " + e;
         }
         for (String line : summary.split("\n")) Log.w(DmsClient.TAG, "report: " + line);
-        return new String[]{summary, where};
+        return new String[]{summary, where, full};
+    }
+
+    /** A raw reading, or "no answer" when the car has no such command or didn't reply. */
+    private static String ans(int v) {
+        return v == Integer.MIN_VALUE ? "no answer" : String.valueOf(v);
     }
 
     private static String version(Context c, String pkg) {

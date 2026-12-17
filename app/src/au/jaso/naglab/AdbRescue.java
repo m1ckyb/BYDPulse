@@ -117,7 +117,7 @@ final class AdbRescue {
                         3000, false, 10_000, null);
                 if (!force) {
                     String resumed = adb.shell(AutoOpen.RESUMED);
-                    if (!KeepWifi.phoneLinked(resumed, adb.shell(KeepWifi.LINKS))) {
+                    if (!KeepWifi.phoneLinked(resumed, KeepWifi.look(adb.shell(KeepWifi.PROBE)))) {
                         Log.w(TAG, "keep-wifi (" + trigger + "): Wi-Fi off without CarPlay/AA -> leaving off");
                         return;
                     }

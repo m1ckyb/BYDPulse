@@ -26,6 +26,7 @@ import android.widget.TextView;
 import android.text.TextUtils;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -293,8 +294,25 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(brandOnly(), new LinearLayout.LayoutParams(0, -1, 1f));
+        row.addView(liveButton(), liveParams());
         row.addView(personButton(), new LinearLayout.LayoutParams(dp(36), dp(36)));
         return row;
+    }
+
+    /** The way in to the Live page (#53): a small dial beside the brand, so the menu keeps its
+     *  height (a line of its own pushed About off the bottom). */
+    private View liveButton() {
+        View d = new LiveViews.Dial(this);
+        d.setContentDescription(Words.t("live_title"));
+        d.setClickable(true);
+        d.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
+        return d;
+    }
+
+    private LinearLayout.LayoutParams liveParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(36), dp(36));
+        p.rightMargin = dp(8);
+        return p;
     }
 
     /** A small round person mark: the way in to driver profiles with one driver. */
@@ -341,7 +359,11 @@ public class MainActivity extends Activity {
         pill.setOnClickListener(v -> driverSheet());
         LinearLayout wrap = new LinearLayout(this);
         wrap.setGravity(Gravity.CENTER_VERTICAL);
-        wrap.addView(pill, new LinearLayout.LayoutParams(-1, dp(40)));
+        wrap.addView(pill, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams lp = liveParams();
+        lp.leftMargin = dp(8);
+        lp.rightMargin = 0;
+        wrap.addView(liveButton(), lp);
         return wrap;
     }
 
@@ -738,17 +760,21 @@ public class MainActivity extends Activity {
         m.setPadding(dp(18), dp(18), dp(14), dp(10));
         m.addView(brand(), new LinearLayout.LayoutParams(-1, dp(40)));
 
-        ImageView car = new ImageView(this);
-        paintCar(car, savedPaint());
-        car.setAdjustViewBounds(true);
-        car.setContentDescription(Words.t("paint_title"));
-        car.setClickable(true);
-        menuCar = car;
-        car.setOnClickListener(v -> paintSheet());
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(192), -2);
-        cp.topMargin = dp(6);
-        cp.gravity = Gravity.CENTER_HORIZONTAL;
-        m.addView(car, cp);
+        // The picture is a Sealion 7: on any other model (the Shark 6, discussion #57) there's
+        // no car picture at all rather than the wrong car, and the battery moves up.
+        if (Trips.CAR == CarModel.SEALION_7) {
+            ImageView car = new ImageView(this);
+            paintCar(car, savedPaint());
+            car.setAdjustViewBounds(true);
+            car.setContentDescription(Words.t("paint_title"));
+            car.setClickable(true);
+            menuCar = car;
+            car.setOnClickListener(v -> paintSheet());
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(192), -2);
+            cp.topMargin = dp(6);
+            cp.gravity = Gravity.CENTER_HORIZONTAL;
+            m.addView(car, cp);
+        }
 
         // The battery now: the one thing worth seeing from every page. Tap = the Charging page.
         LinearLayout bat = new LinearLayout(this);
@@ -1557,9 +1583,41 @@ public class MainActivity extends Activity {
                 t.setPadding(dp(24), dp(16), dp(24), dp(16));
                 t.setText(r[0] + "\n" + Words.f("main_report_saved", r[1], "adb pull " + r[1]));
                 t.setPadding(0, 0, 0, 0);
-                new Sheet(this, Words.t("main_car_report")).view(t).button(Words.t("btn_close"), true, null).show();
+                final String full = r.length > 2 ? r[2] : r[0];
+                new Sheet(this, Words.t("main_car_report")).view(t).button(Words.t("btn_close"), false, null)
+                        .button(Words.t("main_report_send"), true, () -> confirmSendReport(full)).show();
             });
         }, "naglab-report").start();
+    }
+
+    /** Send the report the owner has just been shown, on their say-so: it is never sent by itself. */
+    private void confirmSendReport(final String full) {
+        new Sheet(this, Words.t("main_report_send_title")).text(Words.t("main_report_send_body"))
+                .button(Words.t("btn_cancel"), false, null)
+                .button(Words.t("main_report_send_go"), true, () -> sendReport(full)).show();
+    }
+
+    private void sendReport(final String full) {
+        if (reportBusy) return;
+        reportBusy = true;
+        android.widget.Toast.makeText(this, Words.t("main_report_sending"), android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            final String code = ShareClient.sendReport(getApplicationContext(), full);
+            ui.post(() -> {
+                reportBusy = false;
+                if (isFinishing() || isDestroyed()) return;
+                Sheet sh;
+                if (code == null) {
+                    sh = new Sheet(this, Words.t("main_report_send_title")).text(Words.t("main_report_send_offline"));
+                } else if (code.isEmpty()) {
+                    sh = new Sheet(this, Words.t("main_report_send_title")).text(Words.t("main_report_send_refused"));
+                } else {
+                    sh = new Sheet(this, Words.t("main_report_sent_title")).text(Words.t("main_report_sent_body"))
+                            .big(code).note(Words.t("main_report_sent_note"));
+                }
+                sh.button(Words.t("btn_close"), true, null).show();
+            });
+        }, "naglab-report-send").start();
     }
 
     LinearLayout card() {
