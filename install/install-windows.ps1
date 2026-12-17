@@ -1,17 +1,17 @@
-# Nag Killer installer for Windows. Run it by double-clicking install-windows.bat.
-# It downloads Google's adb and the latest Nag Killer, finds the car on your Wi-Fi, installs
-# the app and sets it up. Everything it downloads goes in a "nag-killer-install" folder next to
-# this file, which you can delete afterwards.
+# BYD Pulse / Nag Killer installer for Windows. Run it by double-clicking install-windows.bat.
+# Lets you choose whether to install BYD Pulse or Nag Killer, downloads Google's adb and the
+# latest release from GitHub, finds the car on your Wi-Fi, installs the app and sets it up.
+# Everything it downloads goes in a "byd-app-install" folder next to this file, which you can
+# delete afterwards.
 #
-#   $env:NAGKILLER_APK = "C:\path\naglab.apk"   install this file instead of the latest release
-#   $env:NAGKILLER_IP  = "192.168.1.50"         skip the search and use this address
+#   $env:BYD_APP       = "pulse" | "nagkiller"   skip the prompt and pick the app
+#   $env:NAGKILLER_APK = "C:\path\app.apk"       install this APK instead of downloading
+#   $env:NAGKILLER_IP  = "192.168.1.50"          skip the search and use this address
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$Repo = "jasoisjaso/byd-nag-killer"
-$Pkg = "au.jaso.naglab"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Work = Join-Path $Here "nag-killer-install"
+$Work = Join-Path $Here "byd-app-install"
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 
 function Stop-Install($msg) {
@@ -22,12 +22,43 @@ function Stop-Install($msg) {
     exit 1
 }
 
-Write-Host "Nag Killer installer"
-Write-Host "===================="
+Write-Host "BYD Pulse / Nag Killer installer"
+Write-Host "================================"
 Write-Host "Before you start, in the car (parked, on the same Wi-Fi as this computer):"
 Write-Host "  Settings > System > Version. Tap the white words `"Factory reset`" 7 times"
 Write-Host "  (NOT the blue Reset button), turn the screen upright, and tap"
 Write-Host "  `"CONNECT USB TO ENABLE DEBUGGING MODE`". The README has this step in full."
+
+# ---- 0. choose app: BYD Pulse or Nag Killer
+$Choice = $env:BYD_APP
+if ($Choice -ne "pulse" -and $Choice -ne "nagkiller") {
+    Write-Host ""
+    Write-Host "What would you like to install?"
+    Write-Host "  1  BYD Pulse (Split-Cockpit Launcher + Nag Killer core)"
+    Write-Host "  2  Nag Killer (leaner core app by @jasoisjaso)"
+    if (("" + (Read-Host "Type 1 or 2 and press Enter (Enter alone = 1)")).Trim() -eq "2") { $Choice = "nagkiller" }
+    else { $Choice = "pulse" }
+}
+
+if ($Choice -eq "nagkiller") {
+    $AppName = "Nag Killer"
+    $Repo = "jasoisjaso/byd-nag-killer"
+    $Pkg = "au.jaso.naglab"
+    $Act = "au.jaso.naglab/.MainActivity"
+    $Listener = "au.jaso.naglab/au.jaso.naglab.NagListener"
+    $ApkName = "naglab.apk"
+    $BackupPrefix = "naglab"
+    $WdName = "naglab_watchdog.sh"
+} else {
+    $AppName = "BYD Pulse"
+    $Repo = "m1ckyb/BYDPulse"
+    $Pkg = "au.m1ckyb.bydpulse"
+    $Act = "au.m1ckyb.bydpulse/au.jaso.naglab.MainActivity"
+    $Listener = "au.m1ckyb.bydpulse/au.jaso.naglab.NagListener"
+    $ApkName = "bydpulse.apk"
+    $BackupPrefix = "bydpulse"
+    $WdName = $null
+}
 
 # ---- 1. adb (Google's platform-tools)
 $Adb = Join-Path $Work "platform-tools\adb.exe"
@@ -45,20 +76,24 @@ if (-not (Test-Path $Adb)) { Stop-Install "adb is missing." }
 
 # ---- 2. the app
 $Apk = $env:NAGKILLER_APK
-if (-not $Apk -and (Test-Path (Join-Path $Here "naglab.apk"))) { $Apk = Join-Path $Here "naglab.apk" }
+if (-not $Apk -and (Test-Path (Join-Path $Here $ApkName))) { $Apk = Join-Path $Here $ApkName }
 if (-not $Apk) {
-    $Apk = Join-Path $Work "naglab.apk"
+    $Apk = Join-Path $Work $ApkName
     Write-Host ""
-    Write-Host "Downloading the latest Nag Killer..."
-    try { Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest/download/naglab.apk" -OutFile $Apk }
-    catch { Stop-Install "Couldn't download Nag Killer from GitHub." }
+    Write-Host "Downloading the latest $AppName..."
+    try { Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest/download/$ApkName" -OutFile $Apk }
+    catch { Stop-Install "Couldn't download $AppName from GitHub." }
 }
 if (-not (Test-Path $Apk) -or (Get-Item $Apk).Length -eq 0) { Stop-Install "The app file is missing or empty: $Apk" }
-$Wd = Join-Path $Here "naglab_watchdog.sh"
-if (-not (Test-Path $Wd)) {
-    $Wd = Join-Path $Work "naglab_watchdog.sh"
-    try { Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest/download/naglab_watchdog.sh" -OutFile $Wd }
-    catch { $Wd = $null }
+
+$Wd = $null
+if ($WdName) {
+    $Wd = Join-Path $Here $WdName
+    if (-not (Test-Path $Wd)) {
+        $Wd = Join-Path $Work $WdName
+        try { Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest/download/$WdName" -OutFile $Wd }
+        catch { $Wd = $null }
+    }
 }
 
 # ---- 3. find the car: anything on this Wi-Fi answering on the debugging port
@@ -77,13 +112,11 @@ function Find-Cars {
     foreach ($a in $mine) {
         $parts = $a.ToString().Split(".")
         $base = "$($parts[0]).$($parts[1]).$($parts[2])"
-        # start all 254 connections at once, then see which ones opened
         $tries = @()
         foreach ($i in 1..254) {
             $c = New-Object Net.Sockets.TcpClient
             try { $tries += ,@("$base.$i", $c, $c.BeginConnect("$base.$i", 5555, $null, $null)) } catch { $c.Close() }
         }
-        # wait up to 4 s (1.5 s missed a car on some Wi-Fi, issue #26)
         $deadline = (Get-Date).AddMilliseconds(4000)
         while ((Get-Date) -lt $deadline) {
             if (@($tries | Where-Object { $_[2].IsCompleted -and $_[1].Connected }).Count -gt 0) { Start-Sleep -Milliseconds 500; break }
@@ -94,7 +127,6 @@ function Find-Cars {
             $t[1].Close()
         }
     }
-    # Nothing yet: try every device this computer has talked to recently (any subnet), slower.
     if ($found.Count -eq 0) {
         $seen = arp -a | ForEach-Object { if ($_ -match '^\s+(\d+\.\d+\.\d+\.\d+)\s+[0-9a-f-]{17}\s+dynamic') { $Matches[1] } }
         foreach ($ip in $seen) { if (Test-Port $ip) { $found += $ip } }
@@ -119,13 +151,10 @@ while (-not $Ip) {
 $Ser = "${Ip}:5555"
 if (-not (Test-Port $Ip)) { Stop-Install "Nothing is answering at $Ip. Is debugging on in the car, and is it on this Wi-Fi?" }
 
-# adb writes ordinary messages to stderr; don't let that stop the script
 $ErrorActionPreference = "Continue"
 function Adb { & $Adb -s $Ser @args 2>&1 | ForEach-Object { "$_" } }
 
 # ---- 4. connect, and wait for "Allow USB debugging?" on the car
-# Said BEFORE connecting: the car's question pops up straight away, and said after it an owner
-# who had already tapped Allow went looking for a box that was gone (issue #37).
 Write-Host ""
 Write-Host "The car's screen will ask `"Allow USB debugging?`". Tick `"Always allow`" and tap Allow."
 Write-Host "Already tapped Allow? Then just wait here."
@@ -156,12 +185,11 @@ if ($pkgs -notmatch "(?i)byd") {
 
 # ---- 6. install and set up
 Write-Host ""
-Write-Host "Installing Nag Killer on the car..."
+Write-Host "Installing $AppName on the car..."
 $out = (Adb install -r $Apk) -join "`n"
-# The car has a newer version than the latest release (a test version), or the kept settings
-# of one: put back the copy uninstall-windows.bat saved when it took the app off.
 if ($out -match "VERSION_DOWNGRADE") {
-    $savedApk = Get-ChildItem -Path (Join-Path $Here "nag-killer-backup") -Filter "naglab-*.apk" -ErrorAction SilentlyContinue |
+    $savedApk = @((Join-Path $Here "byd-app-backup"), (Join-Path $Here "nag-killer-backup")) |
+        ForEach-Object { Get-ChildItem -Path $_ -Filter "$BackupPrefix-*.apk" -ErrorAction SilentlyContinue } |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($savedApk) {
         Write-Host "The car had a newer version than the latest release. Putting that one back ($($savedApk.Name))..."
@@ -170,21 +198,23 @@ if ($out -match "VERSION_DOWNGRADE") {
 }
 if ($out -notmatch "Success") {
     Write-Host $out
-    if ($out -match "VERSION_DOWNGRADE") { Stop-Install "The car has a newer version than this one, or the kept settings of one. To go back to this version, remove everything first: run uninstall-windows.bat (next to this installer on GitHub) and pick 2. That clears its settings. Then run this again." }
+    if ($out -match "VERSION_DOWNGRADE") { Stop-Install "The car has a newer version than this one, or the kept settings of one. To go back to this version, remove everything first: run uninstall-windows.bat and pick remove everything. Then run this again." }
     elseif ($out -match "UPDATE_INCOMPATIBLE|SIGNATURES") { Stop-Install "The car has a copy from a different source. Remove it first:  `"$Adb`" -s $Ser uninstall $Pkg  then run this again." }
     else { Stop-Install "The install failed (the message is above)." }
 }
 # lets the system bring the app back after the car shuts it down
-Adb shell cmd notification allow_listener "$Pkg/$Pkg.NagListener" | Out-Null
-# lets the floating button show over other apps
+Adb shell cmd notification allow_listener $Listener | Out-Null
+# lets overlays / floating button / Live on the dash show over other apps
 Adb shell appops set $Pkg SYSTEM_ALERT_WINDOW allow | Out-Null
-# background helper (brings the app back within seconds of a restart)
+if ($Choice -eq "pulse") {
+    # lets BYD Pulse ADB Rescue restore wireless ADB after head-unit reboots
+    Adb shell pm grant $Pkg android.permission.WRITE_SECURE_SETTINGS | Out-Null
+}
+# background helper (for Nag Killer)
 if ($Wd -and (Test-Path $Wd)) {
-    # /data/local/tmp, or shared storage where the car locks it (Shark 6, #22)
     $dir = ((Adb shell 'for d in /data/local/tmp /sdcard/Download/.naglab; do mkdir -p "$d" 2>/dev/null; if ( : > "$d/.naglab_w" ) 2>/dev/null; then rm -f "$d/.naglab_w"; echo "$d"; exit 0; fi; done; echo /data/local/tmp') | Select-Object -Last 1).Trim()
     if (-not $dir.StartsWith("/")) { $dir = "/data/local/tmp" }
     Adb push $Wd "$dir/naglab_watchdog.sh" | Out-Null
-    # In shared storage the script is run from memory: any app can write the file there.
     $remote = "D=$dir; " + 'S=$D/naglab_watchdog.sh; chmod 755 $S; rm -f $D/naglab_watchdog.disabled; ' +
         'P=$(cat $D/naglab_watchdog.pid 2>/dev/null); ' +
         'if [ -n "$P" ] && kill -0 "$P" 2>/dev/null && grep -q naglab_watchdog /proc/$P/cmdline 2>/dev/null; then ' +
@@ -194,14 +224,14 @@ if ($Wd -and (Test-Path $Wd)) {
         '*) setsid nohup sh -c "$(cat $S)" $S >/dev/null 2>&1 </dev/null & ;; esac'
     Adb shell $remote | Out-Null
 }
-Adb shell am start -n "$Pkg/.MainActivity" | Out-Null
+Adb shell am start -n $Act | Out-Null
 $ver = ""
 $line = (Adb shell dumpsys package $Pkg) | Where-Object { $_ -match "versionName=" } | Select-Object -First 1
 if ($line) { $ver = ($line -split "=")[1].Trim() }
 
 Write-Host ""
-Write-Host "Done. Nag Killer $ver is installed and open on the car's screen." -ForegroundColor Green
+Write-Host "Done. $AppName $ver is installed and open on the car's screen." -ForegroundColor Green
 Write-Host "Pick the nags you want kept off in the car. You don't need this computer again."
-Write-Host "You can delete the `"nag-killer-install`" folder."
+Write-Host "You can delete the `"byd-app-install`" folder."
 Write-Host ""
 Read-Host "Press Enter to close" | Out-Null
