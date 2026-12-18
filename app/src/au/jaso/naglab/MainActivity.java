@@ -1427,7 +1427,7 @@ public class MainActivity extends Activity {
         rp.topMargin = dp(10);
         sh.body().addView(pair, rp);
 
-        sh.note("Free and open source (MIT): " + REPO + "\nLogs: adb logcat -s NagLab:W" + CREDITS)
+        sh.note("Based on Nag Killer " + BrandConfig.NAG_KILLER_BASE + "\nFree and open source (MIT): " + REPO + "\nLogs: adb logcat -s NagLab:W" + CREDITS)
                 .button(Words.t("main_car_report"), false, this::runReport).button(Words.t("main_check_update"), false, this::checkUpdate)
                 .button(Words.t("lang_button"), false, this::languages)
                 .button(Words.t("btn_close"), true, null).show();

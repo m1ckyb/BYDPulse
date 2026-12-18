@@ -92,6 +92,7 @@ final class CarReport {
 
         top.append(BrandConfig.APP_NAME + " car report\n");
         top.append("app      ").append(version(c, c.getPackageName())).append('\n');
+        top.append("base     Based on Nag Killer ").append(BrandConfig.NAG_KILLER_BASE).append('\n');
         top.append("time     ").append(now).append('\n');
         top.append("model    ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append(" / ").append(Build.PRODUCT).append(" / ").append(Build.DEVICE).append('\n');
