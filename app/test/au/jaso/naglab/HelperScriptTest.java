@@ -57,15 +57,15 @@ public class HelperScriptTest {
         check(new String(Files.readAllBytes(new File(d, "up2").toPath()), StandardCharsets.UTF_8)
                 .equals(nasty.toString()), "upload of quote/meta-char soup byte-exact");
         int max = 0;
-        for (String c : HelperScript.upload(nasty.toString(), "/data/local/tmp/naglab_watchdog.sh.new")) {
+        for (String c : HelperScript.upload(nasty.toString(), "/data/local/tmp/bydpulse_watchdog.sh.new")) {
             max = Math.max(max, ("shell:" + c).getBytes(StandardCharsets.UTF_8).length + 1);
         }
         check(max <= 4096, "largest OPEN payload " + max + " bytes <= adb's 4096 (worst-case content)");
 
         // 3. ensure(): fake watchdog writes its pid and sleeps
-        String fakeV1 = "#!/bin/sh\necho $$ > " + d + "/naglab_watchdog.pid\nsleep 60 # v1\n";
+        String fakeV1 = "#!/bin/sh\necho $$ > " + d + "/bydpulse_watchdog.pid\nsleep 60 # v1\n";
         String fakeV2 = fakeV1.replace("v1", "v2");
-        String n = d + "/naglab_watchdog.sh.new";
+        String n = d + "/bydpulse_watchdog.sh.new";
 
         upload(fakeV1, n);
         String r1 = sh(HelperScript.ensure(d, true)).trim();
@@ -87,22 +87,22 @@ public class HelperScriptTest {
 
         // owner's stop marker: the automatic path must leave it alone, the button overrides it
         sh("kill " + pid3);
-        Files.write(new File(d, "naglab_watchdog.disabled").toPath(), new byte[0]);
+        Files.write(new File(d, "bydpulse_watchdog.disabled").toPath(), new byte[0]);
         upload(fakeV2, n);
         String r4 = sh(HelperScript.ensure(d, false)).trim();
-        check(r4.equals("NAGLAB_DISABLED") && new File(d, "naglab_watchdog.disabled").exists()
+        check(r4.equals("NAGLAB_DISABLED") && new File(d, "bydpulse_watchdog.disabled").exists()
                 && !new File(n).exists(), "disabled marker, automatic -> NAGLAB_DISABLED, marker kept (" + r4 + ")");
         upload(fakeV2, n);
         String r5 = sh(HelperScript.ensure(d, true)).trim();
-        check(r5.startsWith("NAGLAB_STARTED") && !new File(d, "naglab_watchdog.disabled").exists(),
+        check(r5.startsWith("NAGLAB_STARTED") && !new File(d, "bydpulse_watchdog.disabled").exists(),
                 "disabled marker, button -> marker cleared, started (" + r5 + ")");
         sh("kill " + r5.replaceAll("\\D+", ""));
 
         // a path with a space must survive the quoting
         File spaced = new File(dir, "with space");
         spaced.mkdirs();
-        String fakeSpaced = "#!/bin/sh\necho $$ > '" + spaced.getAbsolutePath() + "/naglab_watchdog.pid'\nsleep 60\n";
-        upload(fakeSpaced, spaced.getAbsolutePath() + "/naglab_watchdog.sh.new");
+        String fakeSpaced = "#!/bin/sh\necho $$ > '" + spaced.getAbsolutePath() + "/bydpulse_watchdog.pid'\nsleep 60\n";
+        upload(fakeSpaced, spaced.getAbsolutePath() + "/bydpulse_watchdog.sh.new");
         String r6 = sh(HelperScript.ensure(spaced.getAbsolutePath(), true)).trim();
         check(r6.startsWith("NAGLAB_STARTED"), "dir with a space -> " + r6);
         sh("kill " + r6.replaceAll("\\D+", ""));
@@ -131,29 +131,29 @@ public class HelperScriptTest {
         shared.mkdirs();
         String sd = shared.getAbsolutePath();
         String pwned = sd + "/PWNED";
-        String head = "#!/bin/sh\necho $$ > " + sd + "/naglab_watchdog.pid\necho \"$0\" > " + sd + "/zero\nsleep 1\n";
+        String head = "#!/bin/sh\necho $$ > " + sd + "/bydpulse_watchdog.pid\necho \"$0\" > " + sd + "/zero\nsleep 1\n";
         String safe = ": " + "x".repeat(("touch " + pwned).length() - 2) + "\nsleep 30\n";
         String evil = "touch " + pwned + "\nsleep 30\n";
-        upload(head + safe, sd + "/naglab_watchdog.sh.new");
+        upload(head + safe, sd + "/bydpulse_watchdog.sh.new");
         String r7 = sh(HelperScript.ensure(sd, true)).trim();
         check(r7.startsWith("NAGLAB_STARTED"), "shared-storage start -> " + r7);
-        Files.write(new File(sd, "naglab_watchdog.sh").toPath(), (head + evil).getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(sd, "bydpulse_watchdog.sh").toPath(), (head + evil).getBytes(StandardCharsets.UTF_8));
         Thread.sleep(1800);
         check(!new File(pwned).exists(), "shared storage: a script changed after the start never runs");
         String zero = new String(Files.readAllBytes(new File(sd, "zero").toPath()), StandardCharsets.UTF_8).trim();
-        check(zero.equals(sd + "/naglab_watchdog.sh"), "shared storage: $0 is still the script's path (" + zero + ")");
+        check(zero.equals(sd + "/bydpulse_watchdog.sh"), "shared storage: $0 is still the script's path (" + zero + ")");
         sh("kill " + r7.replaceAll("\\D+", ""));
         // control: run straight from the file, the same change DOES run (so the check above means something)
-        Files.write(new File(sd, "ctl.sh").toPath(), (head.replace("naglab_watchdog.pid", "ctl.pid") + safe).getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(sd, "ctl.sh").toPath(), (head.replace("bydpulse_watchdog.pid", "ctl.pid") + safe).getBytes(StandardCharsets.UTF_8));
         sh("sh " + sd + "/ctl.sh >/dev/null 2>&1 & sleep 0.3");
-        Files.write(new File(sd, "ctl.sh").toPath(), (head.replace("naglab_watchdog.pid", "ctl.pid") + evil).getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(sd, "ctl.sh").toPath(), (head.replace("bydpulse_watchdog.pid", "ctl.pid") + evil).getBytes(StandardCharsets.UTF_8));
         Thread.sleep(1800);
         System.out.println("INFO control (sh runs the file): changed script " + (new File(pwned).exists() ? "ran" : "did not run"));
         sh("kill $(cat " + sd + "/ctl.pid) 2>/dev/null; rm -f " + pwned);
 
         // installChecked(): the update only goes in if the file still matches the download
         File pm = new File(bin, "pm");
-        Files.write(pm.toPath(), ("#!/bin/sh\nwc -c | tr -d ' ' > " + sd + "/pm-got\necho Success\n").getBytes(StandardCharsets.UTF_8));
+        Files.write(pm.toPath(), ("#!/bin/sh\n# only an install is fed a file: anything else (pm grant) must not wait on stdin\ncase \"$1\" in install) wc -c | tr -d ' ' > " + sd + "/pm-got\necho Success ;; esac\n").getBytes(StandardCharsets.UTF_8));
         pm.setExecutable(true);
         byte[] apkBytes = "pretend apk bytes".getBytes(StandardCharsets.UTF_8);
         File apkF = new File(sd, "naglab-update.apk");
@@ -202,11 +202,11 @@ public class HelperScriptTest {
         // that way whenever its output is a file, the way the car's does for a file in shared storage.
         Files.write(pm.toPath(), ("#!/bin/sh\nif [ -f /dev/stdout ] || [ -f /dev/stderr ]; then\n"
                 + "  echo \"cmd: Failure calling service package: Failed transaction (2147483646)\" >&2\n  exit 2\nfi\n"
-                + "wc -c | tr -d ' ' > " + sd + "/pm-got\necho Success\n").getBytes(StandardCharsets.UTF_8));
+                + "case \"$1\" in install) wc -c | tr -d ' ' > " + sd + "/pm-got\necho Success ;; esac\n").getBytes(StandardCharsets.UTF_8));
         new File(sd, "pm-got").delete();
         String line = HelperScript.detachedInstall(
                 HelperScript.installChecked(apkF.getAbsolutePath(), apkBytes.length, goodSha),
-                sd + "/naglab-update.log", apkF.getAbsolutePath(), "au.jaso.naglab");
+                sd + "/naglab-update.log", apkF.getAbsolutePath(), BrandConfig.PACKAGE_ID);
         check(line.trim().endsWith("& sleep 2"), "detached install ends with '& sleep 2' (a bare '&' never ran on the car)");
         sh(line);
         Thread.sleep(500);
@@ -216,23 +216,23 @@ public class HelperScriptTest {
         String installed = pmGot.exists() ? new String(Files.readAllBytes(pmGot.toPath()), StandardCharsets.UTF_8).trim() : "nothing";
         check(log.equals("Success") && installed.equals(String.valueOf(apkBytes.length)),
                 "shared storage: pm's output never goes straight into the log file (log '" + log + "', pm got " + installed + " bytes)");
-        check(!apkF.exists() && amGot.equals("start -n au.jaso.naglab/.MainActivity"),
+        check(!apkF.exists() && amGot.equals("start -n au.m1ckyb.bydpulse/au.jaso.naglab.MainActivity"),
                 "detached install ran: apk removed, app reopened (" + amGot + ")");
         // a changed file still ends as a Failure line in the log, and pm is never run
         Files.write(apkF.toPath(), apkBytes);
         pmGot.delete();
         sh(HelperScript.detachedInstall(
                 HelperScript.installChecked(apkF.getAbsolutePath(), apkBytes.length, goodSha.replace(goodSha.charAt(0), goodSha.charAt(0) == 'a' ? 'b' : 'a')),
-                sd + "/naglab-update.log", apkF.getAbsolutePath(), "au.jaso.naglab"));
+                sd + "/naglab-update.log", apkF.getAbsolutePath(), BrandConfig.PACKAGE_ID));
         Thread.sleep(500);
         log = new String(Files.readAllBytes(new File(sd, "naglab-update.log").toPath()), StandardCharsets.UTF_8).trim();
         check(log.startsWith("Failure [the update file was changed") && !pmGot.exists(),
                 "shared storage, file changed: the log says Failure and pm isn't run (" + log + ")");
 
         // grants(): same component + app-op as install.sh, and it always reports (no cmd/appops on the Mac)
-        String g = HelperScript.grants("au.jaso.naglab");
-        check(g.contains("allow_listener 'au.jaso.naglab/au.jaso.naglab.NagListener'"), "grants names the NagListener component");
-        check(g.contains("appops set 'au.jaso.naglab' SYSTEM_ALERT_WINDOW allow"), "grants sets the overlay app-op");
+        String g = HelperScript.grants(BrandConfig.PACKAGE_ID);
+        check(g.contains("allow_listener 'au.m1ckyb.bydpulse/au.jaso.naglab.NagListener'"), "grants names the NagListener component");
+        check(g.contains("appops set 'au.m1ckyb.bydpulse' SYSTEM_ALERT_WINDOW allow"), "grants sets the overlay app-op");
         String gr = sh(g).trim();
         check(gr.startsWith("NAGLAB_GRANTS "), "grants reports -> " + gr);
 

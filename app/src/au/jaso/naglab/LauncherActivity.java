@@ -82,6 +82,7 @@ public class LauncherActivity extends Activity {
     private long shadeMovingUntil, tgMovingUntil;
     private boolean shadeTargetOpen, winAssumedOpen, tgTargetOpen;
     private boolean shadeHasOptimistic, winHasOptimistic, tgHasOptimistic;
+    private long winAskedAt, tgAskedAt;   // when the windows / tailgate button was last tapped
 
     // Dock & layout
     private LinearLayout dockSlotsRow;
@@ -849,6 +850,7 @@ public class LauncherActivity extends Activity {
             toast("Venting all 4 windows (10%)");
         }
         winHasOptimistic = true;
+        winAskedAt = SystemClock.elapsedRealtime();
         renderDynamicControls();
     }
 
@@ -879,6 +881,7 @@ public class LauncherActivity extends Activity {
             toast("Opening tailgate");
         }
         tgHasOptimistic = true;
+        tgAskedAt = now;
         tgMovingUntil = now + 8000;
         renderDynamicControls();
     }
@@ -1301,6 +1304,16 @@ public class LauncherActivity extends Activity {
             long nowMs = SystemClock.elapsedRealtime();
             if (nowMs >= shadeMovingUntil && t.sunshadePct >= 0) shadeHasOptimistic = false;
             if (nowMs >= tgMovingUntil && t.tailgateState >= 0) tgHasOptimistic = false;
+            // The windows guess goes once the car has answered that tap: read back, or held
+            // back because the car isn't in Park.
+            if (winHasOptimistic && NagService.pulseWindowsAnsweredAt >= winAskedAt && t.windowOpenPct >= 0) {
+                winHasOptimistic = false;
+            }
+        }
+        // A tailgate tap held back for Park moved nothing: no Stop button, no guess.
+        if (tgHasOptimistic && NagService.pulseTailgateHeldAt >= tgAskedAt) {
+            tgHasOptimistic = false;
+            tgMovingUntil = 0;
         }
 
         renderPowerMeter();
