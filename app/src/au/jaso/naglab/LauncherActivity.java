@@ -552,18 +552,30 @@ public class LauncherActivity extends Activity {
         mediaArt = new ImageView(this);
         mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
         mediaArt.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+        mediaArt.setClickable(true);
+        mediaArt.setOnClickListener(v -> MediaWidgetHelper.openActiveApp(this));
         LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(72), dp(72));
         c.addView(mediaArt, artLp);
 
         LinearLayout meta = new LinearLayout(this);
         meta.setOrientation(LinearLayout.VERTICAL);
         meta.setPadding(dp(14), 0, dp(10), 0);
+        meta.setClickable(true);
+        meta.setOnClickListener(v -> MediaWidgetHelper.openActiveApp(this));
         mediaApp = txt("NOW PLAYING", 11, BrandConfig.ACCENT_TEXT, true);
         mediaApp.setLetterSpacing(0.08f);
+        mediaApp.setClickable(true);
+        mediaApp.setOnClickListener(v -> {
+            if (MediaWidgetHelper.cycleSource(this)) {
+                renderMedia();
+            } else {
+                MediaWidgetHelper.openActiveApp(this);
+            }
+        });
         mediaTitle = txt("Nothing playing", 18, BrandConfig.TEXT, true);
         mediaTitle.setSingleLine(true);
         mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
-        mediaArtist = txt("Start Spotify, YouTube Music or Radio", 14, BrandConfig.SUB, false);
+        mediaArtist = txt("Start Spotify, YouTube Music, BT Audio or Radio", 14, BrandConfig.SUB, false);
         mediaArtist.setSingleLine(true);
         mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
         meta.addView(mediaApp);
@@ -1555,10 +1567,25 @@ public class LauncherActivity extends Activity {
         MediaWidgetHelper.TrackInfo info = MediaWidgetHelper.read(this);
         mediaTitle.setText(info.title);
         mediaArtist.setText(info.artist);
-        mediaApp.setText(info.appName.isEmpty() ? "NOW PLAYING" : info.appName.toUpperCase(Locale.ROOT));
+        String srcLabel = info.appName.isEmpty() ? "NOW PLAYING" : info.appName.toUpperCase(Locale.ROOT);
+        if (info.sourceCount > 1) srcLabel += " ↻";
+        mediaApp.setText(srcLabel);
         mediaPlayBtn.setText(info.playing ? "⏸" : "▶");
         if (info.art != null) {
+            mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            mediaArt.setPadding(0, 0, 0, 0);
             mediaArt.setImageBitmap(info.art);
+        } else if (info.packageName != null && !info.packageName.isEmpty()) {
+            try {
+                android.graphics.drawable.Drawable icon = getPackageManager().getApplicationIcon(info.packageName);
+                mediaArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                int pad = dp(12);
+                mediaArt.setPadding(pad, pad, pad, pad);
+                mediaArt.setImageDrawable(icon);
+            } catch (Throwable t) {
+                mediaArt.setImageDrawable(null);
+            }
+            mediaArt.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
         } else {
             mediaArt.setImageDrawable(null);
             mediaArt.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));

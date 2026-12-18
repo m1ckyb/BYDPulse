@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="129"
-    android:versionName="2026.12.0">
+    android:versionCode="132"
+    android:versionName="2026.12.1">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- floating quick button (QuickButton); the app-op is granted by install.sh -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Mini window "Home screen only": which app is in front (Foreground). Granted by appops. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <!-- local socket to the car's own adbd (127.0.0.1:5555) to start the shell watchdog -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -96,6 +98,11 @@
 
         <!-- heartbeat from the shell watchdog (am broadcast -n au.jaso.naglab/.HelperPing) -->
         <receiver android:name=".HelperPing" android:exported="true" />
+
+        <!-- settings backup for the remover and installer (adb shell has DUMP, other apps can't) -->
+        <receiver android:name=".SettingsBackup"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
 
         <!-- revive hook: the system binds granted notification listeners at boot and after
              process death, so this brings the app back without ADB (see NagListener). -->

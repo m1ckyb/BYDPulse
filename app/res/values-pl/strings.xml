@@ -33,7 +33,6 @@
     <!-- ===== Language (About > Language) ===== -->
     <string name="lang_button">"Język i jednostki"</string>
     <string name="lang_title">"Język i jednostki"</string>
-    <string name="lang_body">"Aplikacja używa języka samochodu. Możesz tu wybrać inny."</string>
     <string name="lang_car">"Język samochodu"</string>
     <string name="lang_draft">"wersja robocza"</string>
     <string name="lang_wrong_word">"Błędne słowo albo coś niezrozumiałego? Napisz na GitHubie: %1$s, Issues, New issue, Translation fix."</string>
@@ -424,6 +423,10 @@
     <!-- Driver box: a switch. At each car start, show the Who's driving box (issue #38). -->
     <string name="main_start_box">"Okno „Kto prowadzi” przy starcie"</string>
     <string name="main_start_box_sub">"Zamiast paska z imieniem. Dotknij kierowcy, aby zmienić."</string>
+    <!-- Under the switch above: how long the box waits for a tap before closing by itself (issue #66). -->
+    <string name="main_start_box_time">"Okno zostaje otwarte"</string>
+    <!-- %1$d = seconds, on a small button -->
+    <string name="main_secs">"%1$d s"</string>
     <string name="main_save_seat">"Zapisz ustawienie fotela"</string>
     <!-- first go: needs checking -->
     <string name="main_saved_as">"Zapisano jako %1$s"</string>
@@ -632,6 +635,16 @@
     <string name="live_recent">"Ostatnie zużycie"</string>
     <string name="live_dash">"Pokaż na zegarach"</string>
     <string name="live_dash_on">"Na zegarach"</string>
+    <string name="live_top">"Maks."</string>
+    <string name="live_mini_home">"Tylko ekran główny"</string>
+    <string name="live_mini_solid">"Tło"</string>
+    <!-- The button (and the box it opens) on the Live page with the mini window and Show on dash switches. -->
+    <string name="live_settings">"Ustawienia"</string>
+    <string name="live_ps_unit">"KM"</string>
+    <string name="live_peak">"Szczyt"</string>
+    <string name="live_mini">"Małe okno"</string>
+    <string name="live_mini_on">"Małe okno wł."</string>
+    <string name="live_ps_hint">"Dotknij zegara mocy: kW albo KM"</string>
     <string name="live_dash_after1">"Pojawi się po pierwszym odcinku"</string>
     <string name="live_dash_same">"Tak jak ostatnio"</string>
     <string name="live_dash_under">"%1$s mniej niż ostatnio"</string>

@@ -437,7 +437,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 || AdbRescue.isKeepWifiEnabled(c)
                 || SteeringKeys.isEnabled(c)
                 || keepWifiOn(c) || tripsOn(c) || openOn(c) || Drivers.two(c)
-                || p.getBoolean(KEY_LIVE_DASH, false);
+                || p.getBoolean(KEY_LIVE_DASH, false) || p.getBoolean(KEY_LIVE_MINI, false);
     }
 
     // ---- Trips: copies of the car's own trip counters (see Trips). No extra polling: one
@@ -785,7 +785,8 @@ public class NagService extends Service implements DmsClient.Listener {
                     // The same re-arming the poll does when it finds the car off (it used to
                     // be a shorter list here, and each new once-per-start thing had to be
                     // remembered in both places).
-                    if (power != Integer.MIN_VALUE && power != AdasClient.POWER_ON_RAW) carOff(power);
+                    // Confirmed off only (PowerGate); the poll keeps looking after this one.
+                    if (powerGate.off(power, AdasClient.POWER_ON_RAW, adas.speed(), SystemClock.elapsedRealtime())) carOff(power);
                 });
                 return;
             }
@@ -874,7 +875,163 @@ public class NagService extends Service implements DmsClient.Listener {
         Live.stats.load(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LIVE_STATS, null));
         h.postDelayed(energyLoop, 5_000);
         if (dashWanted(this)) h.postDelayed(dashLoop, 3_000);
+        if (miniWanted(this)) h.postDelayed(miniLoop, 3_000);
+        h.post(this::navAfterRestart);
     }
+
+    /** The screen restarted soon after an ask for Full that the car hadn't confirmed (seen once,
+     *  9CR8SX, maybe the driver's own restart): say so in the event log, with what it reads now. */
+    private void navAfterRestart() {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        long at = p.getLong(KEY_NAV_FAIL_AT, 0);
+        if (at == 0) return;
+        long ago = System.currentTimeMillis() - at, up = SystemClock.elapsedRealtime();
+        p.edit().remove(KEY_NAV_FAIL_AT).apply();
+        if (ago < 0 || ago > 10 * 60_000L || up > 5 * 60_000L || up > ago) return;   // not a restart after it
+        int nav = navNow();
+        event(this, "live dash: screen restarted " + (ago - up) / 1000 + " s after the unconfirmed ask for full; navigation display now "
+                + (nav == Integer.MIN_VALUE ? "?" : nav + " " + Live.navWord(nav)));
+    }
+
+    // ---- The mini window (#53): see LiveMini. Twice a second while it's wanted.
+    static final String KEY_LIVE_MINI = "live_mini";
+    private static final long MINI_MS = 500;
+    private LiveMini mini;
+    private int miniTicks;
+    private float[] miniCharge;
+    private float miniRecent = Float.NaN;
+    private boolean miniFailed;
+    /** Mini window only while the car's home screen is in front (#53, on unless switched off). */
+    static final String KEY_MINI_HOME = "live_mini_home";
+    private Foreground foreground;
+    private int usageAsks;
+    private long usageAskedAt = -120_000;
+
+    static boolean miniHomeOnly(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_MINI_HOME, true);
+    }
+
+    static void setMiniHomeOnly(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_MINI_HOME, on).apply();
+        Log.w(TAG, "mini window: home screen only " + on);
+    }
+
+    /** Usage access, for "Home screen only": given by the shell through the car's debugging
+     *  connection (the helper's grants give it too, at each helper start). At most three tries a
+     *  run, a minute apart. Handler thread; the connection itself on its own thread. */
+    private void askUsage() {
+        long now = SystemClock.elapsedRealtime();
+        if (usageAsks >= 3 || now - usageAskedAt < 60_000) return;
+        usageAsks++;
+        usageAskedAt = now;
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            AdbLocal a = null;
+            try {
+                a = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7", 3000,
+                        false, 0, () -> { });
+                a.shell("appops set " + app.getPackageName() + " GET_USAGE_STATS allow 2>&1");
+                Log.w(TAG, "mini window: usage access asked for");
+            } catch (Throwable t) {
+                Log.w(TAG, "mini window: usage access not given: " + t);
+            } finally {
+                if (a != null) {
+                    try {
+                        a.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "naglab-usage").start();
+    }
+
+    /** The Live page is on screen (set by LiveActivity). The mini window stays out of the app. */
+    static volatile boolean liveOpen;
+    private long appSeenAt = -10_000;
+
+    static boolean miniWanted(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_LIVE_MINI, false);
+    }
+
+    static void setMini(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LIVE_MINI, on).apply();
+        Log.w(TAG, "mini window: " + (on ? "wanted" : "not wanted"));
+        NagService s = self;
+        if (s != null) {
+            s.h.removeCallbacks(s.miniLoop);
+            s.h.post(s.miniLoop);
+        } else if (on) {
+            sync(c);
+        }
+    }
+
+    private final Runnable miniLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            if (!miniWanted(NagService.this)) {
+                mainH.post(() -> {
+                    if (mini != null) mini.hide();
+                });
+                return;
+            }
+            final LiveMini.Data d = new LiveMini.Data();
+            d.ps = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(Live.KEY_PS, false);
+            try {
+                if (adas.isReady()) {
+                    d.kw = Live.drive(adas.power());
+                    if (miniTicks++ % 4 == 0 || miniCharge == null) {
+                        miniCharge = adas.readCharge();
+                        float[] l = adas.readLive();
+                        miniRecent = l == null ? Float.NaN : l[2];
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "mini read: " + t);
+            }
+            float[] ch = miniCharge;
+            d.charging = ch != null && Live.charging((int) ch[0]);
+            if (ch != null && d.charging && (int) ch[3] == 1) d.chargeKw = ch[1];
+            if (ch != null) d.rest = (int) ch[2];
+            Trips.Reading r = live;
+            d.soc = r == null ? -1 : r.soc;
+            d.real = r == null ? -1 : realRangeKm(NagService.this);
+            float drive100;
+            synchronized (Live.drive) {
+                drive100 = Live.per100(Live.drive.km, Live.drive.outKwh, Live.drive.inKwh);
+            }
+            // this drive's use once it has a kilometre behind it, the car's recent use before that
+            d.per100 = drive100 >= 0 ? drive100 : miniRecent;
+            d.perHour = Float.isNaN(d.chargeKw) ? -1 : Live.kmPerHour(d.chargeKw, miniRecent);
+            // Not over the app's own screens (#53), and not for a moment after either, so going
+            // from the main screen to Live doesn't flash it up in between.
+            long nowEl = SystemClock.elapsedRealtime();
+            if (uiOpen || liveOpen) appSeenAt = nowEl;
+            boolean off = nowEl - appSeenAt < 1_000;
+            if (!off && miniHomeOnly(NagService.this)) {
+                if (foreground == null) foreground = new Foreground(NagService.this);
+                if (!foreground.allowed()) askUsage();
+                off = !Live.miniShown(true, foreground.front(System.currentTimeMillis()), foreground.home());
+            }
+            final boolean inApp = off;
+            mainH.post(() -> {
+                if (!running) return;
+                if (inApp) {
+                    if (mini != null) mini.hide();
+                    return;
+                }
+                if (mini == null) mini = new LiveMini(NagService.this);
+                if (!mini.showing() && !mini.show()) {
+                    if (!miniFailed) event(NagService.this, "mini window: " + mini.why);
+                    miniFailed = true;
+                    return;
+                }
+                miniFailed = false;
+                mini.update(d);
+            });
+            h.postDelayed(this, MINI_MS);
+        }
+    };
 
     // ---- Live on the dash (#53, test): see LiveDash. Four readings a second while it's wanted;
     // it comes down by itself when the car stops answering for 10 s, and goes back up after.
@@ -920,10 +1077,128 @@ public class NagService extends Service implements DmsClient.Listener {
             if (on) s.dashTriedAt = SystemClock.elapsedRealtime() - DASH_RETRY_MS;
             s.h.removeCallbacks(s.dashLoop);
             s.h.post(s.dashLoop);
+            s.h.post(on ? () -> s.navFull("switched on") : s::navBack);
         } else if (on) {
             sync(c);
         }
     }
+
+    // ---- Live on the dash: the dash's navigation display (ClusterClient). The picture needs it
+    // at Full. The app asks the dash for Full when the owner switches Live on the dash on, and
+    // once at each start with it on (in Park: the dash doesn't change its layout under way unless
+    // the driver asked), and puts back what it found when Live on the dash is switched off. At
+    // no other time: the steering-wheel button is the driver's, and a size picked there stays.
+    static final String KEY_NAV_WAS = "live_dash_nav_was";
+    // Up to 30 s to read back (Live.NAV_LOOKS): on one Polish car (9CR8SX) the setting hadn't
+    // moved after 13 s.
+    /** When an ask for Full went unconfirmed (wall ms), to tell a screen restart after it. */
+    static final String KEY_NAV_FAIL_AT = "live_dash_nav_fail_at";
+    private static final long NAV_CHECK_MS = 1_500;
+    private ClusterClient cluster;
+    private int navTarget, navSends, navLooks;
+    /** This start's ask is waiting for Park (navAtStart); dropped in carOff. */
+    private boolean navPending;
+
+    static int navNowOf(Context c) {
+        return android.provider.Settings.Global.getInt(c.getContentResolver(), Live.NAV_MODE_KEY, Integer.MIN_VALUE);
+    }
+
+    /** BYD's own navigation app (its map is what the dash shows by default). */
+    static final String BYD_NAV = "com.neusoft.na.navigation";
+
+    /** Is BYD's navigation running right now: "running", "not running", "not installed", or why
+     *  it can't tell. Through the app's own adb connection (Android doesn't show an app other
+     *  apps' processes). Only reads. Not on the main thread: up to a few seconds. */
+    static String bydNavState(Context c) {
+        AdbLocal a = null;
+        try {
+            a = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(c.getApplicationContext()), "naglab@sealion7", 2000,
+                    false, 0, () -> { });
+            String path = a.shell("pm path " + BYD_NAV + " 2>/dev/null").trim();
+            if (!path.startsWith("package:")) return "not installed";
+            String pid = a.shell("pidof " + BYD_NAV + " 2>/dev/null").trim();
+            return pid.matches("[0-9]+( [0-9]+)*") ? "running" : "not running";
+        } catch (Throwable t) {
+            return "can't tell (" + t.getClass().getSimpleName() + ")";
+        } finally {
+            if (a != null) {
+                try {
+                    a.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private int navNow() {
+        return android.provider.Settings.Global.getInt(getContentResolver(), Live.NAV_MODE_KEY, Integer.MIN_VALUE);
+    }
+
+    /** Handler thread. */
+    private void navFull(String why) {
+        int nav = navNow();
+        if (!Live.navAsk(dashWanted(this), nav) || !ClusterClient.able()) return;
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!p.contains(KEY_NAV_WAS)) p.edit().putInt(KEY_NAV_WAS, nav).apply();
+        Log.w(TAG, "dash: navigation display is " + nav + " " + Live.navWord(nav) + ", asking the dash for full (" + why + ")");
+        navTo(Live.NAV_FULL);
+    }
+
+    /** Live on the dash has been switched off: back to the size the dash had before the app
+     *  asked for full, if it still reads full. Handler thread. */
+    private void navBack() {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        int back = Live.navBack(p.getInt(KEY_NAV_WAS, 0), navNow());
+        p.edit().remove(KEY_NAV_WAS).apply();
+        if (back == 0 || !ClusterClient.able()) return;
+        Log.w(TAG, "dash: Live on the dash is off, navigation display back to " + back + " " + Live.navWord(back));
+        navTo(back);
+    }
+
+    /** The once-per-start ask, in Park only. False = not in Park yet: startTick asks again. */
+    private boolean navAtStart() {
+        if (!dashWanted(this) || justUpdated(this)) return true;   // an update restarting us isn't a start
+        if (adas.gear() != Trips.GEAR_P) return false;
+        navFull("car start");
+        return true;
+    }
+
+    private void navTo(int mode) {
+        navTarget = mode;
+        navSends = 0;
+        navLooks = 0;
+        if (cluster == null) cluster = new ClusterClient(this);
+        cluster.connect();
+        h.removeCallbacks(navStep);
+        h.post(navStep);
+    }
+
+    /** Sends the size, then reads back what the car says the dash is at (the command itself
+     *  gets no answer). Sent again while it reads something else, three times at most; after
+     *  the last send it keeps looking until the 30 s are up (it used to give up one look after
+     *  the third send, 4.5 s in, whatever NAV_LOOKS said). */
+    private final Runnable navStep = new Runnable() {
+        @Override
+        public void run() {
+            if (!running || cluster == null) return;
+            int nav = navNow();
+            if (nav == navTarget) {
+                if (navSends > 0) Log.w(TAG, "dash: navigation display reads " + nav + " " + Live.navWord(nav) + " after " + navSends + " send(s)");
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_NAV_FAIL_AT).apply();
+                cluster.disconnect();
+                return;
+            }
+            if (Live.navGiveUp(++navLooks)) {
+                event(NagService.this, "live dash: asked the dash for navigation display " + navTarget + " " + navSends
+                        + " time(s), it reads " + nav);
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong(KEY_NAV_FAIL_AT, System.currentTimeMillis()).apply();
+                cluster.disconnect();
+                return;
+            }
+            if (Live.navSend(navSends) && cluster.isReady() && cluster.navMode(navTarget)) navSends++;
+            h.postDelayed(this, NAV_CHECK_MS);
+        }
+    };
 
     /** Where Live on the dash stands, for the Live page's tester line and the car report. */
     static String dashState(Context c) {
@@ -991,6 +1266,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 d.km = Live.drive.km;
             }
             d.awd = Live.awd(dashDrive, dashMotor, d.peakOut);
+            d.ps = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(Live.KEY_PS, false);
             d.back = Live.drive.backPct();
             final boolean up = dashCarOk && dashFocus <= 1;
             final boolean retry = now - dashTriedAt >= DASH_RETRY_MS;
@@ -1813,6 +2089,8 @@ public class NagService extends Service implements DmsClient.Listener {
      * who's driving, the sunshade, drive mode and regen, the update check, then the seats.
      * A new thing that happens once per start gets its step here and its re-arming in carOff.
      */
+    private final PowerGate powerGate = new PowerGate();
+
     private void startTick() {
         seatDriver = adas.seatNow(true);
         seatPass = adas.seatNow(false);
@@ -1821,9 +2099,21 @@ public class NagService extends Service implements DmsClient.Listener {
         int power = adas.powerRaw();
         if (power == Integer.MIN_VALUE) return;
         if (power != AdasClient.POWER_ON_RAW) {
-            carOff(power);
+            // Only a confirmed off re-arms this start's things (PowerGate): one odd read
+            // mid-drive used to make the next good read look like a fresh start.
+            boolean was = powerGate.waiting();
+            if (powerGate.off(power, AdasClient.POWER_ON_RAW, adas.speed(), SystemClock.elapsedRealtime())) {
+                carOff(power);
+            } else if (!was) {
+                Log.w(TAG, "power reads " + power + ": waiting " + PowerGate.OFF_MS / 1000 + " s before treating the car as off");
+                // Look every 2 s while it waits (the poll picks its next turn after this tick):
+                // on the parked cadence the second look came up to a minute later, so "held for
+                // 8 s" was two reads with nothing in between, and a real off took as long.
+                wakeUntil = Math.max(wakeUntil, SystemClock.elapsedRealtime() + PowerGate.OFF_MS + 2 * WAKE_POLL_MS);
+            }
             return;
         }
+        powerGate.off(power, AdasClient.POWER_ON_RAW, Float.NaN, SystemClock.elapsedRealtime());
         driverNoticeAtStart();
         readExtras();
         if (anyAuto || uiOpen || (hotOn(this) && !hotDone)) {
@@ -1833,6 +2123,7 @@ public class NagService extends Service implements DmsClient.Listener {
         sunshadeTick();
         hotTick();
         driveAtStart();
+        if (navPending) navPending = !navAtStart();   // before dashAtStart, which asks once itself
         dashAtStart();
         Updater.checkOnStart(this, null);
         seatTick(anyAuto);
@@ -1846,6 +2137,13 @@ public class NagService extends Service implements DmsClient.Listener {
         if (dashDone) return;
         dashDone = true;
         if (!dashWanted(this)) return;
+        navPending = !navAtStart();
+        // #53: on two EU cars the picture only shows once BYD's navigation has been opened.
+        // Whether it was running a little into each start goes in the event log (car report).
+        final Context app = getApplicationContext();
+        h.postDelayed(() -> new Thread(() -> event(app, "dash at start: BYD navigation " + bydNavState(app)
+                + ", map shown " + android.provider.Settings.Global.getInt(app.getContentResolver(), FOCUS_KEY, Integer.MIN_VALUE)
+                + ", navigation display " + navNowOf(app)), "naglab-navcheck").start(), 8_000);
         for (int look = 0; look < Live.DASH_AFRESH_MS.length; look++) {
             final int l = look;
             mainH.postDelayed(() -> dashAfresh(l), Live.DASH_AFRESH_MS[look]);
@@ -1888,6 +2186,7 @@ public class NagService extends Service implements DmsClient.Listener {
         wifiGaveUpLogged = false;
         driveDone = false;
         dashDone = false;
+        navPending = false;
         pendingDrive = false;      // the next start sets it anyway
         Updater.resetRun();
         outsideTemp = Float.NaN;   // a start decides on a fresh reading, never last drive's
@@ -2798,6 +3097,20 @@ public class NagService extends Service implements DmsClient.Listener {
     private static Boolean updateProcess;
     static final String KEY_UPDATE_SEEN = "update_seen_at";
 
+    /**
+     * The owner's settings are being put back (SettingsBackup) with the car already on: neither
+     * this process in its last second nor the one that starts after it may take that for a car
+     * start, or the seats, sunshade, Hot day start and Open at start would all run in the
+     * garage. This process counts as "just updated" from now, and the install is forgotten as
+     * seen, so the next process counts too, like the one after any install.
+     */
+    static void settingsRestored(Context c) {
+        synchronized (NagService.class) {
+            updateProcess = true;
+            c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_UPDATE_SEEN).commit();
+        }
+    }
+
     private static boolean firstProcessAfterUpdate(Context c) {
         try {
             long t = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
@@ -2836,6 +3149,7 @@ public class NagService extends Service implements DmsClient.Listener {
     private void openTick(int power) {
         if (power == Integer.MIN_VALUE) return;
         if (power != AdasClient.POWER_ON_RAW) {
+            if (!powerGate.off(power, AdasClient.POWER_ON_RAW, Float.NaN, SystemClock.elapsedRealtime())) return;
             if (openDone) Log.w(TAG, "open at start: car not on (" + power + "), armed");
             openDone = false;
             openSeenOn = 0;
@@ -3408,6 +3722,7 @@ public class NagService extends Service implements DmsClient.Listener {
         self = null;
         connected = false;
         if (dash != null) dash.close();
+        if (mini != null) mini.hide();
         quick.hide();
         if (drivers != null) drivers.hide();
         try {
@@ -3419,6 +3734,7 @@ public class NagService extends Service implements DmsClient.Listener {
         SteeringKeys.stop();
         client.disconnect();
         adas.disconnect();
+        if (cluster != null) cluster.disconnect();
         thread.quitSafely();
         Log.w(TAG, "service destroyed");
         super.onDestroy();

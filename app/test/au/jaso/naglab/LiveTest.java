@@ -150,6 +150,56 @@ public final class LiveTest {
             check(k.mode(1) != k.mode(0) && k.mode(2) != k.mode(0) && k.mode(3) != k.mode(0) && k.mode(1) != k.mode(3),
                     "dash by " + by + ": each drive mode keeps a colour of its own");
         }
+        // #53: kW or PS, this drive's top speed and peaks.
+        check(Math.round(Live.power(100, true)) == 136 && Live.power(100, false) == 100 && Float.isNaN(Live.power(Float.NaN, true)),
+                "100 kW is 136 PS; kW stays kW; no reading stays no reading");
+        check(Live.powerUnit(true, "KM").equals("KM") && Live.powerUnit(false, "PS").equals("kW"), "unit word");
+        check(Live.peaks(0, 0, 0, false, "PS", "Top", "Peak", "Regen").isEmpty(), "nothing before the drive moves");
+        check(Live.peaks(128.4f, 142.2f, 45f, false, "PS", "Top", "Peak", "Regen").equals("Top 128 km/h  ·  Peak 142 kW  ·  Regen 45 kW"),
+                "peaks line in kW: " + Live.peaks(128.4f, 142.2f, 45f, false, "PS", "Top", "Peak", "Regen"));
+        check(Live.peaks(60, 100, 0, true, "PS", "Top", "Peak", "Regen").equals("Top 60 km/h  ·  Peak 136 PS"), "peaks line in PS");
+        check(Live.regenDialMax(false) == 150 && Math.round(Live.power(Live.regenDialMax(true), true)) == 200,
+                "regen side: 150 kW, or 200 PS");
+        check(Live.speedDialMax(false, 120) == 200 && Live.speedDialMax(true, 120) == 220
+                && Live.speedDialMax(false, 195) == 260 && Live.speedDialMax(true, 205) == 220 && Live.speedDialMax(true, 212) == 260
+                && Live.speedDialMax(true, Float.NaN) == 220, "speed dial: 200, 220 on AWD, 260 near the top");
+        check(Live.miniBg(100) == 0xFF101114 && (Live.miniBg(5) >>> 24) == Math.round(20 * 255 / 100f)
+                && (Live.miniBg(80) & 0xFFFFFF) == 0x101114, "mini window background: never below 20 % solid");
+        String L = "com.android.launcher3";
+        check(Live.miniShown(true, L, L) && !Live.miniShown(true, "com.byd.tunein", L) && Live.miniShown(false, "com.byd.tunein", L),
+                "home screen only: on the home screen yes, over another app no, switched off everywhere");
+        check(Live.miniShown(true, null, L) && Live.miniShown(true, L, null),
+                "home screen only, but the app in front can't be known: shows, as before");
+        Live.Energy te = new Live.Energy(null);
+        te.add(20, 50, 1, 1, 1000);
+        te.add(20, 112, 1, 1, 2000);
+        te.add(20, 655.35f, 1, 1, 3000);   // filler, not a speed
+        te.add(20, Float.NaN, 1, 1, 4000);
+        check(te.topSpeed == 112, "top speed is the highest real reading: " + te.topSpeed);
+        te.reset();
+        check(te.topSpeed == 0, "a new drive starts its top speed again");
+        // The picture needs the dash's navigation display at Full. Asked for when Live on the dash
+        // is switched on and once per start, with the message the car's own Instrument settings
+        // page sends; put back when it is switched off.
+        check(Live.navAsk(true, 1) && Live.navAsk(true, 2) && Live.navAsk(true, 3),
+                "dash wanted, navigation display off, simple or small: ask the dash for full");
+        check(!Live.navAsk(true, 4) && !Live.navAsk(false, 1) && !Live.navAsk(true, none) && !Live.navAsk(true, 0) && !Live.navAsk(true, 7),
+                "already full, dash not wanted, or a car that doesn't keep the setting: nothing is sent");
+        check(Live.navBack(1, 4) == 1 && Live.navBack(2, 4) == 2 && Live.navBack(3, 4) == 3,
+                "dash switched off: back to the size it had before");
+        check(Live.navBack(1, 2) == 0 && Live.navBack(4, 4) == 0 && Live.navBack(0, 4) == 0 && Live.navBack(none, 4) == 0
+                && Live.navBack(2, none) == 0, "the driver picked another size since, or nothing was remembered: left alone");
+        check(java.util.Arrays.equals(Live.NAV_MESSAGE_KEYS, new String[]{"msgType", "subtype", "DataType", "mode"})
+                && java.util.Arrays.equals(Live.navMessage(4), new int[]{3, 3, 30, 4})
+                && java.util.Arrays.equals(Live.navMessage(1), new int[]{3, 3, 30, 1}),
+                "the navigation display message, as the car's Instrument settings page sends it");
+        // The read-back, as NagService.navStep walks it on a dash that never changes: three
+        // sends a look apart, then it keeps looking until 30 s are up (it used to stop one look
+        // after the third send, at 4.5 s).
+        int navSends = 0, navLook = 0;
+        while (!Live.navGiveUp(++navLook)) if (Live.navSend(navSends)) navSends++;
+        check(navSends == 3 && navLook == 21 && (navLook - 1) * 1500 == 30_000,
+                "a dash that doesn't answer: 3 sends, 30 s of looking (" + navSends + " sends, gave up at look " + navLook + ")");
 
         if (fails > 0) {
             System.out.println(fails + " FAILED");

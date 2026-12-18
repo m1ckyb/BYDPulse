@@ -15,7 +15,6 @@
     <!-- ===== Language (About > Language) ===== -->
     <string name="lang_button">"Sprache und Einheiten"</string>
     <string name="lang_title">"Sprache und Einheiten"</string>
-    <string name="lang_body">"Die App folgt der Sprache des Autos. Hier kannst du eine andere wählen."</string>
     <string name="lang_car">"Sprache des Autos"</string>
     <string name="lang_draft">"Entwurf"</string>
     <string name="lang_wrong_word">"Falsches Wort oder etwas unverständlich? Sag es uns auf GitHub: %1$s, Issues, New issue, Translation fix."</string>
@@ -300,6 +299,10 @@
     <!-- Driver box: a switch. At each car start, show the Who's driving box (issue #38). -->
     <string name="main_start_box">"„Wer fährt“-Fenster beim Start"</string>
     <string name="main_start_box_sub">"Statt der Leiste mit dem Namen. Tippe auf einen Fahrer, um zu wechseln."</string>
+    <!-- Under the switch above: how long the box waits for a tap before closing by itself (issue #66). -->
+    <string name="main_start_box_time">"Fenster bleibt offen"</string>
+    <!-- %1$d = seconds, on a small button -->
+    <string name="main_secs">"%1$d s"</string>
     <string name="main_save_seat">"Sitz speichern"</string>
     <string name="main_saved_as">"Gespeichert als %1$s"</string>
     <string name="main_seat_not_saved">"Sitz nicht gespeichert"</string>
@@ -442,6 +445,16 @@
     <string name="live_recent">"Letzter Verbrauch"</string>
     <string name="live_dash">"Im Kombiinstrument zeigen"</string>
     <string name="live_dash_on">"Im Kombiinstrument"</string>
+    <string name="live_top">"Max."</string>
+    <string name="live_mini_home">"Nur Startbildschirm"</string>
+    <string name="live_mini_solid">"Hintergrund"</string>
+    <!-- The button (and the box it opens) on the Live page with the mini window and Show on dash switches. -->
+    <string name="live_settings">"Einstellungen"</string>
+    <string name="live_ps_unit">"PS"</string>
+    <string name="live_peak">"Spitze"</string>
+    <string name="live_mini">"Mini-Fenster"</string>
+    <string name="live_mini_on">"Mini an"</string>
+    <string name="live_ps_hint">"Leistungsanzeige antippen: kW oder PS"</string>
     <string name="live_dash_after1">"Erscheint nach der ersten Strecke"</string>
     <string name="live_dash_same">"Wie zuletzt"</string>
     <string name="live_dash_under">"%1$s unter zuletzt"</string>

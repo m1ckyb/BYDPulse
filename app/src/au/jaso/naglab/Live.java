@@ -48,6 +48,8 @@ final class Live {
         static final long GAP_MS = 5_000, NEW_DRIVE_MS = 10 * 60_000L;
         double outKwh, inKwh, km;
         float peakOut, peakIn;
+        /** This drive's top speed in km/h (Pama's ask on #53). 0 until it moves. */
+        float topSpeed;
         long last = -1, lastMove = -1;
         final Stats stats;
 
@@ -74,11 +76,12 @@ final class Live {
             if (moving) lastMove = now;
             if (kw > peakOut) peakOut = kw;
             if (-kw > peakIn) peakIn = -kw;
+            if (!Float.isNaN(speed) && speed < SPEED_MAX && speed > topSpeed) topSpeed = speed;
         }
 
         synchronized void reset() {
             outKwh = inKwh = km = 0;
-            peakOut = peakIn = 0;
+            peakOut = peakIn = topSpeed = 0;
             last = -1;
         }
 
@@ -86,6 +89,66 @@ final class Live {
         synchronized int backPct() {
             return Live.backPct(outKwh, inKwh);
         }
+    }
+
+    /** Above this a speed reading is the car's "no data" filler, not a speed. */
+    static final float SPEED_MAX = 300;
+
+    // ---- kW or PS (#53). The car gives kW; PS is metric horsepower, 1 kW = 1.35962 PS.
+    static final String KEY_PS = "live_ps";
+    static final double PS_PER_KW = 1.35962;
+
+    /** A power figure in the unit the owner picked. NaN stays NaN. */
+    static float power(float kw, boolean ps) {
+        return ps ? (float) (kw * PS_PER_KW) : kw;
+    }
+
+    /** Mini window, "Home screen only" (#53): shown when the home screen is in front. When the
+     *  app in front can't be known (no usage access yet) it shows, as it did before. */
+    static boolean miniShown(boolean homeOnly, String front, String home) {
+        if (!homeOnly || front == null || home == null) return true;
+        return front.equals(home);
+    }
+
+    /** The mini window's card colour at a solidness of 20..100 %. */
+    static int miniBg(int solidPct) {
+        int a = Math.round(Math.max(20, Math.min(100, solidPct)) * 255 / 100f);
+        return (a << 24) | 0x101114;
+    }
+
+    /** Regen side of the power dials, in kW: 150 kW, or 200 PS when showing PS (#53: the
+     *  Sealion 7 regenerates up to about 150 kW, pama84-spec). */
+    static float regenDialMax(boolean ps) {
+        return ps ? (float) (200 / PS_PER_KW) : 150;
+    }
+
+    /** Top of the speed dial: 200, 220 on all-wheel drive (215 km/h top speed), 260 once the
+     *  needle gets within 10 of it. */
+    static int speedDialMax(boolean awd, float speed) {
+        int max = awd ? 220 : 200;
+        return !Float.isNaN(speed) && speed > max - 10 ? 260 : max;
+    }
+
+    /** psWord: PS (KM in Polish), from the strings. */
+    static String powerUnit(boolean ps, String psWord) {
+        return ps ? psWord : "kW";
+    }
+
+    /** "Top 128 km/h  ·  Peak 142 kW  ·  Regen 45 kW" for this drive, "" before it has moved. */
+    static String peaks(float topSpeed, float peakOut, float peakIn, boolean ps, String psWord, String top, String peak, String regen) {
+        if (topSpeed < 1 && peakOut < 1) return "";
+        StringBuilder b = new StringBuilder();
+        if (topSpeed >= 1) b.append(top).append(' ').append(Math.round(topSpeed)).append(" km/h");
+        String u = powerUnit(ps, psWord);
+        if (peakOut >= 1) {
+            if (b.length() > 0) b.append("  ·  ");
+            b.append(peak).append(' ').append(Math.round(power(peakOut, ps))).append(' ').append(u);
+        }
+        if (peakIn >= 1) {
+            if (b.length() > 0) b.append("  ·  ");
+            b.append(regen).append(' ').append(Math.round(power(peakIn, ps))).append(' ').append(u);
+        }
+        return b.toString();
     }
 
     static int backPct(double out, double in) {
@@ -229,6 +292,45 @@ final class Live {
             case NAV_FULL: return "full";
             default: return "";
         }
+    }
+
+    /** Ask the dash for its full navigation display? Only when Live on the dash is wanted and the
+     *  car keeps the setting at something else. The picture is drawn for the full size, the one
+     *  it was measured at on the owner's car (17 Dec 2026). */
+    static boolean navAsk(boolean wanted, int nav) {
+        return wanted && nav >= NAV_OFF && nav < NAV_FULL;
+    }
+
+    /** Live on the dash is switched off: the size to put back (was = what it read before the app
+     *  asked for full), 0 for none. Only while it still reads full: a size the driver has picked
+     *  since is the driver's. */
+    static int navBack(int was, int nav) {
+        return nav == NAV_FULL && was >= NAV_OFF && was < NAV_FULL ? was : 0;
+    }
+
+    /** After an ask for a size the app reads the setting back every 1.5 s (the command gets no
+     *  answer). It sends up to NAV_SENDS times, a look apart, and keeps looking for NAV_LOOKS
+     *  looks (30 s) before it gives up: a car can take longer to move the setting than the
+     *  sends take to go out (9CR8SX: not moved after 13 s). */
+    static final int NAV_SENDS = 3, NAV_LOOKS = 20;
+
+    /** Send the size (again) at this look? sends = how many have gone out. */
+    static boolean navSend(int sends) {
+        return sends < NAV_SENDS;
+    }
+
+    /** Stop waiting for the dash? look = this look's number, from 1. */
+    static boolean navGiveUp(int look) {
+        return look > NAV_LOOKS;
+    }
+
+    /** The message for a navigation display size, as the car's own Instrument settings page sends
+     *  it to the cluster service (BYDAutoInstrumentDevice.setInsNaviDisplayMode): navigation,
+     *  "set mode", data type 30, the size. Keys and values in step. */
+    static final String[] NAV_MESSAGE_KEYS = {"msgType", "subtype", "DataType", "mode"};
+
+    static int[] navMessage(int mode) {
+        return new int[]{3, 3, 30, mode};
     }
 
     /** The kinds of window LiveDash can put on the dash display. */

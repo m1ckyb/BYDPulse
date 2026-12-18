@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.res.ColorStateList;
+import android.content.res.Resources;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -67,7 +69,14 @@ public class MainActivity extends Activity {
     private final Map<String, TextView> states = new HashMap<>(), subs = new HashMap<>();
     /** The nags kept off that the car has switched back on (what "Switch off now" acts on). */
     private final List<String> backOn = new ArrayList<>();
-    private TextView quickSub, helperLine;
+    private TextView quickSub, helperLine, tipLine;
+    /** Shout me a coffee, taken off the menu by the owner ("Already shouted? Hide this", #64).
+     *  On trust: nothing is checked and nothing is sent. About keeps a quiet thank-you row. */
+    static final String KEY_TIP_HIDDEN = "tip_hidden";
+
+    static boolean tipHidden(android.content.Context c) {
+        return c.getSharedPreferences(NagService.PREFS, MODE_PRIVATE).getBoolean(KEY_TIP_HIDDEN, false);
+    }
     private TextView menuPct, menuRange, menuReal;
     private BatteryViews.Bar menuBar;
     private String helperMsg;
@@ -430,8 +439,15 @@ public class MainActivity extends Activity {
             rp.topMargin = dp(14);
             sh.body().addView(row, rp);
             // Issue #38: the Who's driving box at each start, one tap to switch.
+            // Issue #66: and how long it waits for a tap. Only while the box is on.
+            final LinearLayout secs = startBoxSecsRow();
+            secs.setVisibility(Drivers.startBox(this) ? View.VISIBLE : View.GONE);
             sh.body().addView(aboutSwitch(Words.t("main_start_box"), Words.t("main_start_box_sub"),
-                    Drivers.startBox(this), on -> Drivers.setStartBox(this, on)), new LinearLayout.LayoutParams(-1, -2));
+                    Drivers.startBox(this), on -> {
+                        Drivers.setStartBox(this, on);
+                        secs.setVisibility(on ? View.VISIBLE : View.GONE);
+                    }), new LinearLayout.LayoutParams(-1, -2));
+            sh.body().addView(secs, new LinearLayout.LayoutParams(-1, -2));
             final int cur = Drivers.current(this);
             sh.button(Words.t("main_save_seat"), false, () -> NagService.saveSeat(cur, result -> new Sheet(this,
                     result == NagService.MOVE_SENT ? Words.f("main_saved_as", seatName(cur)) : Words.t("main_seat_not_saved"))
@@ -1072,6 +1088,12 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** Words in a script whose marks stack above the letters (Thai: a vowel with a tone mark on
+     *  top), which lose their tops when a line is drawn without the font's own room above. */
+    static boolean tallMarks() {
+        return "th".equals(Words.t("lang_code"));
+    }
+
     /** One nag: its name and what it does, what the car says now, and the Keep off switch. The
      *  whole row flips the switch. */
     private View nagRow(final String nag) {
@@ -1083,11 +1105,11 @@ public class MainActivity extends Activity {
         LinearLayout txt = new LinearLayout(this);
         txt.setOrientation(LinearLayout.VERTICAL);
         TextView tt = text(NagService.label(nag), 20, TEXT, true);
-        tt.setIncludeFontPadding(false);
+        tt.setIncludeFontPadding(tallMarks());
         tt.setSingleLine(true);
         txt.addView(tt);
         TextView s = text(nagSub(nag), 15, SUB, false);
-        s.setIncludeFontPadding(false);
+        s.setIncludeFontPadding(tallMarks());
         s.setSingleLine(true);
         s.setPadding(0, dp(4), 0, 0);
         txt.addView(s);
@@ -1433,38 +1455,110 @@ public class MainActivity extends Activity {
                 .button(Words.t("btn_close"), true, null).show();
     }
 
-    /** Language: the car's, or one the app has. The one in use is the white button. Also where
-     *  owners are told how to report a wrong word. */
+    /** Language: a list, one row per language. Each is written in its own language, so someone
+     *  who can't read the current one still finds theirs; under it, its name in the language on
+     *  screen now. A tick on the one in use. No flags: a language isn't a country (French is
+     *  Belgium's and Canada's too, Malay is spoken across borders). First row: the car's own
+     *  language. Then km or miles, then how to report a wrong word. */
     private void languages() {
-        String now = Lang.picked(this);
-        Sheet sh = new Sheet(this, Words.t("lang_title"))
-                .text(Words.t("lang_body"))
-                .note(Words.f("lang_wrong_word", REPO.replaceFirst("^https?://", "")));
+        final String now = Lang.picked(this);
+        final Sheet sh = new Sheet(this, Words.t("lang_title"));
+        final boolean[] picked = {false};   // a language pick redraws the screen itself
+        final Locale screen = Locale.forLanguageTag(Words.t("lang_code"));
+
+        // Landscape (the car's usual way round) has room for three columns, and needs them:
+        // eight rows in one column, or four in two, pushed the miles switch below the fold.
+        final int cols = getResources().getConfiguration().screenWidthDp
+                > getResources().getConfiguration().screenHeightDp ? 3 : 1;
+        List<View> rows = new ArrayList<>();
+        Locale car = Resources.getSystem().getConfiguration().getLocales().get(0);
+        rows.add(languageRow(Words.t("lang_car"), ownName(car, car), now.isEmpty(), () -> {
+            picked[0] = true;
+            sh.dismiss();
+            pickLanguage("");
+        }));
+        for (String code : Lang.offered(this)) {
+            final String c = code;
+            String own = Lang.name(this, code);
+            String here = ownName(Locale.forLanguageTag(code), screen);
+            rows.add(languageRow(own, here.equalsIgnoreCase(own) ? null : here, code.equals(now), () -> {
+                picked[0] = true;
+                sh.dismiss();
+                pickLanguage(c);
+            }));
+        }
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setBackground(round(CARD, dp(14)));
+        list.setClipToOutline(true);   // row press ripple stays inside the rounded corners
+        for (int i = 0; i < rows.size(); i += cols) {
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(LINE);
+                list.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+            }
+            LinearLayout band = new LinearLayout(this);
+            for (int k = 0; k < cols; k++) {
+                if (k > 0) {
+                    View line = new View(this);
+                    line.setBackgroundColor(LINE);
+                    band.addView(line, new LinearLayout.LayoutParams(dp(1), -1));
+                }
+                View cell = i + k < rows.size() ? rows.get(i + k) : new View(this);
+                band.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
+            }
+            list.addView(band, new LinearLayout.LayoutParams(-1, -2));
+        }
+        sh.view(list);
+
         // km or miles (issue #36): the car's numbers are already in its own unit, so this only
         // changes the word. Takes effect at once; the screen redraws when the box closes.
         final boolean was = Units.miles();
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
-        mp.topMargin = dp(10);
+        mp.topMargin = dp(18);
         sh.body().addView(aboutSwitch(Words.t("units_miles"), Words.t("units_miles_sub"), was, on -> {
             getSharedPreferences(NagService.PREFS, MODE_PRIVATE).edit().putBoolean(Units.KEY, on).apply();
             Units.use(on);
         }), mp);
-        final boolean[] picked = {false};   // a language pick redraws the screen itself
+        sh.note(Words.f("lang_wrong_word", REPO.replaceFirst("^https?://", "")));
         sh.onDismiss(() -> {
             if (!picked[0] && Units.miles() != was) recreate();
         });
-        sh.button(Words.t("lang_car"), now.isEmpty(), () -> {
-            picked[0] = true;
-            pickLanguage("");
-        });
-        for (String code : Lang.offered(this)) {
-            final String c = code;
-            sh.button(Lang.name(this, code), code.equals(now), () -> {
-                picked[0] = true;
-                pickLanguage(c);
-            });
-        }
+        sh.button(Words.t("btn_close"), false, null);
         sh.show();
+    }
+
+    /** A language's name as written in another ("French" in English, "ฝรั่งเศส" in Thai),
+     *  first letter up. */
+    private static String ownName(Locale lang, Locale in) {
+        String n = lang.getDisplayLanguage(in);
+        if (n == null || n.isEmpty()) return lang.getLanguage();
+        return n.substring(0, 1).toUpperCase(in) + n.substring(1);
+    }
+
+    /** One row of the language list: big name, smaller line under it, a tick when in use. */
+    private View languageRow(String name, String sub, boolean on, Runnable pick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(72));
+        row.setPadding(dp(20), dp(10), dp(16), dp(10));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text(name, 22, TEXT, true));
+        if (sub != null && !sub.isEmpty()) words.addView(text(sub, 16, SUB, false));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1f);
+        wp.rightMargin = dp(8);
+        row.addView(words, wp);
+        TextView tick = text(on ? "\u2713" : "", 26, ACCENT_TEXT, true);
+        tick.setGravity(Gravity.CENTER);
+        row.addView(tick, new LinearLayout.LayoutParams(dp(32), -2));
+        String said = sub == null || sub.isEmpty() ? name : name + ", " + sub;
+        row.setContentDescription(Words.f(on ? "main_picked_spoken" : "main_not_picked_spoken", said));
+        row.setSelected(on);
+        row.setBackground(ripple());
+        row.setClickable(true);
+        row.setOnClickListener(v -> pick.run());
+        return row;
     }
 
     private void pickLanguage(String code) {
@@ -1473,6 +1567,40 @@ public class MainActivity extends Activity {
     }
 
     /** One of About's switches: its name, a line under it, the switch on the right. */
+    /** "Box stays open for" and one button per choice, the chosen one lit (issue #66). */
+    private LinearLayout startBoxSecsRow() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, dp(4), 0, dp(8));
+        col.addView(text(Words.t("main_start_box_time"), 15, SUB, false));
+        LinearLayout row = new LinearLayout(this);
+        final int[] choices = Drivers.START_BOX_SECS;
+        final TextView[] b = new TextView[choices.length];
+        final Runnable paint = () -> {
+            int now = Drivers.startBoxSecs(this);
+            for (int i = 0; i < choices.length; i++) paintPick(b[i], choices[i] == now);
+        };
+        for (int i = 0; i < choices.length; i++) {
+            final int s = choices[i];
+            b[i] = text(Words.f("main_secs", s), 18, TEXT, true);
+            b[i].setGravity(Gravity.CENTER);
+            b[i].setSingleLine(true);
+            b[i].setClickable(true);
+            b[i].setOnClickListener(v -> {
+                Drivers.setStartBoxSecs(this, s);
+                paint.run();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f);
+            if (i > 0) lp.leftMargin = dp(10);
+            row.addView(b[i], lp);
+        }
+        paint.run();
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.topMargin = dp(8);
+        col.addView(row, rp);
+        return col;
+    }
+
     private View aboutSwitch(String title, String sub, boolean on, Toggle.OnChange changed) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1657,6 +1785,10 @@ public class MainActivity extends Activity {
             showTab(i.getIntExtra("tab", TAB_NAGS));
             i.removeExtra("tab");   // a rebuilt activity (screen turned) keeps the tab it was on
         }
+        if (i != null && i.getBooleanExtra("live", false)) {   // the mini window's tap (LiveMini.open)
+            i.removeExtra("live");
+            startActivity(new Intent(this, LiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        }
         if (i != null && i.getBooleanExtra("report", false)) {
             i.removeExtra("report");
             runReport();   // adb shell am start -n au.jaso.naglab/.MainActivity --ez report true
@@ -1707,6 +1839,7 @@ public class MainActivity extends Activity {
         NagService.tripsVisible = false;
         if (battery != null) battery.closeReport();   // the report is only served while its box is up
         NagService.sync(this);   // stops the service again if nothing else needs it
+        SettingsBackup.saveSoon(this);   // a fresh copy for the remover (service visits)
         super.onPause();
     }
 

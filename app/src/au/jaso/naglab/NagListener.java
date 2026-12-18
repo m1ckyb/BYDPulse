@@ -13,8 +13,15 @@ import android.util.Log;
  * shell watchdog over local ADB if it is gone.
  */
 public class NagListener extends NotificationListenerService {
+    private static volatile NagListener instance;
+
+    static NagListener current() {
+        return instance;
+    }
+
     @Override
     public void onListenerConnected() {
+        instance = this;
         Log.w(DmsClient.TAG, "listener connected (system revive)");
         if (NagService.shouldRun(this)) {
             try {
@@ -27,6 +34,7 @@ public class NagListener extends NotificationListenerService {
 
     @Override
     public void onListenerDisconnected() {
+        instance = null;
         Log.w(DmsClient.TAG, "listener disconnected, asking for rebind");
         requestRebind(new android.content.ComponentName(this, NagListener.class));
     }

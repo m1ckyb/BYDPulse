@@ -1,5 +1,7 @@
 package au.jaso.naglab;
 
+import android.app.Notification;
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -10,25 +12,43 @@ import android.graphics.BitmapFactory;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import android.view.KeyEvent;
 
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Reads active media sessions (Spotify, YouTube Music, Apple Music, Radio, etc.) AND
- * binds directly to BYD DiLink 5's AndroidAutoService (IAndroidAutoService) to show live
- * Android Auto song title, artist, album art, and native Play/Pause/Prev/Next controls.
+ * Unified Now Playing & transport controller for the BYD Pulse Launcher.
+ *
+ * Works across ALL media sources:
+ *  - Any standard Android MediaSession (Spotify, YouTube Music, Apple Music, Audible,
+ *    Bluetooth Audio / AVRCP, BYD Local Music, Radio apps, etc.) — both playing and paused.
+ *  - Media-style notifications via NagListener (EXTRA_MEDIA_SESSION fallback).
+ *  - BYD DiLink 5's AndroidAutoService (IAndroidAutoService) for live Android Auto metadata,
+ *    album art, and Play/Pause/Prev/Next controls.
+ *
+ * Supports multi-source cycling (tap the source label when 2+ sources exist) and tap-to-open
+ * the active media app.
  */
 final class MediaWidgetHelper {
     private static final String AA_PKG = "com.ts.androidauto.projectionservice";
     private static final String AA_ACTION = "com.ts.androidauto.action.AndroidAutoService";
     private static final String AA_DESC = "com.ts.androidauto.sdk.aidl.IAndroidAutoService";
+    private static final String SOURCE_AA = "__android_auto__";
+
     private static final int TX_GET_MUSIC_STATUS = 21;
     private static final int TX_PLAY = 22;
     private static final int TX_PAUSE = 23;
@@ -39,9 +59,15 @@ final class MediaWidgetHelper {
 
     private static volatile IBinder aaBinder;
     private static boolean aaBound;
-    private static String lastArtSong;
+    private static String lastArtKey;
     private static Bitmap lastArtBmp;
     private static int lastAaStatusLogged = -999;
+
+    /** Currently displayed source ID (package name or SOURCE_AA), used to route Play/Next/Prev. */
+    private static volatile String activeSourceId;
+    /** Optional user-pinned source ID when cycling between multiple media sources. */
+    private static volatile String pinnedSourceId;
+    private static volatile long pinnedUntilMs;
 
     private static final ServiceConnection aaConn = new ServiceConnection() {
         @Override
@@ -78,6 +104,49 @@ final class MediaWidgetHelper {
         aaBinder = null;
     }
 
+    static final class TrackInfo {
+        final boolean permissionOk;
+        final boolean hasSession;
+        final boolean playing;
+        final String title;
+        final String artist;
+        final String appName;
+        final String packageName;
+        final int sourceCount;
+        final Bitmap art;
+
+        TrackInfo(boolean permissionOk, boolean hasSession, boolean playing,
+                  String title, String artist, String appName,
+                  String packageName, int sourceCount, Bitmap art) {
+            this.permissionOk = permissionOk;
+            this.hasSession = hasSession;
+            this.playing = playing;
+            this.title = title;
+            this.artist = artist;
+            this.appName = appName;
+            this.packageName = packageName;
+            this.sourceCount = sourceCount;
+            this.art = art;
+        }
+    }
+
+    private static final class Source {
+        final String id;
+        final MediaController controller; // null for AndroidAutoService
+        final TrackInfo info;
+        final boolean isAa;
+
+        Source(String id, MediaController controller, TrackInfo info, boolean isAa) {
+            this.id = id;
+            this.controller = controller;
+            this.info = info;
+            this.isAa = isAa;
+        }
+    }
+
+    private MediaWidgetHelper() {
+    }
+
     private static int aaCallInt(int code) {
         IBinder b = aaBinder;
         if (b == null) return -1;
@@ -112,7 +181,7 @@ final class MediaWidgetHelper {
         }
     }
 
-    private static TrackInfo readAndroidAuto() {
+    private static TrackInfo readAndroidAuto(int sourceCount) {
         IBinder b = aaBinder;
         if (b == null) return null;
         int session = aaCallInt(TX_GET_SESSION_STATUS);
@@ -128,7 +197,7 @@ final class MediaWidgetHelper {
             r.readException();
             if (r.readInt() == 0) {
                 return session > 0 ? new TrackInfo(true, true, musicStatus == 1 || musicStatus == 3,
-                        "Android Auto", "Connected", "Android Auto", null) : null;
+                        "Android Auto", "Connected", "Android Auto", AA_PKG, sourceCount, null) : null;
             }
             String song = str(r.readString());
             String album = str(r.readString());
@@ -137,32 +206,31 @@ final class MediaWidgetHelper {
             r.readInt(); // durationSeconds
             int artLen = r.readInt();
             Bitmap art = null;
-            String key = song + "|" + artist + "|" + artLen;
+            String key = "aa|" + song + "|" + artist + "|" + artLen + "|" + artPath;
             if (artLen > 0 && artLen < 4 * 1024 * 1024) {
                 byte[] bytes = new byte[artLen];
                 r.readByteArray(bytes);
-                if (key.equals(lastArtSong) && lastArtBmp != null) {
+                if (key.equals(lastArtKey) && lastArtBmp != null) {
                     art = lastArtBmp;
                 } else {
                     art = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                    lastArtSong = key;
+                    lastArtKey = key;
                     lastArtBmp = art;
                 }
             } else if (!artPath.isEmpty()) {
-                if (key.equals(lastArtSong) && lastArtBmp != null) {
+                if (key.equals(lastArtKey) && lastArtBmp != null) {
                     art = lastArtBmp;
                 } else {
                     art = BitmapFactory.decodeFile(artPath);
-                    lastArtSong = key;
+                    lastArtKey = key;
                     lastArtBmp = art;
                 }
             }
             if (song.isEmpty() && artist.isEmpty() && session <= 0) return null;
             if (song.isEmpty()) song = "Android Auto";
             if (artist.isEmpty()) artist = !album.isEmpty() ? album : "Android Auto";
-            // BYD AA musicStatus: 1 or 3 = playing (2 = paused, 0 = stopped)
             boolean playing = (musicStatus == 1 || musicStatus == 3);
-            return new TrackInfo(true, true, playing, song, artist, "Android Auto", art);
+            return new TrackInfo(true, true, playing, song, artist, "Android Auto", AA_PKG, sourceCount, art);
         } catch (Throwable t) {
             Log.w(DmsClient.TAG, "media: AA getMediaMetadata error: " + t.getMessage());
             return null;
@@ -172,83 +240,246 @@ final class MediaWidgetHelper {
         }
     }
 
-    static final class TrackInfo {
-        final boolean permissionOk;
-        final boolean hasSession;
-        final boolean playing;
-        final String title;
-        final String artist;
-        final String appName;
-        final Bitmap art;
-
-        TrackInfo(boolean permissionOk, boolean hasSession, boolean playing,
-                  String title, String artist, String appName, Bitmap art) {
-            this.permissionOk = permissionOk;
-            this.hasSession = hasSession;
-            this.playing = playing;
-            this.title = title;
-            this.artist = artist;
-            this.appName = appName;
-            this.art = art;
-        }
+    private static boolean isPlayingState(PlaybackState st) {
+        if (st == null) return false;
+        int s = st.getState();
+        return s == PlaybackState.STATE_PLAYING
+                || s == PlaybackState.STATE_BUFFERING
+                || s == PlaybackState.STATE_CONNECTING;
     }
 
-    private MediaWidgetHelper() {
+    private static boolean hasMetadata(MediaController mc) {
+        MediaMetadata md = mc.getMetadata();
+        if (md == null) return false;
+        return !str(md.getString(MediaMetadata.METADATA_KEY_TITLE)).isEmpty()
+                || !str(md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)).isEmpty();
     }
 
-    private static MediaController activeController(Context ctx) {
-        MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
-        if (msm == null) return null;
-        List<MediaController> list = msm.getActiveSessions(new ComponentName(ctx, NagListener.class));
-        if (list == null || list.isEmpty()) return null;
-        // Prefer an actively playing session; otherwise pick the first session with metadata.
-        for (MediaController mc : list) {
-            PlaybackState st = mc.getPlaybackState();
-            if (st != null && st.getState() == PlaybackState.STATE_PLAYING) return mc;
+    /** Collects all active MediaControllers from MediaSessionManager + NagListener media notifications. */
+    private static List<MediaController> allControllers(Context ctx, boolean[] permDenied) {
+        List<MediaController> out = new ArrayList<>();
+        Set<MediaSession.Token> seenTokens = new LinkedHashSet<>();
+        try {
+            MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (msm != null) {
+                List<MediaController> list = msm.getActiveSessions(new ComponentName(ctx, NagListener.class));
+                if (list != null) {
+                    for (MediaController mc : list) {
+                        if (mc == null) continue;
+                        if (seenTokens.add(mc.getSessionToken())) out.add(mc);
+                    }
+                }
+            }
+        } catch (SecurityException se) {
+            permDenied[0] = true;
+        } catch (Throwable ignored) {
         }
-        return list.get(0);
+
+        // Fallback: inspect active notifications for EXTRA_MEDIA_SESSION tokens
+        // (some BYD/DiLink & 3rd-party players expose media controls via notifications)
+        try {
+            NagListener nl = NagListener.current();
+            if (nl != null) {
+                StatusBarNotification[] sbns = nl.getActiveNotifications();
+                if (sbns != null) {
+                    for (StatusBarNotification sbn : sbns) {
+                        Notification n = sbn.getNotification();
+                        if (n == null || n.extras == null) continue;
+                        MediaSession.Token tok = n.extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
+                        if (tok != null && seenTokens.add(tok)) {
+                            try {
+                                out.add(new MediaController(ctx.getApplicationContext(), tok));
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** Collects all available sources (native MediaControllers + Android Auto) in priority order. */
+    private static List<Source> collectSources(Context ctx, boolean[] permDenied) {
+        List<MediaController> controllers = allControllers(ctx, permDenied);
+        List<Source> playingNative = new ArrayList<>();
+        List<Source> pausedWithMeta = new ArrayList<>();
+        List<Source> pausedOther = new ArrayList<>();
+        Set<String> seenIds = new LinkedHashSet<>();
+
+        for (MediaController mc : controllers) {
+            String pkg = str(mc.getPackageName());
+            if (pkg.isEmpty() || pkg.equals(ctx.getPackageName())) continue;
+            if (!seenIds.add(pkg)) continue;
+            boolean playing = isPlayingState(mc.getPlaybackState());
+            TrackInfo ti = fromController(ctx, mc, playing, 1);
+            Source s = new Source(pkg, mc, ti, false);
+            if (playing) playingNative.add(s);
+            else if (hasMetadata(mc)) pausedWithMeta.add(s);
+            else pausedOther.add(s);
+        }
+
+        TrackInfo aaInfo = readAndroidAuto(1);
+        Source aaSrc = aaInfo != null ? new Source(SOURCE_AA, null, aaInfo, true) : null;
+
+        List<Source> ordered = new ArrayList<>();
+        // 1. Actively playing native apps (Spotify, YouTube Music, BT Audio, Radio, etc.)
+        ordered.addAll(playingNative);
+        // 2. Actively playing Android Auto
+        if (aaSrc != null && aaSrc.info.playing) ordered.add(aaSrc);
+        // 3. Paused native apps that have real track metadata
+        ordered.addAll(pausedWithMeta);
+        // 4. Connected/paused Android Auto (when nothing else is playing or has metadata)
+        if (aaSrc != null && !aaSrc.info.playing) ordered.add(aaSrc);
+        // 5. Any remaining idle native sessions
+        ordered.addAll(pausedOther);
+        return ordered;
+    }
+
+    private static Source pickSource(List<Source> sources) {
+        if (sources.isEmpty()) return null;
+        // If user explicitly cycled to a source recently (within 60s), honour it unless another source started playing
+        String pin = pinnedSourceId;
+        if (pin != null && SystemClock.elapsedRealtime() < pinnedUntilMs) {
+            for (Source s : sources) {
+                if (pin.equals(s.id)) return s;
+            }
+        } else {
+            pinnedSourceId = null;
+        }
+        return sources.get(0);
     }
 
     static TrackInfo read(Context ctx) {
-        // 1. If a native car app is actively playing, show it first
-        MediaController playingNative = playingController(ctx);
-        if (playingNative != null) {
-            TrackInfo nativeInfo = fromController(ctx, playingNative, true);
-            if (nativeInfo != null) return nativeInfo;
+        boolean[] permDenied = {false};
+        List<Source> sources = collectSources(ctx, permDenied);
+        Source chosen = pickSource(sources);
+        if (chosen != null) {
+            activeSourceId = chosen.id;
+            TrackInfo t = chosen.info;
+            return new TrackInfo(true, t.hasSession, t.playing, t.title, t.artist,
+                    t.appName, t.packageName, sources.size(), t.art);
         }
-        // 2. Otherwise check BYD's live AndroidAutoService (song, artist, album art)
-        TrackInfo aa = readAndroidAuto();
-        if (aa != null) return aa;
-
-        // 3. Fall back to any paused/idle native MediaSession
-        try {
-            MediaController mc = activeController(ctx);
-            if (mc == null) {
-                return new TrackInfo(true, false, false, "Nothing playing", "Start Android Auto, Spotify or Radio", "", null);
-            }
-            PlaybackState st = mc.getPlaybackState();
-            boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
-            return fromController(ctx, mc, playing);
-        } catch (SecurityException se) {
-            return new TrackInfo(false, false, false, "Media access needed", "Grant Notification Access for Now Playing", "", null);
-        } catch (Throwable t) {
-            return new TrackInfo(true, false, false, "Nothing playing", "", "", null);
+        activeSourceId = null;
+        if (permDenied[0]) {
+            return new TrackInfo(false, false, false, "Media access needed",
+                    "Grant Notification Access for Now Playing", "", "", 0, null);
         }
+        return new TrackInfo(true, false, false, "Nothing playing",
+                "Start Spotify, YouTube Music, BT Audio or Radio", "", "", 0, null);
     }
 
-    private static TrackInfo fromController(Context ctx, MediaController mc, boolean playing) {
-        MediaMetadata md = mc.getMetadata();
-        String title = md != null ? str(md.getString(MediaMetadata.METADATA_KEY_TITLE)) : "";
-        String artist = md != null ? str(md.getString(MediaMetadata.METADATA_KEY_ARTIST)) : "";
-        if (artist.isEmpty() && md != null) artist = str(md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST));
-        if (title.isEmpty()) title = "Media Active";
-        if (artist.isEmpty()) artist = appLabel(ctx, mc.getPackageName());
-        Bitmap art = null;
-        if (md != null) {
-            art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-            if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+    /** Cycles to the next available media source (when 2+ sources are active/paused). */
+    static boolean cycleSource(Context ctx) {
+        boolean[] permDenied = {false};
+        List<Source> sources = collectSources(ctx, permDenied);
+        if (sources.size() < 2) return false;
+        String cur = activeSourceId;
+        int idx = 0;
+        for (int i = 0; i < sources.size(); i++) {
+            if (sources.get(i).id.equals(cur)) {
+                idx = (i + 1) % sources.size();
+                break;
+            }
         }
-        return new TrackInfo(true, true, playing, title, artist, appLabel(ctx, mc.getPackageName()), art);
+        Source next = sources.get(idx);
+        pinnedSourceId = next.id;
+        pinnedUntilMs = SystemClock.elapsedRealtime() + 60_000L;
+        activeSourceId = next.id;
+        return true;
+    }
+
+    /** Opens the currently displayed media app (via session PendingIntent or launcher intent). */
+    static boolean openActiveApp(Context ctx) {
+        boolean[] permDenied = {false};
+        List<Source> sources = collectSources(ctx, permDenied);
+        Source target = findTarget(sources);
+        if (target == null) return false;
+        if (target.controller != null) {
+            try {
+                PendingIntent pi = target.controller.getSessionActivity();
+                if (pi != null) {
+                    pi.send();
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String pkg = target.info.packageName;
+        if (pkg != null && !pkg.isEmpty()) {
+            try {
+                Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(launch);
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static Source findTarget(List<Source> sources) {
+        if (sources.isEmpty()) return null;
+        String cur = activeSourceId;
+        if (cur != null) {
+            for (Source s : sources) {
+                if (cur.equals(s.id)) return s;
+            }
+        }
+        return pickSource(sources);
+    }
+
+    private static TrackInfo fromController(Context ctx, MediaController mc, boolean playing, int sourceCount) {
+        MediaMetadata md = mc.getMetadata();
+        String title = "";
+        String artist = "";
+        if (md != null) {
+            title = str(md.getString(MediaMetadata.METADATA_KEY_TITLE));
+            if (title.isEmpty()) title = str(md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+            artist = str(md.getString(MediaMetadata.METADATA_KEY_ARTIST));
+            if (artist.isEmpty()) artist = str(md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST));
+            if (artist.isEmpty()) artist = str(md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE));
+            if (artist.isEmpty()) artist = str(md.getString(MediaMetadata.METADATA_KEY_ALBUM));
+        }
+        String pkg = str(mc.getPackageName());
+        String label = appLabel(ctx, pkg);
+        if (title.isEmpty()) title = !label.isEmpty() ? label : "Media Active";
+        if (artist.isEmpty()) artist = playing ? "Playing" : "Paused";
+        Bitmap art = loadArt(ctx, md, pkg + "|" + title + "|" + artist);
+        return new TrackInfo(true, true, playing, title, artist, label, pkg, sourceCount, art);
+    }
+
+    private static Bitmap loadArt(Context ctx, MediaMetadata md, String key) {
+        if (md == null) return null;
+        Bitmap bmp = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        if (bmp == null) bmp = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (bmp == null) bmp = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        if (bmp != null) return bmp;
+
+        String uriStr = str(md.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI));
+        if (uriStr.isEmpty()) uriStr = str(md.getString(MediaMetadata.METADATA_KEY_ART_URI));
+        if (uriStr.isEmpty()) return null;
+        if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) return null; // never block UI on network
+        String cacheKey = key + "|" + uriStr;
+        if (cacheKey.equals(lastArtKey) && lastArtBmp != null) return lastArtBmp;
+        try {
+            Uri uri = Uri.parse(uriStr);
+            try (InputStream is = ctx.getContentResolver().openInputStream(uri)) {
+                if (is != null) {
+                    Bitmap decoded = BitmapFactory.decodeStream(is);
+                    if (decoded != null) {
+                        lastArtKey = cacheKey;
+                        lastArtBmp = decoded;
+                        return decoded;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static boolean dispatchKey(Context ctx, int keyCode) {
@@ -264,31 +495,24 @@ final class MediaWidgetHelper {
         }
     }
 
-    private static MediaController playingController(Context ctx) {
-        try {
-            MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
-            if (msm == null) return null;
-            List<MediaController> list = msm.getActiveSessions(new ComponentName(ctx, NagListener.class));
-            if (list == null) return null;
-            for (MediaController mc : list) {
-                PlaybackState st = mc.getPlaybackState();
-                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) return mc;
-            }
-        } catch (Throwable ignored) {
-        }
-        return null;
-    }
-
     static boolean playPause(Context ctx) {
         try {
-            MediaController mc = playingController(ctx);
-            if (mc != null) {
-                mc.getTransportControls().pause();
-                return true;
-            }
-            if (aaBinder != null && aaCallInt(TX_GET_SESSION_STATUS) > 0) {
-                int st = aaCallInt(TX_GET_MUSIC_STATUS);
-                if (aaCallVoid((st == 1 || st == 3) ? TX_PAUSE : TX_PLAY)) return true;
+            boolean[] permDenied = {false};
+            Source target = findTarget(collectSources(ctx, permDenied));
+            if (target != null) {
+                if (target.isAa) {
+                    int st = aaCallInt(TX_GET_MUSIC_STATUS);
+                    if (aaCallVoid((st == 1 || st == 3) ? TX_PAUSE : TX_PLAY)) return true;
+                } else if (target.controller != null) {
+                    PlaybackState st = target.controller.getPlaybackState();
+                    MediaController.TransportControls tc = target.controller.getTransportControls();
+                    if (isPlayingState(st)) {
+                        tc.pause();
+                    } else {
+                        tc.play();
+                    }
+                    return true;
+                }
             }
             return dispatchKey(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         } catch (Throwable t) {
@@ -298,13 +522,15 @@ final class MediaWidgetHelper {
 
     static boolean next(Context ctx) {
         try {
-            MediaController mc = playingController(ctx);
-            if (mc != null) {
-                mc.getTransportControls().skipToNext();
-                return true;
-            }
-            if (aaBinder != null && aaCallInt(TX_GET_SESSION_STATUS) > 0 && aaCallVoid(TX_NEXT)) {
-                return true;
+            boolean[] permDenied = {false};
+            Source target = findTarget(collectSources(ctx, permDenied));
+            if (target != null) {
+                if (target.isAa) {
+                    if (aaCallVoid(TX_NEXT)) return true;
+                } else if (target.controller != null) {
+                    target.controller.getTransportControls().skipToNext();
+                    return true;
+                }
             }
             return dispatchKey(ctx, KeyEvent.KEYCODE_MEDIA_NEXT);
         } catch (Throwable t) {
@@ -314,13 +540,15 @@ final class MediaWidgetHelper {
 
     static boolean prev(Context ctx) {
         try {
-            MediaController mc = playingController(ctx);
-            if (mc != null) {
-                mc.getTransportControls().skipToPrevious();
-                return true;
-            }
-            if (aaBinder != null && aaCallInt(TX_GET_SESSION_STATUS) > 0 && aaCallVoid(TX_PREVIOUS)) {
-                return true;
+            boolean[] permDenied = {false};
+            Source target = findTarget(collectSources(ctx, permDenied));
+            if (target != null) {
+                if (target.isAa) {
+                    if (aaCallVoid(TX_PREVIOUS)) return true;
+                } else if (target.controller != null) {
+                    target.controller.getTransportControls().skipToPrevious();
+                    return true;
+                }
             }
             return dispatchKey(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         } catch (Throwable t) {
@@ -334,6 +562,7 @@ final class MediaWidgetHelper {
 
     private static String appLabel(Context ctx, String pkg) {
         if (pkg == null || pkg.isEmpty()) return "";
+        if ("com.android.bluetooth".equals(pkg)) return "Bluetooth Audio";
         try {
             PackageManager pm = ctx.getPackageManager();
             CharSequence cs = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));

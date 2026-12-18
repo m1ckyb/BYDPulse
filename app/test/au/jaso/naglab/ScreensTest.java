@@ -513,6 +513,30 @@ public class ScreensTest {
         }
     }
 
+    /** #64: "Already shouted? Hide this" takes the menu line away at once and About says thanks;
+     *  the box can bring it back. */
+    @Test
+    public void tipHide() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper();
+        List<TextView> all = new ArrayList<>();
+        collect(a.getWindow().getDecorView(), all);
+        TextView line = null;
+        for (TextView t : all) if (Words.t("tip_button").contentEquals(t.getText())) line = t;
+        if (line == null || line.getVisibility() != View.VISIBLE) fail("tip-hide: no menu line to start with");
+        List<TextView> box = sheet("tip-sheet-hide", MainActivity.TAB_NAGS, "tip");
+        if (!shows(box, Words.t("tip_hide"))) fail("tip-hide: no Hide button in the box");
+        a.setTipHidden(true);
+        if (line.getVisibility() != View.GONE) fail("tip-hide: the menu line is still there");
+        if (!MainActivity.tipHidden(a)) fail("tip-hide: not kept");
+        List<TextView> about = sheet("about-thanked", MainActivity.TAB_NAGS, "about");
+        if (!shows(about, Words.t("tip_thanks"))) fail("tip-hide: About doesn't say thanks");
+        List<TextView> again = sheet("tip-sheet-unhide", MainActivity.TAB_NAGS, "tip");
+        if (!shows(again, Words.t("tip_unhide"))) fail("tip-hide: no way to bring it back");
+        a.setTipHidden(false);
+        if (line.getVisibility() != View.VISIBLE) fail("tip-hide: the menu line didn't come back");
+    }
+
     /** The same box before the permission is given: says how to set it up. */
     @Test
     public void quickSheetNotSetUp() throws Exception {
@@ -740,6 +764,10 @@ public class ScreensTest {
             fail("language-sheet: a language button isn't on the screen");
         }
         if (!shows(shown, "Distances in miles")) fail("language-sheet: the miles switch isn't on the screen");
+        for (String own : new String[]{"Deutsch", "Français", "Español", "ไทย"}) {
+            if (!shows(shown, own)) fail("language-sheet: " + own + " isn't in the list");
+        }
+        if (!shows(shown, "French") || !shows(shown, "Thai")) fail("language-sheet: no name in English under a language");
     }
 
     // ---- A car set to miles (issue #36): the car's numbers, mi for km, nothing cut off.
@@ -1264,6 +1292,522 @@ public class ScreensTest {
         List<TextView> shown = drawDialog("pl-share-sheet");
         if (!shows(shown, "Nie udostępniaj")) fail("pl-share-sheet: Don't share is missing");
         if (!shows(shown, "Kraj")) fail("pl-share-sheet: the last row (country) isn't on the screen without scrolling");
+    }
+
+    // ---- French: first go, long words (French, Spanish) and a script of its own (Thai).
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchNagsBackOn() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("fr-nags-back-on", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchNagsNothingKept() throws Exception {
+        keep();
+        carSays(1, 3, 1, 1, 1, 1, 1);
+        check("fr-nags-nothing-kept", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchDriversNags() throws Exception {
+        twoDrivers();
+        keep(NagService.NAG_DMS, NagService.NAG_CPD);
+        carSays(0, 3, 1, 0, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("fr-drivers-nags", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w720dp-h1164dp-port-hdpi")
+    public void frenchNagsUpright() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("fr-nags-upright", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchStartupFull() throws Exception {
+        autoSeats();
+        twoApps();
+        NagService.outsideTemp = 21f;
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20).commit();
+        check("fr-startup-full", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchStartupSeatSwitch() throws Exception {
+        twoApps();
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SEAT_DRIVER, Seats.HEAT_HIGH).putInt(NagService.KEY_SEAT_PASS, Seats.FAN_LOW)
+                .putBoolean(NagService.KEY_SEAT_OCCUPANCY, true).putBoolean(NagService.KEY_KEEP_WIFI, true)
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20)
+                .putInt(NagService.KEY_SUNSHADE_PCT, 50).commit();
+        check("fr-startup-seat-switch", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchTripsParked() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("fr-trips-parked-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchTripsDriving() throws Exception {
+        store(history());
+        driving(88.4f, 95, 15.9f, 96, 76, 318);
+        check("fr-trips-driving-1h35", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w720dp-h1164dp-port-hdpi")
+    public void frenchTripsUpright() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("fr-trips-upright-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchCharging() throws Exception {
+        store(history());
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        check("fr-charging", MainActivity.TAB_BATTERY);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchHealthTested() throws Exception {
+        testedScene();
+        check("fr-health-tested", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchHealthNoTest() throws Exception {
+        batteryTest(null);
+        NagService.live = car(false, 0f, 0, 0f, 76, 412, 5642.3f, 1012f);
+        check("fr-health-no-test", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchHealthSheets() throws Exception {
+        restSheets("fr-");
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w720dp-h1164dp-port-hdpi")
+    public void frenchSheetsUpright() throws Exception {
+        everySheet("fr-upright-");
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchLanguageSheet() throws Exception {
+        List<TextView> shown = sheet("fr-language-sheet", MainActivity.TAB_NAGS, "languages");
+        if (!shows(shown, "Langue de la voiture")) fail("fr-language-sheet: not in French");
+        if (!shows(shown, "English") || !shows(shown, "Polski")) fail("fr-language-sheet: a language row is missing");
+    }
+
+    // ---- Spanish: first go, long words (French, Spanish) and a script of its own (Thai).
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishNagsBackOn() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("es-nags-back-on", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishNagsNothingKept() throws Exception {
+        keep();
+        carSays(1, 3, 1, 1, 1, 1, 1);
+        check("es-nags-nothing-kept", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishDriversNags() throws Exception {
+        twoDrivers();
+        keep(NagService.NAG_DMS, NagService.NAG_CPD);
+        carSays(0, 3, 1, 0, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("es-drivers-nags", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w720dp-h1164dp-port-hdpi")
+    public void spanishNagsUpright() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("es-nags-upright", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishStartupFull() throws Exception {
+        autoSeats();
+        twoApps();
+        NagService.outsideTemp = 21f;
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20).commit();
+        check("es-startup-full", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishStartupSeatSwitch() throws Exception {
+        twoApps();
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SEAT_DRIVER, Seats.HEAT_HIGH).putInt(NagService.KEY_SEAT_PASS, Seats.FAN_LOW)
+                .putBoolean(NagService.KEY_SEAT_OCCUPANCY, true).putBoolean(NagService.KEY_KEEP_WIFI, true)
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20)
+                .putInt(NagService.KEY_SUNSHADE_PCT, 50).commit();
+        check("es-startup-seat-switch", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishTripsParked() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("es-trips-parked-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishTripsDriving() throws Exception {
+        store(history());
+        driving(88.4f, 95, 15.9f, 96, 76, 318);
+        check("es-trips-driving-1h35", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w720dp-h1164dp-port-hdpi")
+    public void spanishTripsUpright() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("es-trips-upright-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishCharging() throws Exception {
+        store(history());
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        check("es-charging", MainActivity.TAB_BATTERY);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishHealthTested() throws Exception {
+        testedScene();
+        check("es-health-tested", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishHealthNoTest() throws Exception {
+        batteryTest(null);
+        NagService.live = car(false, 0f, 0, 0f, 76, 412, 5642.3f, 1012f);
+        check("es-health-no-test", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishHealthSheets() throws Exception {
+        restSheets("es-");
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    @Test
+    @Config(qualifiers = "es-w720dp-h1164dp-port-hdpi")
+    public void spanishSheetsUpright() throws Exception {
+        everySheet("es-upright-");
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishLanguageSheet() throws Exception {
+        List<TextView> shown = sheet("es-language-sheet", MainActivity.TAB_NAGS, "languages");
+        if (!shows(shown, "Idioma del coche")) fail("es-language-sheet: not in Spanish");
+        if (!shows(shown, "English") || !shows(shown, "Polski")) fail("es-language-sheet: a language row is missing");
+    }
+
+    // ---- Malay: first go, long words (French, Spanish) and a script of its own (Thai).
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayNagsBackOn() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("ms-nags-back-on", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayNagsNothingKept() throws Exception {
+        keep();
+        carSays(1, 3, 1, 1, 1, 1, 1);
+        check("ms-nags-nothing-kept", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayDriversNags() throws Exception {
+        twoDrivers();
+        keep(NagService.NAG_DMS, NagService.NAG_CPD);
+        carSays(0, 3, 1, 0, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("ms-drivers-nags", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w720dp-h1164dp-port-hdpi")
+    public void malayNagsUpright() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("ms-nags-upright", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayStartupFull() throws Exception {
+        autoSeats();
+        twoApps();
+        NagService.outsideTemp = 21f;
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20).commit();
+        check("ms-startup-full", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayStartupSeatSwitch() throws Exception {
+        twoApps();
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SEAT_DRIVER, Seats.HEAT_HIGH).putInt(NagService.KEY_SEAT_PASS, Seats.FAN_LOW)
+                .putBoolean(NagService.KEY_SEAT_OCCUPANCY, true).putBoolean(NagService.KEY_KEEP_WIFI, true)
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20)
+                .putInt(NagService.KEY_SUNSHADE_PCT, 50).commit();
+        check("ms-startup-seat-switch", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayTripsParked() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("ms-trips-parked-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayTripsDriving() throws Exception {
+        store(history());
+        driving(88.4f, 95, 15.9f, 96, 76, 318);
+        check("ms-trips-driving-1h35", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w720dp-h1164dp-port-hdpi")
+    public void malayTripsUpright() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("ms-trips-upright-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayCharging() throws Exception {
+        store(history());
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        check("ms-charging", MainActivity.TAB_BATTERY);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayHealthTested() throws Exception {
+        testedScene();
+        check("ms-health-tested", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayHealthNoTest() throws Exception {
+        batteryTest(null);
+        NagService.live = car(false, 0f, 0, 0f, 76, 412, 5642.3f, 1012f);
+        check("ms-health-no-test", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayHealthSheets() throws Exception {
+        restSheets("ms-");
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w720dp-h1164dp-port-hdpi")
+    public void malaySheetsUpright() throws Exception {
+        everySheet("ms-upright-");
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayLanguageSheet() throws Exception {
+        List<TextView> shown = sheet("ms-language-sheet", MainActivity.TAB_NAGS, "languages");
+        if (!shows(shown, "Bahasa kereta")) fail("ms-language-sheet: not in Malay");
+        if (!shows(shown, "English") || !shows(shown, "Polski")) fail("ms-language-sheet: a language row is missing");
+    }
+
+    // ---- Thai: first go, long words (French, Spanish) and a script of its own (Thai).
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiNagsBackOn() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("th-nags-back-on", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiNagsNothingKept() throws Exception {
+        keep();
+        carSays(1, 3, 1, 1, 1, 1, 1);
+        check("th-nags-nothing-kept", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiDriversNags() throws Exception {
+        twoDrivers();
+        keep(NagService.NAG_DMS, NagService.NAG_CPD);
+        carSays(0, 3, 1, 0, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("th-drivers-nags", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w720dp-h1164dp-port-hdpi")
+    public void thaiNagsUpright() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("th-nags-upright", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiStartupFull() throws Exception {
+        autoSeats();
+        twoApps();
+        NagService.outsideTemp = 21f;
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20).commit();
+        check("th-startup-full", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiStartupSeatSwitch() throws Exception {
+        twoApps();
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SEAT_DRIVER, Seats.HEAT_HIGH).putInt(NagService.KEY_SEAT_PASS, Seats.FAN_LOW)
+                .putBoolean(NagService.KEY_SEAT_OCCUPANCY, true).putBoolean(NagService.KEY_KEEP_WIFI, true)
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20)
+                .putInt(NagService.KEY_SUNSHADE_PCT, 50).commit();
+        check("th-startup-seat-switch", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiTripsParked() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("th-trips-parked-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiTripsDriving() throws Exception {
+        store(history());
+        driving(88.4f, 95, 15.9f, 96, 76, 318);
+        check("th-trips-driving-1h35", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w720dp-h1164dp-port-hdpi")
+    public void thaiTripsUpright() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("th-trips-upright-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiCharging() throws Exception {
+        store(history());
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        check("th-charging", MainActivity.TAB_BATTERY);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiHealthTested() throws Exception {
+        testedScene();
+        check("th-health-tested", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiHealthNoTest() throws Exception {
+        batteryTest(null);
+        NagService.live = car(false, 0f, 0, 0f, 76, 412, 5642.3f, 1012f);
+        check("th-health-no-test", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiHealthSheets() throws Exception {
+        restSheets("th-");
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    @Test
+    @Config(qualifiers = "th-w720dp-h1164dp-port-hdpi")
+    public void thaiSheetsUpright() throws Exception {
+        everySheet("th-upright-");
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiLanguageSheet() throws Exception {
+        List<TextView> shown = sheet("th-language-sheet", MainActivity.TAB_NAGS, "languages");
+        if (!shows(shown, "ภาษาของรถ")) fail("th-language-sheet: not in Thai");
+        if (!shows(shown, "English") || !shows(shown, "Polski")) fail("th-language-sheet: a language row is missing");
     }
 
     // ---- German: long compound words, every page must still fit.
@@ -1852,6 +2396,36 @@ public class ScreensTest {
             fail("driver-sheet: a driver, the switch or Edit drivers is missing");
         }
         if (!shows(shown, "Emergency lane keeping and emergency braking off")) fail("driver-sheet: Jess's safety line is missing");
+        if (shows(shown, "Box stays open for")) fail("driver-sheet: how long the start box waits shows with the box off");
+    }
+
+    /** Issue #66: with the Who's driving box at start on, how long it waits for a tap. (Upright:
+     *  in landscape the box scrolls and the choices sit just under the fold.) */
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void driverSheetStartBox() throws Exception {
+        twoDrivers();
+        Drivers.setStartBox(app(), true);
+        Drivers.setStartBoxSecs(app(), 30);
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        List<TextView> shown = sheet("driver-sheet-start-box", MainActivity.TAB_NAGS, "driverSheet");
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        if (!shows(shown, "Box stays open for") || !shows(shown, "10 s") || !shows(shown, "60 s")) fail("driver-sheet-start-box: the choices are missing");
+        for (TextView t : shown) {
+            if (t.getText().toString().equals("30 s") && !t.isSelected()) fail("driver-sheet-start-box: 30 s isn't lit");
+            if (t.getText().toString().equals("10 s") && t.isSelected()) fail("driver-sheet-start-box: 10 s is lit too");
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "th-w720dp-h1164dp-port-hdpi")
+    public void thaiDriverSheetStartBoxUpright() throws Exception {
+        twoDrivers();
+        Drivers.setStartBox(app(), true);
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        List<TextView> shown = sheet("th-driver-sheet-start-box-upright", MainActivity.TAB_NAGS, "driverSheet");
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        if (!shows(shown, "60 วินาที")) fail("th-driver-sheet-start-box-upright: the choices are missing");
     }
 
     @Test
@@ -2061,6 +2635,203 @@ public class ScreensTest {
         }
     }
 
+    /** The mini window (#53) with its widest figures, driving and charging: every figure fits
+     *  (the first version cut the % off), and it draws. */
+    @Test
+    public void liveMini() throws Exception {
+        miniCheck("live-mini");
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void liveMiniDe() throws Exception {
+        miniCheck("live-mini-de");
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h604dp-land-hdpi")
+    public void liveMiniPl() throws Exception {
+        miniCheck("live-mini-pl");
+    }
+
+    /** The Live page (#53): the top bar is only back, title and the settings button (Pama found
+     *  the switches across the top distracting); the settings box holds the mini window, its
+     *  two settings and Show on dash; this drive's top speed, peak and regen are figures. All
+     *  of it fits, in the longest languages and Thai, landscape and upright. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void livePage() throws Exception {
+        livePage("live-page");
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void livePageDe() throws Exception {
+        livePage("live-page-de");
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w720dp-h1164dp-port-hdpi")
+    public void livePagePlUpright() throws Exception {
+        livePage("live-page-pl-upright");
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void livePageFr() throws Exception {
+        livePage("live-page-fr");
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void livePageEs() throws Exception {
+        livePage("live-page-es");
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void livePageMs() throws Exception {
+        livePage("live-page-ms");
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void livePageTh() throws Exception {
+        livePage("live-page-th");
+    }
+
+    @Test
+    @Config(qualifiers = "th-w720dp-h1164dp-port-hdpi")
+    public void livePageThUpright() throws Exception {
+        livePage("live-page-th-upright");
+    }
+
+    private void livePage(String scene) throws Exception {
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(NagService.KEY_LIVE_MINI, true).putBoolean(NagService.KEY_MINI_HOME, true).commit();
+        synchronized (Live.drive) {
+            Live.drive.reset();
+            Live.drive.topSpeed = 168.4f;
+            Live.drive.peakOut = 389.6f;
+            Live.drive.peakIn = 148.2f;
+            Live.drive.outKwh = 12.6;
+            Live.drive.inKwh = 3.1;
+        }
+        try {
+            LiveActivity a = Robolectric.buildActivity(LiveActivity.class).setup().get();
+            ShadowLooper.idleMainLooper();
+            // a reading as the page's worker would hand it over: driving, Sport, regen high
+            Class<?> sc = Class.forName("au.jaso.naglab.LiveActivity$Snap");
+            java.lang.reflect.Constructor<?> k = sc.getDeclaredConstructor();
+            k.setAccessible(true);
+            Object snap = k.newInstance();
+            float[] live = {420f, 8191f, 18.5f, 3f, 2.9f, 2.9f, 3f, 3f};
+            Object[][] set = {{"ok", true}, {"speed", 96f}, {"gear", 3}, {"plug", 0}, {"state", 0}, {"soc", 72},
+                    {"range", 395}, {"real", 308}, {"back", 25}, {"mode", 3}, {"regen", 3}, {"driveConfig", 2},
+                    {"outKwh", 12.6}, {"inKwh", 3.1}, {"peakOut", 389.6f}, {"peakIn", 148.2f}, {"topSpeed", 168.4f}, {"live", live}};
+            for (Object[] f : set) {
+                java.lang.reflect.Field fd = sc.getDeclaredField((String) f[0]);
+                fd.setAccessible(true);
+                fd.set(snap, f[1]);
+            }
+            java.lang.reflect.Method show = LiveActivity.class.getDeclaredMethod("show", sc);
+            show.setAccessible(true);
+            show.invoke(a, snap);
+            ShadowLooper.idleMainLooper();
+            View root = a.getWindow().getDecorView();
+            List<TextView> shown = new ArrayList<>();
+            collect(root, shown);
+            if (!shows(shown, Words.t("live_title"))) fail(scene + ": the page title was squeezed out");
+            if (shows(shown, Words.t("live_mini_home")) || shows(shown, Words.t("live_dash"))) {
+                fail(scene + ": settings still across the top with the box closed");
+            }
+            for (String f : new String[]{"168", "390", "148"}) {
+                boolean found = false;
+                for (TextView t : shown) if (t.getText().toString().equals(f)) found = true;
+                if (!found) fail(scene + ": this drive's figure " + f + " is missing");
+            }
+            if (!shows(shown, Words.t("live_top")) || !shows(shown, Words.t("live_peak"))) fail(scene + ": the peak labels are missing");
+            textFits(scene, shown);
+            snapshot(root, scene);
+
+            java.lang.reflect.Method open = LiveActivity.class.getDeclaredMethod("settings", boolean.class);
+            open.setAccessible(true);
+            open.invoke(a, true);
+            ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+            shown = new ArrayList<>();
+            collect(root, shown);
+            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash"}) {
+                boolean found = false;
+                for (TextView t : shown) if (t.getText().toString().equalsIgnoreCase(Words.t(w))) found = true;
+                if (!found) fail(scene + ": settings box has no " + w);
+            }
+            textFits(scene + "-settings", shown);
+            snapshot(root, scene + "-settings");
+            if (!problems.isEmpty()) fail(String.join("\n", problems));
+        } finally {
+            synchronized (Live.drive) {
+                Live.drive.reset();
+            }
+            app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    private static void snapshot(View root, String name) throws Exception {
+        Bitmap b = Bitmap.createBitmap(Math.max(1, root.getWidth()), Math.max(1, root.getHeight()), Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(b));
+        File dir = new File(System.getProperty("screens.out", "build/screens"));
+        dir.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    private void miniCheck(String name) throws Exception {
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        LiveMini m = new LiveMini(app());
+        try {
+            if (!m.show()) fail("mini: not up with the overlay allowed: " + m.why);
+            LiveMini.Data drive = new LiveMini.Data();
+            drive.kw = -148.6f;
+            drive.ps = true;
+            drive.per100 = 28.8f;
+            drive.real = 485;
+            drive.soc = 100;
+            LiveMini.Data charge = new LiveMini.Data();
+            charge.charging = true;
+            charge.chargeKw = 238.4f;
+            charge.soc = 100;
+            charge.rest = 599;
+            charge.perHour = 1250;
+            int i = 0;
+            for (LiveMini.Data d : new LiveMini.Data[]{drive, charge}) {
+                m.update(d);
+                View v = m.card;
+                v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+                for (TextView t : m.num) {
+                    float need = t.getPaint().measureText(t.getText().toString());
+                    if (need > t.getWidth() - t.getPaddingLeft() - t.getPaddingRight() + 0.5f) {
+                        fail("mini " + name + ": \"" + t.getText() + "\" needs " + need + " px, has " + t.getWidth());
+                    }
+                }
+                Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(b);
+                c.drawColor(0xFF3A6EA5);   // something behind it, to see the see-through
+                v.draw(c);
+                File dir = new File(System.getProperty("screens.out", "build/screens"));
+                dir.mkdirs();
+                try (FileOutputStream o = new FileOutputStream(new File(dir, name + (i++ == 0 ? "-drive" : "-charge") + ".png"))) {
+                    b.compress(Bitmap.CompressFormat.PNG, 100, o);
+                }
+            }
+        } finally {
+            m.hide();
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+    }
+
     /** The Live page's power dial, drawn alone at a typical size. */
     @Test
     public void liveDial() throws Exception {
@@ -2215,6 +2986,10 @@ public class ScreensTest {
         return shown;
     }
 
+    private static boolean thai(char c) {
+        return Character.UnicodeScript.of(c) == Character.UnicodeScript.THAI;
+    }
+
     private static boolean shows(List<TextView> shown, String text) {
         for (TextView t : shown) if (t.getText().toString().contains(text)) return true;
         return false;
@@ -2259,7 +3034,10 @@ public class ScreensTest {
                 int end = l.getLineEnd(i);
                 CharSequence s = l.getText();
                 if (i + 1 < l.getLineCount() && end > 0 && end < s.length()
-                        && Character.isLetterOrDigit(s.charAt(end - 1)) && Character.isLetterOrDigit(s.charAt(end))) {
+                        && Character.isLetterOrDigit(s.charAt(end - 1)) && Character.isLetterOrDigit(s.charAt(end))
+                        // Thai has no spaces: lines break between words by dictionary, so two
+                        // Thai letters either side of a break is the normal case
+                        && !(thai(s.charAt(end - 1)) && thai(s.charAt(end)))) {
                     problems.add(what + "is split in the middle of a word (\"" + s.subSequence(l.getLineStart(i), end)
                             + "\" / \"" + s.subSequence(end, l.getLineEnd(i + 1)) + "\")");
                 }
