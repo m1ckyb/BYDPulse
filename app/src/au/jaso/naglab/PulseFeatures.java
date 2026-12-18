@@ -51,6 +51,15 @@ final class PulseFeatures {
         return asked == read ? TOOK : NOT_TAKEN;
     }
 
+    /** True when Park-only launcher controls (Windows, Tailgate Open/Close, Drive Mode) should
+     *  appear active. Uses Seats.mayMove when gear is known; before the first gear reading
+     *  (< 0), stays active only while stationary (NagService.pulseInPark still blocks any write
+     *  when gear is unreadable). */
+    static boolean parkControlsEnabled(int gear, float speed) {
+        if (gear < 0) return Float.isNaN(speed) || speed <= 0.5f;
+        return Seats.mayMove(gear, speed);
+    }
+
     static boolean validRegen(int pick) {
         return pick >= REGEN_OFF && pick <= REGEN_HIGH;
     }
@@ -185,6 +194,7 @@ final class PulseFeatures {
         int undervoltage12v = 0;
         int tailgateState = -1;   // 1 = open, 0 = closed, -1 = unknown
         int windowOpenPct = -1;   // 0..100 or -1 = unknown
+        int gear = -1;            // 1 = P, 2 = R, 3 = N, 4 = D, -1 = unknown
         float outsideTemp = Float.NaN;
         float livePowerKw = Float.NaN;
         int mainTemp = -1, deputyTemp = -1;

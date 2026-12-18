@@ -1127,6 +1127,7 @@ final class AdasClient {
         t.tailgateState = (lug == 2) ? 1 : (lug == 1) ? 0 : -1;
         int win = call(body, BODY_DESC, c.code(c.body, "getWindowOpenPercentLeftFront"), "getWindowOpenPercentLeftFront", null);
         t.windowOpenPct = (win >= 0 && win <= 100) ? win : -1;
+        t.gear = gear();
         t.outsideTemp = outsideTemp();
         t.livePowerKw = livePowerKw();
         int mt = call(hvac, HVAC_DESC, c.code(c.hvac, "getTempratureMain"), "getTempratureMain", null);

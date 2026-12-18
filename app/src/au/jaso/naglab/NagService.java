@@ -1309,6 +1309,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 if (adas.isReady()) {
                     float speed = adas.speed();
                     int gear = adas.gear();
+                    pulseGear = gear;
                     boolean driving = gear == 2 || gear == 4 || (!Float.isNaN(speed) && speed >= 1);
                     if (driving) {
                         if (energyTicks++ % 5 == 0) {
@@ -2857,6 +2858,7 @@ public class NagService extends Service implements DmsClient.Listener {
     // ---- BYD Pulse-exclusive: Quick Body Controls, Comfort Scenes, Live Telemetry ----
     static volatile boolean pulseVisible;
     static volatile PulseFeatures.Telemetry pulseTelemetry;
+    static volatile int pulseGear = -1;
     private static long lastTailgateMs;
 
     static int pulseRegenPick(Context c) {
@@ -2940,6 +2942,7 @@ public class NagService extends Service implements DmsClient.Listener {
      */
     private boolean pulseInPark(String what, final String sayName) {
         int gear = adas.gear();
+        pulseGear = gear;
         float speed = adas.speed();
         if (Seats.mayMove(gear, speed)) return true;
         Log.w(TAG, "pulse: " + what + " not sent, only in Park (gear " + gear + ", speed " + speed + ")");

@@ -248,11 +248,19 @@ public class LauncherActivity extends Activity {
         pillMode = statusPill("Mode: —", BrandConfig.ACCENT_TEXT);
         pillMode.setClickable(true);
         pillMode.setOnClickListener(v -> {
+            if (!isParkControlReady()) {
+                toast(Words.t("pulse_park_mode"));
+                return;
+            }
             int next = NagService.pulseCycleDriveMode(this);
             toast("Drive Mode → " + PulseFeatures.driveModeLabel(next));
             render();
         });
         pillMode.setOnLongClickListener(v -> {
+            if (!isParkControlReady()) {
+                toast(Words.t("pulse_park_mode"));
+                return true;
+            }
             showDriveModePicker();
             return true;
         });
@@ -838,7 +846,18 @@ public class LauncherActivity extends Activity {
         return t != null && t.windowOpenPct > 0;
     }
 
+    private boolean isParkControlReady() {
+        int gear = NagService.pulseGear;
+        if (gear < 0 && NagService.pulseTelemetry != null) gear = NagService.pulseTelemetry.gear;
+        float speed = NagService.live != null ? NagService.live.speed : Float.NaN;
+        return PulseFeatures.parkControlsEnabled(gear, speed);
+    }
+
     private void onWinDynTap() {
+        if (!isParkControlReady()) {
+            toast(Words.t("pulse_park_windows"));
+            return;
+        }
         boolean open = isWinOpen();
         if (open) {
             NagService.pulseWindows(this, 0);
@@ -868,6 +887,10 @@ public class LauncherActivity extends Activity {
             tgMovingUntil = 0;
             renderDynamicControls();
             toast("Stopped tailgate");
+            return;
+        }
+        if (!isParkControlReady()) {
+            toast(Words.t("pulse_park_tailgate"));
             return;
         }
         boolean open = isTgOpen();
@@ -970,6 +993,16 @@ public class LauncherActivity extends Activity {
                     active ? accent : BrandConfig.LINE, dp(1)));
             setContentDescription(desc);
             setTooltipText(desc);
+        }
+
+        void setDimmed(boolean dimmed) {
+            setAlpha(dimmed ? 0.38f : 1f);
+            if (dimmed) {
+                icon.setColorFilter(BrandConfig.DIM);
+                badge.setColorFilter(BrandConfig.DIM);
+                caption.setTextColor(BrandConfig.DIM);
+                setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+            }
         }
     }
 
@@ -1271,17 +1304,25 @@ public class LauncherActivity extends Activity {
             heroSpeed.setTextColor(BrandConfig.SUB);
         }
 
+        boolean parkOk = isParkControlReady();
         PulseFeatures.Telemetry t = NagService.pulseTelemetry;
         if (t != null) {
             int dm = t.driveMode;
-            pillMode.setText("Mode: " + PulseFeatures.driveModeLabel(dm) + " ↻");
-            int dmColor = dm == 1 ? BrandConfig.GREEN
-                    : dm == 2 ? BrandConfig.WARN
-                    : dm == 3 ? 0xFF60A5FA
-                    : BrandConfig.ACCENT_TEXT;
-            pillMode.setTextColor(dmColor);
-            pillMode.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(10),
-                    dm >= 0 ? dmColor : BrandConfig.LINE, dp(1)));
+            pillMode.setText("Mode: " + PulseFeatures.driveModeLabel(dm) + (parkOk ? " ↻" : ""));
+            if (parkOk) {
+                int dmColor = dm == 1 ? BrandConfig.GREEN
+                        : dm == 2 ? BrandConfig.WARN
+                        : dm == 3 ? 0xFF60A5FA
+                        : BrandConfig.ACCENT_TEXT;
+                pillMode.setTextColor(dmColor);
+                pillMode.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(10),
+                        dm >= 0 ? dmColor : BrandConfig.LINE, dp(1)));
+                pillMode.setAlpha(1f);
+            } else {
+                pillMode.setTextColor(BrandConfig.SUB);
+                pillMode.setBackground(pillBg(BrandConfig.RAISED, dp(10), BrandConfig.LINE, dp(1)));
+                pillMode.setAlpha(0.45f);
+            }
             pillRegen.setText("Regen: " + PulseFeatures.regenLabel(t.regen));
             String v12 = PulseFeatures.voltage12vLabel(t.battery12v, t.undervoltage12v);
             pill12v.setText("12V: " + v12);
@@ -1537,26 +1578,33 @@ public class LauncherActivity extends Activity {
             }
         }
 
-        // 3. Dynamic Windows button: Vent (10%) <-> Close All
+        boolean parkOk = isParkControlReady();
+
+        // 3. Dynamic Windows button: Vent (10%) <-> Close All (greyed out when not in Park)
         if (winDynBtn != null) {
             boolean open = isWinOpen();
             winDynBtn.set(open ? R.drawable.ic_window_open : R.drawable.ic_window_closed,
                     open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
                     0, 0, BrandConfig.ACCENT, open,
-                    open ? "Windows open, tap to close" : "Windows closed, tap to vent 10%");
+                    parkOk ? (open ? "Windows open, tap to close" : "Windows closed, tap to vent 10%")
+                            : Words.t("pulse_park_windows"));
+            winDynBtn.setDimmed(!parkOk);
         }
 
-        // 4. Dynamic Tailgate button: Open -> Stop (while moving) -> Close
+        // 4. Dynamic Tailgate button: Open -> Stop (while moving) -> Close (Stop always active)
         if (tgDynBtn != null) {
             if (now < tgMovingUntil) {
                 tgDynBtn.set(R.drawable.ic_stop, 0, 0, 0,
                         BrandConfig.WARN, true, "Stop tailgate");
+                tgDynBtn.setDimmed(false);
             } else {
                 boolean open = isTgOpen();
                 tgDynBtn.set(open ? R.drawable.ic_tailgate_open : R.drawable.ic_tailgate_closed,
                         open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
                         0, 0, BrandConfig.ACCENT, open,
-                        open ? "Tailgate open, tap to close" : "Tailgate closed, tap to open");
+                        parkOk ? (open ? "Tailgate open, tap to close" : "Tailgate closed, tap to open")
+                                : Words.t("pulse_park_tailgate"));
+                tgDynBtn.setDimmed(!parkOk);
             }
         }
     }

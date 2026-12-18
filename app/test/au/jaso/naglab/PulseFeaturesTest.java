@@ -48,6 +48,16 @@ public final class PulseFeaturesTest {
         eq(PulseFeatures.driveModeTook(2, 0), PulseFeatures.NOT_TAKEN);
         eq(PulseFeatures.driveModeTook(0, -1), PulseFeatures.UNREAD);
 
+        // Launcher Park-only visual enablement (greyed out when driving / not in Park)
+        eq(PulseFeatures.parkControlsEnabled(Trips.GEAR_P, 0f), true);
+        eq(PulseFeatures.parkControlsEnabled(Trips.GEAR_P, 5f), false);
+        eq(PulseFeatures.parkControlsEnabled(4, 0f), false);  // D
+        eq(PulseFeatures.parkControlsEnabled(2, 0f), false);  // R
+        eq(PulseFeatures.parkControlsEnabled(3, 0f), false);  // N
+        eq(PulseFeatures.parkControlsEnabled(-1, 0f), true);
+        eq(PulseFeatures.parkControlsEnabled(-1, Float.NaN), true);
+        eq(PulseFeatures.parkControlsEnabled(-1, 12f), false);
+
         eq(PulseFeatures.tyreText(423f), "42.3 PSI");
         eq(PulseFeatures.tyreText(435f), "43.5 PSI");
         eq(PulseFeatures.tyreText(250f), "36 PSI");
