@@ -398,7 +398,7 @@
     <!-- Spoken by the screen reader. %1$s = the page's name in the menu. -->
     <string name="main_tab_selected">"%1$s, selected"</string>
     <!-- Spoken by the screen reader. %1$s = the app's version. "Nag Killer" is the app's name: keep it. -->
-    <string name="main_brand_spoken">"Nag Killer %1$s, about and car report"</string>
+    <string name="main_brand_spoken">"BYD Pulse %1$s, about and car report"</string>
     <!-- At the bottom of the menu. %1$s = the app's version, e.g. "0.9.1". -->
     <string name="main_version_about">"%1$s  ·  About"</string>
     <!-- Spoken by the screen reader: the small person button at the top of the menu. -->
@@ -558,7 +558,7 @@
 
     <!-- ===== About ===== -->
     <!-- %1$s = the app's version. "Nag Killer" is the app's name: keep it. -->
-    <string name="main_about_title">"Nag Killer %1$s"</string>
+    <string name="main_about_title">"BYD Pulse %1$s"</string>
     <string name="main_about_what">"Keeps the nags you pick switched off at every start of the BYD Sealion 7."</string>
     <string name="main_about_tested">"Tested on a 2025 Australian Sealion 7. European owners have confirmed it on theirs. Other models haven't been tried."</string>
     <string name="main_about_safety">"Driver monitoring, child detection, emergency braking, cross traffic brake and emergency lane keeping are safety features. You're still the driver."</string>
@@ -637,7 +637,7 @@
     <string name="main_update">"Update"</string>
     <string name="main_up_to_date">"You're up to date"</string>
     <!-- %1$s = the app's version. "Nag Killer" is the app's name: keep it. -->
-    <string name="main_newest_version">"Nag Killer %1$s is the newest version."</string>
+    <string name="main_newest_version">"BYD Pulse %1$s is the newest version."</string>
     <string name="main_updating">"Updating"</string>
     <string name="main_starting">"Starting..."</string>
 
@@ -1139,14 +1139,14 @@
     <!-- Name of the notification channel, shown in the car's notification settings. -->
     <string name="svc_update_channel">"Updates"</string>
     <!-- Notification title. "Nag Killer" is the app name: don't translate it. -->
-    <string name="svc_update_notify_title">"Nag Killer update available"</string>
+    <string name="svc_update_notify_title">"BYD Pulse update available"</string>
     <!-- Notification text. %1$s = the new version, e.g. "Nag Killer 0.12.0". -->
     <string name="svc_update_notify_text">"%1$s is out. Tap to install it."</string>
     <string name="svc_update_rate_limited">"GitHub is turning checks away for now. Try again in an hour."</string>
     <!-- %1$s = technical error text (English). -->
     <string name="svc_update_check_failed">"Couldn't check for an update (%1$s)."</string>
     <string name="svc_update_downloading">"Downloading the update..."</string>
-    <string name="svc_update_wrong_file">"The downloaded file isn't Nag Killer. Nothing was changed."</string>
+    <string name="svc_update_wrong_file">"The downloaded file isn't BYD Pulse. Nothing was changed."</string>
     <string name="svc_update_older">"The download is older than what's installed. Nothing was changed."</string>
     <string name="svc_update_uploading">"Uploading update directly via debugging..."</string>
     <!-- %1$s = version number being installed, e.g. "0.12.0". -->
@@ -1179,7 +1179,7 @@
     <string name="svc_open_last_try">"%1$s (try now): %2$s"</string>
     <!-- Menu car picture colour (tap the car). Only the app's own picture. -->
     <string name="paint_title">"Car colour"</string>
-    <string name="paint_body">"Pick your car's colour for the picture in the menu. This only changes Nag Killer's own picture."</string>
+    <string name="paint_body">"Pick your car's colour for the picture in the menu. This only changes BYD Pulse's own picture."</string>
     <string name="paint_photo">"As in the photo"</string>
     <string name="paint_black">"Black"</string>
     <string name="paint_dark_grey">"Dark grey"</string>
