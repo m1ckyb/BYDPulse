@@ -610,6 +610,93 @@ final class AdasClient {
         return settingCall(method, null);
     }
 
+    /** Raw sensor int getter reply for the car report / reversing radar. */
+    int readSensor(String method) {
+        Codes c = Codes.get();
+        return call(sensor, SENSOR_DESC, c.code(c.sensor, method), method, null);
+    }
+
+    /** Write ICarSensorService.setReverseRadarSwitchState (1 = momentary toggle press, per BydCarSystemUI ReversingRadar). */
+    int setReverseRadarSwitch(int val) {
+        Codes c = Codes.get();
+        int r = call(sensor, SENSOR_DESC, c.code(c.sensor, "setReverseRadarSwitchState"),
+                "setReverseRadarSwitchState", val);
+        Log.w(TAG, "tow: setReverseRadarSwitchState(" + val + ") reply " + r);
+        return r;
+    }
+
+    /** Read/write Rear Cross-Traffic Alert & Brake (ICarAssistAdapterService) for Towing Mode. */
+    int rearCrossTrafficAlert() {
+        Codes c = Codes.get();
+        return call(assist, ASSIST_DESC, c.code(c.assist, "getRearTrafficCrossAlertState"),
+                "getRearTrafficCrossAlertState", null);
+    }
+
+    int setRearCrossTrafficAlert(int val) {
+        Codes c = Codes.get();
+        int r = call(assist, ASSIST_DESC, c.code(c.assist, "setRearTrafficCrossAlertState"),
+                "setRearTrafficCrossAlertState", val);
+        Log.w(TAG, "tow: setRearTrafficCrossAlertState(" + val + ") reply " + r);
+        return r;
+    }
+
+    int rearCrossTrafficBrake() {
+        Codes c = Codes.get();
+        return call(assist, ASSIST_DESC, c.code(c.assist, "getRearTrafficBrakeAlertState"),
+                "getRearTrafficBrakeAlertState", null);
+    }
+
+    int setRearCrossTrafficBrake(int val) {
+        Codes c = Codes.get();
+        int r = call(assist, ASSIST_DESC, c.code(c.assist, "setRearTrafficBrakeAlertState"),
+                "setRearTrafficBrakeAlertState", val);
+        Log.w(TAG, "tow: setRearTrafficBrakeAlertState(" + val + ") reply " + r);
+        return r;
+    }
+
+    /** Adaptive Lights / Auto High Beam (ICarAssistAdapterService: AiDistanceLight).
+     *  Returns 1 if on, 0 if off, -1 if unreadable. */
+    int adaptiveLights() {
+        Codes c = Codes.get();
+        int a = call(assist, ASSIST_DESC, c.code(c.assist, "getAiDistanceLight2B4State"),
+                "getAiDistanceLight2B4State", null);
+        int b = call(assist, ASSIST_DESC, c.code(c.assist, "getAiDistanceLight316State"),
+                "getAiDistanceLight316State", null);
+        if (a == 1 || b == 1) return 1;
+        if (a >= 0 || b >= 0) return 0;
+        return -1;
+    }
+
+    int setAdaptiveLights(boolean on) {
+        Codes c = Codes.get();
+        int val = on ? 2 : 1; // BYD ICarAssistAdapterService: 2=on, 1=off
+        int r = call(assist, ASSIST_DESC, c.code(c.assist, "setAiDistanceLightState"),
+                "setAiDistanceLightState", val);
+        Log.w(TAG, "pulse: setAiDistanceLightState(" + val + ") reply " + r);
+        return r;
+    }
+
+    /** Hill Descent Control (HDC) via ICarAssistAdapterService (per BydCarSystemUI HillDescentControl):
+     *  getSteepDescentSlowDownState returns 1 or 2 when ON, 0 when OFF. */
+    int hillControl() {
+        Codes c = Codes.get();
+        int v = call(assist, ASSIST_DESC, c.code(c.assist, "getSteepDescentSlowDownState"),
+                "getSteepDescentSlowDownState", null);
+        if (v < 0) v = call(assist, ASSIST_DESC, c.code(c.assist, "getSteepDescentSlowDownState4A9R"),
+                "getSteepDescentSlowDownState4A9R", null);
+        if (v < 0) return -1;
+        return (v == 1 || v == 2) ? 1 : 0;
+    }
+
+    int setHillControl(boolean on) {
+        Codes c = Codes.get();
+        int val = on ? 1 : 2; // Verified from BydCarSystemUI HillDescentControl: 1=ON, 2=OFF
+        int r = call(assist, ASSIST_DESC, c.code(c.assist, "setSteepDescentSlowDownState"),
+                "setSteepDescentSlowDownState", val);
+        Log.w(TAG, "pulse: setSteepDescentSlowDownState(" + val + ") reply " + r);
+        return r;
+    }
+
     /** Heated steering wheel state (WHEEL_OFF / WHEEL_LOW / WHEEL_MED / WHEEL_HIGH, or -1 unknown).
      *  State register (381) is 1=off, 2=on; gear register (512) is 1=low, 2=med, 3=high. */
     int steeringWheelHeat() {
@@ -1128,6 +1215,8 @@ final class AdasClient {
         int win = call(body, BODY_DESC, c.code(c.body, "getWindowOpenPercentLeftFront"), "getWindowOpenPercentLeftFront", null);
         t.windowOpenPct = (win >= 0 && win <= 100) ? win : -1;
         t.gear = gear();
+        t.adaptiveLights = adaptiveLights();
+        t.hillControl = hillControl();
         t.outsideTemp = outsideTemp();
         t.livePowerKw = livePowerKw();
         int mt = call(hvac, HVAC_DESC, c.code(c.hvac, "getTempratureMain"), "getTempratureMain", null);

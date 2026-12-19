@@ -1299,6 +1299,8 @@ public class NagService extends Service implements DmsClient.Listener {
     private static final long ENERGY_DRIVING_MS = 1_000, ENERGY_PARKED_MS = 10_000, ENERGY_SAVE_MS = 15_000;
     private int energyMode = Integer.MIN_VALUE, energyRegen = Integer.MIN_VALUE, energyTicks;
     private long energySavedAt;
+    private int prevTowGear = -1;
+    private long lastTowReverseMuteMs;
 
     private final Runnable energyLoop = new Runnable() {
         @Override
@@ -1310,6 +1312,29 @@ public class NagService extends Service implements DmsClient.Listener {
                     float speed = adas.speed();
                     int gear = adas.gear();
                     pulseGear = gear;
+                    boolean towRadar = isTowRadarMuteOn(NagService.this);
+                    if (towRadar) {
+                        next = ENERGY_DRIVING_MS;
+                        if (gear == 2 && prevTowGear != 2 && now - lastTowReverseMuteMs >= 4_000L) {
+                            lastTowReverseMuteMs = now;
+                            h.postDelayed(() -> {
+                                if (!running || !adas.isReady() || !isTowRadarMuteOn(NagService.this)) return;
+                                if (adas.gear() != 2) return;
+                                int cur = adas.readSensor("getNewReverseRadarSwitchState");
+                                if (cur != 0) {
+                                    int r = adas.setReverseRadarSwitch(1);
+                                    h.postDelayed(() -> {
+                                        if (!running || !adas.isReady()) return;
+                                        int after = adas.readSensor("getNewReverseRadarSwitchState");
+                                        Log.w(TAG, "tow: reverse auto-mute before=" + cur + " after=" + after + " (reply=" + r + ")");
+                                    }, 800L);
+                                } else {
+                                    Log.w(TAG, "tow: reverse auto-mute skipped (already off)");
+                                }
+                            }, 600L);
+                        }
+                    }
+                    prevTowGear = gear;
                     boolean driving = gear == 2 || gear == 4 || (!Float.isNaN(speed) && speed >= 1);
                     if (driving) {
                         if (energyTicks++ % 5 == 0) {
@@ -2190,6 +2215,12 @@ public class NagService extends Service implements DmsClient.Listener {
         dashDone = false;
         navPending = false;
         pendingDrive = false;      // the next start sets it anyway
+        if (pulseTowModeOn || pulseTowRadarMute) {
+            Log.w(TAG, "tow: car off (" + power + "), resetting towing mode to normal");
+            pulseTowModeOn = false;
+            pulseTowRadarMute = false;
+            prevTowGear = -1;
+        }
         Updater.resetRun();
         outsideTemp = Float.NaN;   // a start decides on a fresh reading, never last drive's
         noticeDone = false;
@@ -2859,6 +2890,95 @@ public class NagService extends Service implements DmsClient.Listener {
     static volatile boolean pulseVisible;
     static volatile PulseFeatures.Telemetry pulseTelemetry;
     static volatile int pulseGear = -1;
+    static volatile boolean pulseTowModeOn;
+    static volatile boolean pulseTowRadarMute;
+
+    static boolean isTowModeOn(Context c) {
+        return pulseTowModeOn;
+    }
+
+    static boolean isTowRadarMuteOn(Context c) {
+        return pulseTowModeOn && pulseTowRadarMute;
+    }
+
+    /** Park-only Towing Mode toggle (session-only: resets to normal on car off / restart and
+     *  must be explicitly confirmed every drive): disables/restores Rear Cross-Traffic Alert &
+     *  Brake (RCTA / RCTB), and optionally disables/restores all Parking Sensors, reading back
+     *  every write after 1 s per CONTRIBUTING.md. */
+    static void pulseSetTowMode(final Context c, final boolean enable, final boolean includeParkingSensors) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            final String what = enable ? "towing mode ON" : "towing mode OFF";
+            if (!s.pulseInPark(what, "pulse_park_mode")) return;
+            int assistVal = enable ? 1 : 2; // BYD ICarAssistAdapterService: 1=off, 2=on
+            s.adas.setRearCrossTrafficAlert(assistVal);
+            s.adas.setRearCrossTrafficBrake(assistVal);
+            // Verified from BydCarSystemUI ReversingRadar: getNewReverseRadarSwitchState is 1=ON, 0=OFF,
+            // and setReverseRadarSwitchState(1) is a momentary toggle press (always sends 1).
+            int curRadar = includeParkingSensors ? s.adas.readSensor("getNewReverseRadarSwitchState") : -1;
+            boolean needToggle = includeParkingSensors && (enable ? (curRadar != 0) : (curRadar == 0));
+            int rRadar = needToggle ? s.adas.setReverseRadarSwitch(1) : 0;
+            pulseTowModeOn = enable;
+            pulseTowRadarMute = enable && includeParkingSensors;
+            busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + 4000);
+            s.h.postDelayed(() -> {
+                if (!s.adas.isReady()) return;
+                int radarNow = s.adas.readSensor("getNewReverseRadarSwitchState");
+                int rctaNow = s.adas.rearCrossTrafficAlert();
+                int rctbNow = s.adas.rearCrossTrafficBrake();
+                Log.w(TAG, "tow: " + what + " read-back rcta=" + rctaNow + " rctb=" + rctbNow
+                        + " radarBefore=" + curRadar + " toggled=" + needToggle
+                        + " radarNow=" + radarNow + " (reply=" + rRadar + ")");
+                String rctaLbl = (rctaNow == 0 && rctbNow == 0) ? "Off"
+                        : (rctaNow == 1 && rctbNow == 1) ? "On" : (rctaNow + "/" + rctbNow);
+                String extra = includeParkingSensors
+                        ? (", sensors " + (radarNow == 0 ? "Off" : radarNow == 1 ? "On" : String.valueOf(radarNow)))
+                        : "";
+                final String summary = (enable ? "Towing Mode ON" : "Towing Mode OFF")
+                        + " (RCTA/B " + rctaLbl + extra + ")";
+                new Handler(Looper.getMainLooper()).post(() ->
+                        Toast.makeText(c.getApplicationContext(), summary, Toast.LENGTH_SHORT).show());
+            }, 1000L);
+        });
+    }
+
+    /** Driving-mode toggle for Adaptive Lights (Auto High Beam) with 900 ms read-back. */
+    static void pulseSetAdaptiveLights(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setAdaptiveLights(on);
+            busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + 3000);
+            s.h.postDelayed(() -> {
+                if (!s.adas.isReady()) return;
+                PulseFeatures.Telemetry t = s.adas.readPulseTelemetry();
+                pulseTelemetry = t;
+                Log.w(TAG, "pulse: adaptive lights -> " + (on ? "ON" : "OFF")
+                        + " (reply=" + r + ", read-back=" + t.adaptiveLights + ")");
+            }, 900L);
+        });
+    }
+
+    /** Driving-mode toggle for Hill Descent Control (HDC) with 900 ms read-back. */
+    static void pulseSetHillControl(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHillControl(on);
+            busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + 3000);
+            s.h.postDelayed(() -> {
+                if (!s.adas.isReady()) return;
+                PulseFeatures.Telemetry t = s.adas.readPulseTelemetry();
+                pulseTelemetry = t;
+                Log.w(TAG, "pulse: hill control -> " + (on ? "ON" : "OFF")
+                        + " (reply=" + r + ", read-back=" + t.hillControl + ")");
+            }, 900L);
+        });
+    }
     private static long lastTailgateMs;
 
     static int pulseRegenPick(Context c) {

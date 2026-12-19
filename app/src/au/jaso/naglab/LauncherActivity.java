@@ -50,7 +50,7 @@ public class LauncherActivity extends Activity {
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, d MMM", Locale.getDefault());
 
     // Top bar
-    private TextView clockTv, dateTv, pillMode, pillRegen, pill12v, pillOutTemp, driverBtn;
+    private TextView clockTv, dateTv, pillMode, pillRegen, pill12v, pillOutTemp, driverBtn, petBtn, towBtn;
 
     // Telemetry card
     private TextView heroSoc, heroRange, heroRangeSub, heroSpeed, heroCabin, heroShade;
@@ -67,6 +67,8 @@ public class LauncherActivity extends Activity {
     // Media card
     private ImageView mediaArt;
     private TextView mediaTitle, mediaArtist, mediaApp, mediaPlayBtn;
+    private FrameLayout radioWidgetHostBox;
+    private BydRadioWidgetBridge radioWidgetBridge;
 
     // Dynamic comfort & seat controls
     private ImageView seatModeChip;
@@ -137,7 +139,14 @@ public class LauncherActivity extends Activity {
         NagService.sync(this);
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         portrait = dm.heightPixels > dm.widthPixels;
-        setContentView(buildRoot());
+        FrameLayout shell = new FrameLayout(this);
+        shell.addView(buildRoot(), new FrameLayout.LayoutParams(-1, -1));
+        radioWidgetHostBox = new FrameLayout(this);
+        radioWidgetHostBox.setVisibility(View.INVISIBLE);
+        radioWidgetHostBox.setAlpha(0f);
+        shell.addView(radioWidgetHostBox, new FrameLayout.LayoutParams(1, 1));
+        setContentView(shell);
+        radioWidgetBridge = new BydRadioWidgetBridge(this);
         rebuildDock();
     }
 
@@ -147,6 +156,7 @@ public class LauncherActivity extends Activity {
         NagService.pulseVisible = true;
         NagService.pulseRefreshTelemetry(this);
         MediaWidgetHelper.bind(this);
+        if (radioWidgetBridge != null) radioWidgetBridge.start(radioWidgetHostBox);
         rebuildDock();
         render();
         ui.removeCallbacks(ticker);
@@ -162,6 +172,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (radioWidgetBridge != null) radioWidgetBridge.stop();
         MediaWidgetHelper.unbind(this);
         super.onDestroy();
     }
@@ -285,9 +296,15 @@ public class LauncherActivity extends Activity {
 
         dateTv = txt("Wed, 2 Dec", 14, BrandConfig.SUB, false);
 
-        // Live Gauges quick button + Driver Profiles button
-        TextView liveBtn = topActionBtn("Live", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT,
-                () -> startActivity(new Intent(this, LiveActivity.class)));
+        // Away Mode, Towing Mode (Park-only), and Driver Profiles buttons
+        petBtn = topActionBtn("Away", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
+            if (!isParkControlReady()) {
+                toast("Away Mode is only available in Park");
+                return;
+            }
+            startActivity(new Intent(this, PetModeActivity.class));
+        });
+        towBtn = topActionBtn("Tow", BrandConfig.RAISED, BrandConfig.SUB, this::onTowTap);
         driverBtn = topActionBtn("👤 Drivers", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, this::showDriverModal);
 
         if (portrait) {
@@ -303,7 +320,8 @@ public class LauncherActivity extends Activity {
             row1.addView(clockTv);
             row1.addView(dateTv);
             row1.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-            addPill(row1, liveBtn);
+            addPill(row1, petBtn);
+            addPill(row1, towBtn);
             addPill(row1, driverBtn);
             wrap.addView(row1, new LinearLayout.LayoutParams(-1, -2));
 
@@ -332,7 +350,8 @@ public class LauncherActivity extends Activity {
         bar.addView(dateTv);
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        addPill(bar, liveBtn);
+        addPill(bar, petBtn);
+        addPill(bar, towBtn);
         addPill(bar, pillMode);
         addPill(bar, pillRegen);
         addPill(bar, pill12v);
@@ -489,15 +508,15 @@ public class LauncherActivity extends Activity {
 
         LinearLayout liveTile = new LinearLayout(this);
         liveTile.setOrientation(LinearLayout.VERTICAL);
-        liveTile.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(12), BrandConfig.ACCENT, dp(1)));
+        liveTile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
         liveTile.setPadding(dp(11), dp(8), dp(11), dp(8));
         liveTile.setClickable(true);
         liveTile.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
-        TextView liveLbl = txt("LIVE MONITOR", 10, BrandConfig.ACCENT, true);
+        TextView liveLbl = txt("LIVE MONITOR", 10, BrandConfig.SUB, true);
         liveLbl.setLetterSpacing(0.08f);
         liveMiniVal = txt("0 kW", 14, BrandConfig.TEXT, true);
         liveMiniVal.setSingleLine(true);
-        TextView liveSub = txt("Open Live Dials ›", 11, BrandConfig.ACCENT_TEXT, false);
+        TextView liveSub = txt("Open Live Dials ›", 11, BrandConfig.SUB, false);
         liveSub.setSingleLine(true);
         liveTile.addView(liveLbl);
         liveTile.addView(liveMiniVal);
@@ -793,6 +812,10 @@ public class LauncherActivity extends Activity {
         bLp.topMargin = dp(8);
         shadeDynBtn = new IconTile(R.drawable.ic_sunshade_closed, "Sunshade", "Sunshade", this::onShadeDynTap);
         winDynBtn = new IconTile(R.drawable.ic_window_closed, "Windows", "Windows", this::onWinDynTap);
+        winDynBtn.setOnLongClickListener(v -> {
+            onWinDynHold();
+            return true;
+        });
         tgDynBtn = new IconTile(R.drawable.ic_tailgate_closed, "Tailgate", "Tailgate", this::onTgDynTap);
         shadeDynBtn.setIconSize(48);
         winDynBtn.setIconSize(48);
@@ -853,9 +876,50 @@ public class LauncherActivity extends Activity {
         return PulseFeatures.parkControlsEnabled(gear, speed);
     }
 
+    private void onTowTap() {
+        if (!isParkControlReady()) {
+            toast("Towing Mode only changes in Park");
+            return;
+        }
+        boolean currentlyOn = NagService.isTowModeOn(this);
+        if (currentlyOn) {
+            boolean hadRadar = NagService.isTowRadarMuteOn(this);
+            NagService.pulseSetTowMode(this, false, hadRadar);
+            render();
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(12), dp(22), dp(6));
+        TextView info = txt("Switches off Rear Cross-Traffic Alert & Brake (RCTA / RCTB) while towing so the car doesn't false-brake in Reverse. Resets automatically when the car turns off.",
+                15, BrandConfig.TEXT, false);
+        info.setPadding(0, 0, 0, dp(12));
+        box.addView(info);
+        final android.widget.CheckBox radarChk = new android.widget.CheckBox(this);
+        radarChk.setText("Also disable all Parking Sensors");
+        radarChk.setTextColor(BrandConfig.SUB);
+        radarChk.setChecked(false);
+        box.addView(radarChk);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Enable Towing Mode?")
+                .setView(box)
+                .setPositiveButton("Turn On", (d, w) -> {
+                    NagService.pulseSetTowMode(this, true, radarChk.isChecked());
+                    render();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void onWinDynTap() {
         if (!isParkControlReady()) {
-            toast(Words.t("pulse_park_windows"));
+            // While driving, slot 2 controls Adaptive Lights (Auto High Beam)
+            boolean curOn = NagService.pulseTelemetry != null && NagService.pulseTelemetry.adaptiveLights == 1;
+            boolean next = !curOn;
+            NagService.pulseSetAdaptiveLights(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.adaptiveLights = next ? 1 : 0;
+            toast("Adaptive Lights → " + (next ? "ON" : "OFF"));
+            renderDynamicControls();
             return;
         }
         boolean open = isWinOpen();
@@ -873,6 +937,23 @@ public class LauncherActivity extends Activity {
         renderDynamicControls();
     }
 
+    private void onWinDynHold() {
+        if (!isParkControlReady()) {
+            onWinDynTap();
+            return;
+        }
+        PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+        int curPct = (t != null && t.windowOpenPct >= 0 && !winHasOptimistic)
+                ? t.windowOpenPct : (winAssumedOpen ? 10 : 0);
+        int target = PulseFeatures.windowHoldTargetPct(curPct);
+        NagService.pulseWindows(this, target);
+        winAssumedOpen = target > 0;
+        winHasOptimistic = true;
+        winAskedAt = SystemClock.elapsedRealtime();
+        toast(target > 0 ? "Opening all 4 windows (100%)" : "Closing all 4 windows");
+        renderDynamicControls();
+    }
+
     private boolean isTgOpen() {
         PulseFeatures.Telemetry t = NagService.pulseTelemetry;
         if (t != null && t.tailgateState >= 0 && !tgHasOptimistic) return t.tailgateState == 1;
@@ -881,16 +962,22 @@ public class LauncherActivity extends Activity {
     }
 
     private void onTgDynTap() {
+        if (!isParkControlReady()) {
+            // While driving, slot 3 controls Hill Descent Control (HDC)
+            boolean curOn = NagService.pulseTelemetry != null && NagService.pulseTelemetry.hillControl == 1;
+            boolean next = !curOn;
+            NagService.pulseSetHillControl(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.hillControl = next ? 1 : 0;
+            toast("Hill Control → " + (next ? "ON" : "OFF"));
+            renderDynamicControls();
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         if (now < tgMovingUntil) {
             NagService.pulseTailgate(this, PulseFeatures.TAILGATE_STOP);
             tgMovingUntil = 0;
             renderDynamicControls();
             toast("Stopped tailgate");
-            return;
-        }
-        if (!isParkControlReady()) {
-            toast(Words.t("pulse_park_tailgate"));
             return;
         }
         boolean open = isTgOpen();
@@ -993,6 +1080,10 @@ public class LauncherActivity extends Activity {
                     active ? accent : BrandConfig.LINE, dp(1)));
             setContentDescription(desc);
             setTooltipText(desc);
+        }
+
+        void setCaption(String text) {
+            caption.setText(text);
         }
 
         void setDimmed(boolean dimmed) {
@@ -1305,6 +1396,20 @@ public class LauncherActivity extends Activity {
         }
 
         boolean parkOk = isParkControlReady();
+        if (petBtn != null) {
+            petBtn.setAlpha(parkOk ? 1f : 0.40f);
+            petBtn.setTextColor(parkOk ? BrandConfig.ACCENT : BrandConfig.SUB);
+            petBtn.setBackground(pillBg(parkOk ? BrandConfig.ACCENT_DEEP : BrandConfig.RAISED,
+                    dp(10), parkOk ? BrandConfig.ACCENT : BrandConfig.LINE, dp(1)));
+        }
+        if (towBtn != null) {
+            boolean towOn = NagService.isTowModeOn(this);
+            towBtn.setText(towOn ? "Tow: ON" : "Tow");
+            towBtn.setAlpha(parkOk || towOn ? 1f : 0.40f);
+            towBtn.setTextColor(towOn ? BrandConfig.WARN : (parkOk ? BrandConfig.TEXT : BrandConfig.SUB));
+            towBtn.setBackground(pillBg(towOn ? 0xFF3A2408 : BrandConfig.RAISED,
+                    dp(10), towOn ? BrandConfig.WARN : BrandConfig.LINE, dp(1)));
+        }
         PulseFeatures.Telemetry t = NagService.pulseTelemetry;
         if (t != null) {
             int dm = t.driveMode;
@@ -1580,31 +1685,55 @@ public class LauncherActivity extends Activity {
 
         boolean parkOk = isParkControlReady();
 
-        // 3. Dynamic Windows button: Vent (10%) <-> Close All (greyed out when not in Park)
+        // 3. Slot 2: Windows (in Park) <-> Adaptive Lights (while driving)
         if (winDynBtn != null) {
-            boolean open = isWinOpen();
-            winDynBtn.set(open ? R.drawable.ic_window_open : R.drawable.ic_window_closed,
-                    open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
-                    0, 0, BrandConfig.ACCENT, open,
-                    parkOk ? (open ? "Windows open, tap to close" : "Windows closed, tap to vent 10%")
-                            : Words.t("pulse_park_windows"));
-            winDynBtn.setDimmed(!parkOk);
-        }
-
-        // 4. Dynamic Tailgate button: Open -> Stop (while moving) -> Close (Stop always active)
-        if (tgDynBtn != null) {
-            if (now < tgMovingUntil) {
-                tgDynBtn.set(R.drawable.ic_stop, 0, 0, 0,
-                        BrandConfig.WARN, true, "Stop tailgate");
-                tgDynBtn.setDimmed(false);
-            } else {
-                boolean open = isTgOpen();
-                tgDynBtn.set(open ? R.drawable.ic_tailgate_open : R.drawable.ic_tailgate_closed,
+            winDynBtn.setEnabled(true);
+            winDynBtn.setClickable(true);
+            if (parkOk) {
+                winDynBtn.setCaption("Windows");
+                boolean open = isWinOpen();
+                winDynBtn.set(open ? R.drawable.ic_window_open : R.drawable.ic_window_closed,
                         open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
                         0, 0, BrandConfig.ACCENT, open,
-                        parkOk ? (open ? "Tailgate open, tap to close" : "Tailgate closed, tap to open")
-                                : Words.t("pulse_park_tailgate"));
-                tgDynBtn.setDimmed(!parkOk);
+                        open ? "Windows open, tap to close (hold for 100%)"
+                                : "Windows closed, tap to vent 10% (hold to open all)");
+                winDynBtn.setDimmed(false);
+            } else {
+                winDynBtn.setCaption("Adaptive");
+                boolean on = st != null && st.adaptiveLights == 1;
+                winDynBtn.set(R.drawable.ic_adaptive_lights, 0, 0, 0,
+                        BrandConfig.ACCENT, on,
+                        "Adaptive Lights " + (on ? "ON" : "OFF") + ", tap to toggle");
+                winDynBtn.setDimmed(false);
+            }
+        }
+
+        // 4. Slot 3: Tailgate (in Park) <-> Hill Control / HDC (while driving)
+        if (tgDynBtn != null) {
+            tgDynBtn.setEnabled(true);
+            tgDynBtn.setClickable(true);
+            if (parkOk) {
+                tgDynBtn.setCaption("Tailgate");
+                if (now < tgMovingUntil) {
+                    tgDynBtn.set(R.drawable.ic_stop, 0, 0, 0,
+                            BrandConfig.WARN, true, "Stop tailgate");
+                    tgDynBtn.setDimmed(false);
+                } else {
+                    boolean open = isTgOpen();
+                    tgDynBtn.set(open ? R.drawable.ic_tailgate_open : R.drawable.ic_tailgate_closed,
+                            open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
+                            0, 0, BrandConfig.ACCENT, open,
+                            open ? "Tailgate open, tap to close" : "Tailgate closed, tap to open");
+                    tgDynBtn.setDimmed(false);
+                }
+            } else {
+                tgMovingUntil = 0;
+                tgDynBtn.setCaption("Hill Ctrl");
+                boolean on = st != null && st.hillControl == 1;
+                tgDynBtn.set(R.drawable.ic_hill_control, 0, 0, 0,
+                        BrandConfig.ACCENT, on,
+                        "Hill Control " + (on ? "ON" : "OFF") + ", tap to toggle");
+                tgDynBtn.setDimmed(false);
             }
         }
     }

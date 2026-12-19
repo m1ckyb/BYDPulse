@@ -16,6 +16,7 @@ import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
@@ -23,6 +24,8 @@ import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import android.view.KeyEvent;
+
+import org.json.JSONObject;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -48,6 +51,69 @@ final class MediaWidgetHelper {
     private static final String AA_ACTION = "com.ts.androidauto.action.AndroidAutoService";
     private static final String AA_DESC = "com.ts.androidauto.sdk.aidl.IAndroidAutoService";
     private static final String SOURCE_AA = "__android_auto__";
+    private static final String SOURCE_BYD_RADIO = "__byd_radio__";
+    private static final String BYD_MEDIA_PKG = "com.byd.localmusic";
+    private static final String BYD_PROTO_ACTION = "action.com.byd.music.protocol.ProtocolService";
+    private static final String BYD_PROTO_DESC = "com.byd.music.protocol.IProtocolAidlInterface";
+    private static final String BYD_PROTO_CB_DESC = "com.byd.music.protocol.listener.IProtocolCallback";
+    private static final int PROTO_TX_SEND = 1;
+    private static final int PROTO_TX_REG_CB = 2;
+    private static final int PROTO_CB_JSON = 2;
+    private static final int PROTO_CB_OK = 3;
+    private static final int PID_START_PLAYER = 10001;
+    private static final int PID_INFO = 10002;
+    private static final int PID_PLAY = 10003;
+    private static final int PID_STOP = 10004;
+    private static final int PID_PREV = 10005;
+    private static final int PID_NEXT = 10006;
+    private static final int PID_NOTIFY = 10007;
+
+    private static volatile IBinder bydProtoBinder;
+    private static boolean bydProtoBound;
+    private static volatile String bydPkgName = BrandConfig.PACKAGE_ID;
+    private static volatile String bydTitle = "";
+    private static volatile String bydArtist = "";
+    private static volatile String bydSourceLabel = "BYD Radio / Media";
+    private static volatile Bitmap bydArt;
+    private static volatile boolean bydPlaying;
+    private static volatile boolean bydHasInfo;
+    private static volatile String lastBydJsonLogged = "";
+
+    private static final Binder bydProtoCb = new Binder() {
+        @Override
+        protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
+                throws android.os.RemoteException {
+            if (code == PROTO_CB_JSON || code == PROTO_CB_OK) {
+                data.enforceInterface(BYD_PROTO_CB_DESC);
+                String s = data.readString();
+                if (reply != null) reply.writeNoException();
+                onBydProtocolJson(s);
+                return true;
+            }
+            if (code == 1) { // onFail
+                data.enforceInterface(BYD_PROTO_CB_DESC);
+                if (reply != null) reply.writeNoException();
+                return true;
+            }
+            return super.onTransact(code, data, reply, flags);
+        }
+    };
+
+    private static final ServiceConnection bydProtoConn = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            bydProtoBinder = service;
+            Log.w(DmsClient.TAG, "media: bound to BYD localmusic ProtocolService");
+            registerBydCallback(service);
+            sendBydProtocol(PID_NOTIFY);
+            sendBydProtocol(PID_INFO);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            bydProtoBinder = null;
+        }
+    };
 
     private static final int TX_GET_MUSIC_STATUS = 21;
     private static final int TX_PLAY = 22;
@@ -83,25 +149,46 @@ final class MediaWidgetHelper {
     };
 
     static void bind(Context ctx) {
-        if (aaBound) return;
-        try {
-            Intent i = new Intent(AA_ACTION);
-            i.setPackage(AA_PKG);
-            aaBound = ctx.getApplicationContext().bindService(i, aaConn, Context.BIND_AUTO_CREATE);
-            Log.w(DmsClient.TAG, "media: bindService AndroidAutoService -> " + aaBound);
-        } catch (Throwable t) {
-            Log.w(DmsClient.TAG, "media: bindService AndroidAutoService failed: " + t.getMessage());
+        bydPkgName = ctx.getPackageName();
+        if (!aaBound) {
+            try {
+                Intent i = new Intent(AA_ACTION);
+                i.setPackage(AA_PKG);
+                aaBound = ctx.getApplicationContext().bindService(i, aaConn, Context.BIND_AUTO_CREATE);
+                Log.w(DmsClient.TAG, "media: bindService AndroidAutoService -> " + aaBound);
+            } catch (Throwable t) {
+                Log.w(DmsClient.TAG, "media: bindService AndroidAutoService failed: " + t.getMessage());
+            }
+        }
+        if (!bydProtoBound) {
+            try {
+                Intent pi = new Intent(BYD_PROTO_ACTION);
+                pi.setPackage(BYD_MEDIA_PKG);
+                bydProtoBound = ctx.getApplicationContext().bindService(pi, bydProtoConn, Context.BIND_AUTO_CREATE);
+                Log.w(DmsClient.TAG, "media: bindService BydLocalMedia ProtocolService -> " + bydProtoBound);
+            } catch (Throwable t) {
+                Log.w(DmsClient.TAG, "media: bindService BydLocalMedia ProtocolService failed: " + t.getMessage());
+            }
         }
     }
 
     static void unbind(Context ctx) {
-        if (!aaBound) return;
-        try {
-            ctx.getApplicationContext().unbindService(aaConn);
-        } catch (Throwable ignored) {
+        if (aaBound) {
+            try {
+                ctx.getApplicationContext().unbindService(aaConn);
+            } catch (Throwable ignored) {
+            }
+            aaBound = false;
+            aaBinder = null;
         }
-        aaBound = false;
-        aaBinder = null;
+        if (bydProtoBound) {
+            try {
+                ctx.getApplicationContext().unbindService(bydProtoConn);
+            } catch (Throwable ignored) {
+            }
+            bydProtoBound = false;
+            bydProtoBinder = null;
+        }
     }
 
     static final class TrackInfo {
@@ -132,15 +219,17 @@ final class MediaWidgetHelper {
 
     private static final class Source {
         final String id;
-        final MediaController controller; // null for AndroidAutoService
+        final MediaController controller; // null for AndroidAutoService / BYD Radio
         final TrackInfo info;
         final boolean isAa;
+        final boolean isRadio;
 
-        Source(String id, MediaController controller, TrackInfo info, boolean isAa) {
+        Source(String id, MediaController controller, TrackInfo info, boolean isAa, boolean isRadio) {
             this.id = id;
             this.controller = controller;
             this.info = info;
             this.isAa = isAa;
+            this.isRadio = isRadio;
         }
     }
 
@@ -311,28 +400,35 @@ final class MediaWidgetHelper {
         for (MediaController mc : controllers) {
             String pkg = str(mc.getPackageName());
             if (pkg.isEmpty() || pkg.equals(ctx.getPackageName())) continue;
+            if (BYD_MEDIA_PKG.equals(pkg) && bydProtoBinder != null && !hasMetadata(mc)) continue;
             if (!seenIds.add(pkg)) continue;
             boolean playing = isPlayingState(mc.getPlaybackState());
             TrackInfo ti = fromController(ctx, mc, playing, 1);
-            Source s = new Source(pkg, mc, ti, false);
+            Source s = new Source(pkg, mc, ti, false, false);
             if (playing) playingNative.add(s);
             else if (hasMetadata(mc)) pausedWithMeta.add(s);
             else pausedOther.add(s);
         }
 
         TrackInfo aaInfo = readAndroidAuto(1);
-        Source aaSrc = aaInfo != null ? new Source(SOURCE_AA, null, aaInfo, true) : null;
+        Source aaSrc = aaInfo != null ? new Source(SOURCE_AA, null, aaInfo, true, false) : null;
+        TrackInfo radioInfo = readBydRadio(ctx, 1, aaInfo);
+        Source radioSrc = radioInfo != null ? new Source(SOURCE_BYD_RADIO, null, radioInfo, false, true) : null;
 
         List<Source> ordered = new ArrayList<>();
         // 1. Actively playing native apps (Spotify, YouTube Music, BT Audio, Radio, etc.)
         ordered.addAll(playingNative);
-        // 2. Actively playing Android Auto
+        // 2. Actively playing BYD Radio (if not already represented by a MediaSession)
+        if (radioSrc != null && radioSrc.info.playing) ordered.add(radioSrc);
+        // 3. Actively playing Android Auto
         if (aaSrc != null && aaSrc.info.playing) ordered.add(aaSrc);
-        // 3. Paused native apps that have real track metadata
+        // 4. Paused native apps that have real track metadata
         ordered.addAll(pausedWithMeta);
-        // 4. Connected/paused Android Auto (when nothing else is playing or has metadata)
+        // 5. Connected/paused Android Auto (when nothing else is playing or has metadata)
         if (aaSrc != null && !aaSrc.info.playing) ordered.add(aaSrc);
-        // 5. Any remaining idle native sessions
+        // 6. Idle BYD Radio (lets user switch to FM/AM/DAB from the switcher)
+        if (radioSrc != null && !radioSrc.info.playing) ordered.add(radioSrc);
+        // 7. Any remaining idle native sessions
         ordered.addAll(pausedOther);
         return ordered;
     }
@@ -503,6 +599,8 @@ final class MediaWidgetHelper {
                 if (target.isAa) {
                     int st = aaCallInt(TX_GET_MUSIC_STATUS);
                     if (aaCallVoid((st == 1 || st == 3) ? TX_PAUSE : TX_PLAY)) return true;
+                } else if (target.isRadio) {
+                    if (radioTogglePlay(ctx)) return true;
                 } else if (target.controller != null) {
                     PlaybackState st = target.controller.getPlaybackState();
                     MediaController.TransportControls tc = target.controller.getTransportControls();
@@ -527,6 +625,8 @@ final class MediaWidgetHelper {
             if (target != null) {
                 if (target.isAa) {
                     if (aaCallVoid(TX_NEXT)) return true;
+                } else if (target.isRadio) {
+                    if (radioStep(ctx, true)) return true;
                 } else if (target.controller != null) {
                     target.controller.getTransportControls().skipToNext();
                     return true;
@@ -545,6 +645,8 @@ final class MediaWidgetHelper {
             if (target != null) {
                 if (target.isAa) {
                     if (aaCallVoid(TX_PREVIOUS)) return true;
+                } else if (target.isRadio) {
+                    if (radioStep(ctx, false)) return true;
                 } else if (target.controller != null) {
                     target.controller.getTransportControls().skipToPrevious();
                     return true;
@@ -556,6 +658,253 @@ final class MediaWidgetHelper {
         }
     }
 
+    /** Pauses all active media sources (MediaSessions, Android Auto, BYD Radio) for Away Mode.
+     *  Returns true if any source was actively playing so we can resume it on exit. */
+    static boolean pauseAll(Context ctx) {
+        boolean anyPlaying = false;
+        try {
+            boolean[] permDenied = {false};
+            for (MediaController mc : allControllers(ctx, permDenied)) {
+                try {
+                    if (isPlayingState(mc.getPlaybackState())) {
+                        anyPlaying = true;
+                        mc.getTransportControls().pause();
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            int aaSt = aaCallInt(TX_GET_MUSIC_STATUS);
+            if (aaSt == 1 || aaSt == 3) {
+                anyPlaying = true;
+                aaCallVoid(TX_PAUSE);
+            }
+            if (bydPlaying) {
+                anyPlaying = true;
+                radioPause(ctx);
+            }
+        } catch (Throwable ignored) {
+        }
+        return anyPlaying;
+    }
+
+    /** Resumes the active media source after exiting Away Mode (if something was playing before). */
+    static void resumeAfterAway(Context ctx) {
+        try {
+            boolean[] permDenied = {false};
+            Source target = findTarget(collectSources(ctx, permDenied));
+            if (target != null) {
+                if (target.isAa) {
+                    int st = aaCallInt(TX_GET_MUSIC_STATUS);
+                    if (st != 1 && st != 3 && aaCallVoid(TX_PLAY)) return;
+                } else if (target.isRadio) {
+                    if (!bydPlaying && radioTogglePlay(ctx)) return;
+                } else if (target.controller != null) {
+                    if (!isPlayingState(target.controller.getPlaybackState())) {
+                        target.controller.getTransportControls().play();
+                    }
+                    return;
+                }
+            }
+            dispatchKey(ctx, KeyEvent.KEYCODE_MEDIA_PLAY);
+        } catch (Throwable ignored) {
+            dispatchKey(ctx, KeyEvent.KEYCODE_MEDIA_PLAY);
+        }
+    }
+
+    private static void registerBydCallback(IBinder b) {
+        if (b == null) return;
+        Parcel d = Parcel.obtain(), r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(BYD_PROTO_DESC);
+            d.writeStrongBinder(bydProtoCb);
+            b.transact(PROTO_TX_REG_CB, d, r, 0);
+            r.readException();
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "media: BydProtocol registCallBack failed: " + t.getMessage());
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
+    private static boolean sendBydProtocol(int protocolId) {
+        IBinder b = bydProtoBinder;
+        if (b == null) return false;
+        Parcel d = Parcel.obtain(), r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(BYD_PROTO_DESC);
+            d.writeInt(1); // non-null ProtocolBaseModel
+            d.writeInt(protocolId);
+            d.writeLong(System.currentTimeMillis());
+            d.writeInt(0); // callbackId
+            d.writeString("1"); // version
+            d.writeString(bydPkgName);
+            d.writeInt(0); // errorCode
+            d.writeString(""); // errorMessage
+            if (!b.transact(PROTO_TX_SEND, d, r, 0)) return false;
+            r.readException();
+            return true;
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "media: BydProtocol send(" + protocolId + ") failed: " + t.getMessage());
+            return false;
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
+    private static void onBydProtocolJson(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return;
+        String trimmed = raw.trim();
+        if (!trimmed.equals(lastBydJsonLogged)) {
+            lastBydJsonLogged = trimmed;
+            Log.w(DmsClient.TAG, "media: BydProtocol json=" + (trimmed.length() > 300 ? trimmed.substring(0, 300) : trimmed));
+        }
+        try {
+            JSONObject root = new JSONObject(trimmed);
+            JSONObject obj = root.optJSONObject("data");
+            if (obj == null) obj = root.optJSONObject("musicInfo");
+            if (obj == null) obj = root;
+
+            String title = firstStr(obj, "music_name", "title", "songName", "name", "stationName", "programName", "channelName", "frequency", "freq");
+            String artist = firstStr(obj, "music_artist", "artist", "singer", "artistName", "album", "albumName", "band", "sourceName", "mediaType");
+            String src = firstStr(obj, "sourceName", "source", "mediaType", "type", "band");
+            int musicType = obj.optInt("music_type", -1);
+
+            int playState = -1;
+            if (obj.has("isPlaying")) {
+                bydPlaying = obj.optBoolean("isPlaying", false);
+                playState = bydPlaying ? 1 : 0;
+            } else if (obj.has("playing")) {
+                bydPlaying = obj.optBoolean("playing", false);
+                playState = bydPlaying ? 1 : 0;
+            } else if (obj.has("music_play_state")) {
+                int v = obj.optInt("music_play_state", -1);
+                if (v >= 0) {
+                    playState = v;
+                    bydPlaying = (v == 1 || v == 3);
+                }
+            } else {
+                for (String k : new String[]{"playState", "playStatus", "play_state", "status", "state"}) {
+                    if (obj.has(k)) {
+                        int v = obj.optInt(k, -1);
+                        if (v >= 0) {
+                            playState = v;
+                            bydPlaying = (v == 1 || v == 3);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (!title.isEmpty() || !artist.isEmpty() || playState >= 0) {
+                bydHasInfo = true;
+                if (!title.isEmpty()) bydTitle = title;
+                else if (bydTitle.isEmpty()) bydTitle = "BYD Radio / Media";
+                if (!artist.isEmpty()) bydArtist = artist;
+                else if (bydArtist.isEmpty()) bydArtist = bydPlaying ? "Playing" : "Paused";
+                String up = (src + " " + title + " " + artist).toUpperCase(java.util.Locale.US);
+                if (up.contains("FM") || up.contains("AM") || up.contains("DAB") || up.contains("MHZ") || up.contains("KHZ") || up.contains("RADIO")) {
+                    bydSourceLabel = "BYD Radio";
+                } else if (musicType >= 0 || !src.isEmpty()) {
+                    bydSourceLabel = "BYD Media";
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String firstStr(JSONObject o, String... keys) {
+        for (String k : keys) {
+            if (!o.has(k) || o.isNull(k)) continue;
+            String v = str(o.optString(k, ""));
+            if (!v.isEmpty() && !"null".equalsIgnoreCase(v)) return v;
+        }
+        return "";
+    }
+
+    /** Receives live FM/AM/DAB station or Local Music updates from BydRadioWidgetBridge. */
+    static void onBydWidgetUpdate(String title, String artist, Bitmap art) {
+        if (title == null) title = "";
+        if (artist == null) artist = "";
+        if (title.isEmpty() && artist.isEmpty()) return;
+        bydHasInfo = true;
+        if (!title.isEmpty()) bydTitle = title;
+        if (!artist.isEmpty()) bydArtist = artist;
+        else if (bydArtist.isEmpty()) bydArtist = "BYD Radio / Media";
+        if (art != null) bydArt = art;
+        String up = (title + " " + artist).toUpperCase(java.util.Locale.US);
+        if (up.contains("FM") || up.contains("AM") || up.contains("DAB")
+                || up.contains("MHZ") || up.contains("KHZ") || up.contains("RADIO")) {
+            bydSourceLabel = "BYD Radio";
+        } else {
+            bydSourceLabel = "BYD Media";
+        }
+    }
+
+    private static TrackInfo readBydRadio(Context ctx, int sourceCount, TrackInfo aaInfo) {
+        if (bydProtoBinder == null && !bydHasInfo) return null;
+        if (!bydHasInfo) {
+            sendBydProtocol(PID_INFO);
+            return new TrackInfo(true, true, false, "BYD Radio", "Tap to open FM / DAB Radio",
+                    "BYD Radio", BYD_MEDIA_PKG, sourceCount, null);
+        }
+        // BYD's MusicWidgetProvider mirrors Android Auto's song title while AA is playing.
+        // Avoid showing a duplicate AA track under BYD Media; prompt to open FM/DAB Radio instead.
+        if (aaInfo != null && aaInfo.title != null && !aaInfo.title.isEmpty()
+                && !"Android Auto".equalsIgnoreCase(aaInfo.title)
+                && aaInfo.title.equalsIgnoreCase(bydTitle)) {
+            return new TrackInfo(true, true, false, "BYD Radio", "Tap to open FM / DAB Radio",
+                    "BYD Radio", BYD_MEDIA_PKG, sourceCount, null);
+        }
+        return new TrackInfo(true, true, bydPlaying, bydTitle, bydArtist,
+                bydSourceLabel, BYD_MEDIA_PKG, sourceCount, bydArt);
+    }
+
+    private static boolean sendWidgetBroadcast(Context ctx, String action) {
+        try {
+            Intent i = new Intent(action);
+            i.setComponent(new ComponentName(BYD_MEDIA_PKG,
+                    "com.byd.music.utils.mediahelper.MusicWidgetProvider"));
+            ctx.getApplicationContext().sendBroadcast(i);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean radioTogglePlay(Context ctx) {
+        boolean ok = sendWidgetBroadcast(ctx, "com.byd.music.appwidgetprovider.music.play");
+        if (!ok && bydProtoBinder != null) {
+            ok = sendBydProtocol(bydPlaying ? PID_STOP : PID_PLAY);
+        }
+        if (ok) {
+            bydPlaying = !bydPlaying;
+            sendBydProtocol(PID_INFO);
+        }
+        return ok;
+    }
+
+    private static void radioPause(Context ctx) {
+        if (bydPlaying) {
+            if (!sendWidgetBroadcast(ctx, "com.byd.music.appwidgetprovider.music.play") && bydProtoBinder != null) {
+                sendBydProtocol(PID_STOP);
+            }
+            bydPlaying = false;
+        }
+    }
+
+    private static boolean radioStep(Context ctx, boolean next) {
+        boolean ok = sendWidgetBroadcast(ctx, next
+                ? "com.byd.music.appwidgetprovider.music.next"
+                : "com.byd.music.appwidgetprovider.music.previous");
+        if (!ok && bydProtoBinder != null) {
+            ok = sendBydProtocol(next ? PID_NEXT : PID_PREV);
+        }
+        if (ok) sendBydProtocol(PID_INFO);
+        return ok;
+    }
+
     private static String str(String s) {
         return s == null ? "" : s.trim();
     }
@@ -563,6 +912,9 @@ final class MediaWidgetHelper {
     private static String appLabel(Context ctx, String pkg) {
         if (pkg == null || pkg.isEmpty()) return "";
         if ("com.android.bluetooth".equals(pkg)) return "Bluetooth Audio";
+        if ("com.byd.mediacenter".equals(pkg) || "com.byd.music".equals(pkg)) return "BYD Media";
+        if ("com.byd.radio".equals(pkg)) return "BYD Radio";
+        if ("com.byd.localmusic".equals(pkg)) return "Local Music";
         try {
             PackageManager pm = ctx.getPackageManager();
             CharSequence cs = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));

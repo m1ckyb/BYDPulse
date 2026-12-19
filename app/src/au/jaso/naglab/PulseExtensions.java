@@ -39,6 +39,7 @@ final class PulseExtensions {
         private final MainActivity a;
         private final View root;
         private final ScrollView scroller;
+        private LinearLayout winRow, tgRow;
         private final TextView[] subTabBtns = new TextView[3];
         private final LinearLayout[] subTabPanes = new LinearLayout[3];
         private int activeSubTab = 0;
@@ -179,7 +180,7 @@ final class PulseExtensions {
             TextView winLbl = a.eyebrow("WINDOWS");
             winLbl.setPadding(0, a.dp(14), 0, a.dp(6));
             body.addView(winLbl);
-            LinearLayout winRow = new LinearLayout(a);
+            winRow = new LinearLayout(a);
             addActionBtn(winRow, "Vent (10%)", MainActivity.RAISED, MainActivity.TEXT, () -> {
                 NagService.pulseWindows(a, 10);
                 toast("Venting all 4 windows");
@@ -193,7 +194,7 @@ final class PulseExtensions {
             TextView tgLbl = a.eyebrow("TAILGATE");
             tgLbl.setPadding(0, a.dp(14), 0, a.dp(6));
             body.addView(tgLbl);
-            LinearLayout tgRow = new LinearLayout(a);
+            tgRow = new LinearLayout(a);
             addActionBtn(tgRow, "Open", MainActivity.RAISED, MainActivity.TEXT, () -> {
                 NagService.pulseTailgate(a, PulseFeatures.TAILGATE_OPEN);
                 toast("Opening tailgate");
@@ -611,6 +612,16 @@ final class PulseExtensions {
             backupStatus.setText(PulseBackup.statusLine(a));
         }
 
+        private void setRowEnabled(LinearLayout row, boolean enabled) {
+            if (row == null) return;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                child.setEnabled(enabled);
+                child.setClickable(enabled);
+                child.setAlpha(enabled ? 1f : 0.38f);
+            }
+        }
+
         private void toast(String msg) {
             Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
         }
@@ -630,6 +641,13 @@ final class PulseExtensions {
 
         @Override
         public void onRender() {
+            int gear = NagService.pulseGear;
+            if (gear < 0 && NagService.pulseTelemetry != null) gear = NagService.pulseTelemetry.gear;
+            float speed = NagService.live != null ? NagService.live.speed : Float.NaN;
+            boolean parkOk = PulseFeatures.parkControlsEnabled(gear, speed);
+            setRowEnabled(tgRow, parkOk);
+            setRowEnabled(winRow, parkOk);
+
             int regenPick = NagService.pulseRegenPick(a);
             for (int i = 0; i < regenSegs.length; i++) {
                 MainActivity.paintPick(regenSegs[i], i == regenPick);

@@ -197,6 +197,12 @@ final class CarReport {
             int[] fu = adas.fuelRaw();
             top.append(String.format(Locale.US, "  %-40s %s / %s / %s%n", "fuel: range km/percent/with battery km",
                     ans(fu[0]), ans(fu[1]), ans(fu[2])));
+            // issue #49: reversing radar switch & trailer mode state (read-only)
+            top.append(String.format(Locale.US, "  %-40s %s / new %s%n", "reversing radar (switch / new)",
+                    adas.readSensor("getReverseRadarSwitchState"),
+                    adas.readSensor("getNewReverseRadarSwitchState")));
+            top.append(String.format(Locale.US, "  %-40s %s (1 on, 2 off)%n", "trailer mode (getTrailerModeState)",
+                    adas.readSetting("getTrailerModeState")));
             // issue #36: what a car set to miles answers here is not known yet (owner's car is km)
             top.append(String.format(Locale.US, "  %-40s %s (app set to %s)%n", "distance units: odo/range/trip/use/speed",
                     adas.readUnits(), Units.word()));

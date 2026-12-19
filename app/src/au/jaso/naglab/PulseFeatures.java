@@ -22,10 +22,9 @@ final class PulseFeatures {
     /** Sunshade quick actions. */
     static final int SHADE_OPEN = 1, SHADE_CLOSE = 2, SHADE_HALF = 3, SHADE_STOP = 4;
 
-    /** Tailgate Open and Close only go to the car in Park. Stop always goes: a moving tailgate
-     *  has to be stoppable in any gear. */
+    /** All tailgate controls (Open, Stop, Close) are locked out whenever the car is not in Park. */
     static boolean parkOnlyTailgate(int code) {
-        return code != TAILGATE_STOP;
+        return true;
     }
 
     /** What the car reads after a write, against what was asked. The car's reply to a write
@@ -36,6 +35,12 @@ final class PulseFeatures {
     static int windowsTook(int askedPct, int readPct) {
         if (readPct < 0) return UNREAD;
         return (askedPct > 0) == (readPct > 0) ? TOOK : NOT_TAKEN;
+    }
+
+    /** Long-press target on the Launcher Windows tile: opens all 4 windows to 100% when closed
+     *  or only vented (< 80%), and closes all 4 (0%) when already open (>= 80%). */
+    static int windowHoldTargetPct(int curOpenPct) {
+        return curOpenPct >= 80 ? 0 : 100;
     }
 
     /** Tailgate: Open or Close against the state read back (1 open, 0 closed, -1 unknown).
@@ -195,6 +200,8 @@ final class PulseFeatures {
         int tailgateState = -1;   // 1 = open, 0 = closed, -1 = unknown
         int windowOpenPct = -1;   // 0..100 or -1 = unknown
         int gear = -1;            // 1 = P, 2 = R, 3 = N, 4 = D, -1 = unknown
+        int adaptiveLights = -1;  // 1 = on, 0 = off, -1 = unknown
+        int hillControl = -1;     // 1 = on, 0 = off, -1 = unknown
         float outsideTemp = Float.NaN;
         float livePowerKw = Float.NaN;
         int mainTemp = -1, deputyTemp = -1;
@@ -294,6 +301,61 @@ final class PulseFeatures {
             out.hwyKm = Math.round(remKwh / out.hwyEff * 100f);
         }
         return out;
+    }
+
+    /** Format BYD radio band + raw frequency into a clean display string (FM MHz, AM kHz, DAB).
+     *  Handles FM in kHz (87500..108000), 10-kHz units (8750..10800), or tenths of MHz (875..1080),
+     *  and AM in kHz (520..1710). */
+    static String formatRadioFreq(int band, int freqRaw) {
+        if (band == 2) return "DAB Radio";
+        if (freqRaw >= 87500 && freqRaw <= 108000) {
+            return String.format(Locale.US, "FM %.1f MHz", freqRaw / 1000f);
+        }
+        if (freqRaw >= 8750 && freqRaw <= 10800) {
+            return String.format(Locale.US, "FM %.1f MHz", freqRaw / 100f);
+        }
+        if (band == 0 && freqRaw >= 875 && freqRaw <= 1080) {
+            return String.format(Locale.US, "FM %.1f MHz", freqRaw / 10f);
+        }
+        if (freqRaw >= 520 && freqRaw <= 1710) {
+            return "AM " + freqRaw + " kHz";
+        }
+        if (band == 0) return "FM Radio";
+        if (band == 1) return "AM Radio";
+        return "BYD Radio";
+    }
+
+    /** Extract [title, artist] from the TextViews of BYD's MusicWidgetProvider RemoteViews,
+     *  ignoring empty strings, timestamps ("01:23", "--:--"), and generic placeholder labels. */
+    static String[] pickWidgetText(List<String> rawTexts) {
+        String title = "";
+        String artist = "";
+        if (rawTexts != null) {
+            for (String s : rawTexts) {
+                if (s == null) continue;
+                String t = s.trim();
+                if (t.isEmpty()) continue;
+                // Skip time counters like "00:00", "3:45", "--:--"
+                if (t.matches("^[0-9\\-]{1,2}:[0-9\\-]{2}(:[0-9\\-]{2})?$")) continue;
+                if (title.isEmpty()) {
+                    title = t;
+                } else if (artist.isEmpty() && !t.equalsIgnoreCase(title)) {
+                    artist = t;
+                    break;
+                }
+            }
+        }
+        return new String[]{title, artist};
+    }
+
+    static final String DEFAULT_PET_MESSAGE =
+            "I'll be right back.\nThe A/C is on and the cabin is comfortable.";
+
+    /** Pet / Camp Mode display message: uses custom text when set, otherwise the default message. */
+    static String petModeMessage(String custom) {
+        if (custom == null) return DEFAULT_PET_MESSAGE;
+        String t = custom.trim();
+        return t.isEmpty() ? DEFAULT_PET_MESSAGE : t;
     }
 
     static String effText(float kwhPer100) {

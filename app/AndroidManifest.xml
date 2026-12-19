@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="133"
-    android:versionName="2026.12.2">
+    android:versionCode="139"
+    android:versionName="2026.12.3">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -76,6 +76,9 @@
              close themselves after 4.5 s. -->
         <activity
             android:name=".LiveActivity"
+            android:exported="false" />
+        <activity
+            android:name=".PetModeActivity"
             android:exported="false" />
         <activity
             android:name=".GhostLeftActivity"

@@ -26,10 +26,10 @@ public final class PulseFeaturesTest {
         eq(PulseFeatures.nextDriveMode(3), 0);
         eq(PulseFeatures.nextDriveMode(-1), 0);
 
-        // Park only: Open and Close wait for Park, Stop never does
+        // Park only: all tailgate controls (Open, Stop, Close) wait for Park
         eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_OPEN), true);
         eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_CLOSE), true);
-        eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_STOP), false);
+        eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_STOP), true);
 
         // Read back: what the car reads after a write, against what was asked
         eq(PulseFeatures.windowsTook(10, 10), PulseFeatures.TOOK);
@@ -38,6 +38,11 @@ public final class PulseFeaturesTest {
         eq(PulseFeatures.windowsTook(0, 0), PulseFeatures.TOOK);
         eq(PulseFeatures.windowsTook(0, 10), PulseFeatures.NOT_TAKEN);  // asked to close, still open
         eq(PulseFeatures.windowsTook(0, -1), PulseFeatures.UNREAD);     // no reading is not a "closed"
+        eq(PulseFeatures.windowHoldTargetPct(-1), 100);
+        eq(PulseFeatures.windowHoldTargetPct(0), 100);
+        eq(PulseFeatures.windowHoldTargetPct(10), 100);
+        eq(PulseFeatures.windowHoldTargetPct(80), 0);
+        eq(PulseFeatures.windowHoldTargetPct(100), 0);
         eq(PulseFeatures.tailgateTook(PulseFeatures.TAILGATE_OPEN, 1), PulseFeatures.TOOK);
         eq(PulseFeatures.tailgateTook(PulseFeatures.TAILGATE_OPEN, 0), PulseFeatures.NOT_TAKEN);
         eq(PulseFeatures.tailgateTook(PulseFeatures.TAILGATE_CLOSE, 0), PulseFeatures.TOOK);
@@ -57,6 +62,27 @@ public final class PulseFeaturesTest {
         eq(PulseFeatures.parkControlsEnabled(-1, 0f), true);
         eq(PulseFeatures.parkControlsEnabled(-1, Float.NaN), true);
         eq(PulseFeatures.parkControlsEnabled(-1, 12f), false);
+
+        // BYD Radio frequency formatting
+        eq(PulseFeatures.formatRadioFreq(0, 104300), "FM 104.3 MHz");
+        eq(PulseFeatures.formatRadioFreq(0, 10430), "FM 104.3 MHz");
+        eq(PulseFeatures.formatRadioFreq(0, 1043), "FM 104.3 MHz");
+        eq(PulseFeatures.formatRadioFreq(1, 774), "AM 774 kHz");
+        eq(PulseFeatures.formatRadioFreq(2, 0), "DAB Radio");
+        eq(PulseFeatures.formatRadioFreq(0, 0), "FM Radio");
+
+        // BYD MusicWidgetProvider text extraction (skips timestamps)
+        String[] w1 = PulseFeatures.pickWidgetText(java.util.Arrays.asList("00:00", "--:--", "FM 104.3 MHz", "Triple M"));
+        eq(w1[0], "FM 104.3 MHz");
+        eq(w1[1], "Triple M");
+        String[] w2 = PulseFeatures.pickWidgetText(java.util.Arrays.asList("3:21", "Smooth 95.3", "Smooth 95.3", "DAB+"));
+        eq(w2[0], "Smooth 95.3");
+        eq(w2[1], "DAB+");
+
+        // Pet / Camp Mode message fallback
+        eq(PulseFeatures.petModeMessage(null), PulseFeatures.DEFAULT_PET_MESSAGE);
+        eq(PulseFeatures.petModeMessage("   "), PulseFeatures.DEFAULT_PET_MESSAGE);
+        eq(PulseFeatures.petModeMessage("Back in 5 mins!"), "Back in 5 mins!");
 
         eq(PulseFeatures.tyreText(423f), "42.3 PSI");
         eq(PulseFeatures.tyreText(435f), "43.5 PSI");
