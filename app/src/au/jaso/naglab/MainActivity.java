@@ -143,6 +143,7 @@ public class MainActivity extends Activity {
         NagService.installCrashHook(this);
         Lang.apply(this);   // the words, in the car's language or the one picked in About
         NagService.loadDmsMode(this);
+        Trips.use24Hour = NagService.isTime24h(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
 
@@ -615,8 +616,13 @@ public class MainActivity extends Activity {
     }
 
     /** The keys in the Driving feel table, top to bottom. */
-    private static final String[] FEEL_KEYS = {NagService.KEY_DRIVE_MODE, NagService.KEY_REGEN,
+    private static final String[] FEEL_ALL = {NagService.KEY_DRIVE_MODE, NagService.KEY_REGEN,
             NagService.KEY_STEER_FEEL, NagService.KEY_BRAKE_FEEL};
+
+    /** FEEL_ALL less drive mode on a car whose modes are numbered differently (CarModel.driveModes). */
+    private static String[] feelKeys() {
+        return Trips.CAR.driveModes ? FEEL_ALL : java.util.Arrays.copyOfRange(FEEL_ALL, 1, FEEL_ALL.length);
+    }
 
     private static String[] feelWords(String key) {
         if (NagService.KEY_DRIVE_MODE.equals(key)) return driveWords();
@@ -666,9 +672,10 @@ public class MainActivity extends Activity {
     void drivingFeelSheet() {
         final Sheet sh = new Sheet(this, Words.t("main_driving_feel"));
         sh.note(Words.t("main_drive_pick_note"));
-        final int[][] picks = new int[FEEL_KEYS.length][2];
-        for (int k = 0; k < FEEL_KEYS.length; k++) {
-            for (int n = 1; n <= 2; n++) picks[k][n - 1] = Drivers.drivePick(this, n, FEEL_KEYS[k]);
+        final String[] keys = feelKeys();
+        final int[][] picks = new int[keys.length][2];
+        for (int k = 0; k < keys.length; k++) {
+            for (int n = 1; n <= 2; n++) picks[k][n - 1] = Drivers.drivePick(this, n, keys[k]);
         }
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -682,8 +689,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
         hp.topMargin = dp(4);
         sh.body().addView(head, hp);
-        for (int k = 0; k < FEEL_KEYS.length; k++) {
-            final String key = FEEL_KEYS[k], label = feelLabel(key);
+        for (int k = 0; k < keys.length; k++) {
+            final String key = keys[k], label = feelLabel(key);
             final String[] words = feelWords(key);
             final int[] row = picks[k];
             LinearLayout r = new LinearLayout(this);
@@ -725,8 +732,8 @@ public class MainActivity extends Activity {
         sh.button(Words.t("btn_cancel"), false, null);
         sh.button(Words.t("btn_save"), true, () -> {
             boolean mine = false;
-            for (int k = 0; k < FEEL_KEYS.length; k++) {
-                for (int n = 1; n <= 2; n++) mine |= Drivers.setDrivePick(this, n, FEEL_KEYS[k], picks[k][n - 1]);
+            for (int k = 0; k < keys.length; k++) {
+                for (int n = 1; n <= 2; n++) mine |= Drivers.setDrivePick(this, n, keys[k], picks[k][n - 1]);
             }
             if (mine) NagService.drivePicksSaved();
         }).show();
@@ -773,7 +780,7 @@ public class MainActivity extends Activity {
     private View buildMenu() {
         LinearLayout m = new LinearLayout(this);
         m.setOrientation(LinearLayout.VERTICAL);
-        m.setPadding(dp(18), dp(18), dp(14), dp(10));
+        m.setPadding(dp(18), dp(18), dp(14), 0);
         m.addView(brand(), new LinearLayout.LayoutParams(-1, dp(40)));
 
         // The picture is a Sealion 7: on any other model (the Shark 6, discussion #57) there's
@@ -828,16 +835,38 @@ public class MainActivity extends Activity {
             m.addView(entry(i, false), ep);
         }
         m.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        // #73: the warning, the coffee line and About used to sit at the end of the same column,
+        // so with the three-line "Debugging is off" showing on a 604 dp screen About went off
+        // the bottom and couldn't be reached (the column didn't scroll). Now they are a footer
+        // that is always there, and the part above scrolls if it ever runs out of room.
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.VERTICAL);
+        foot.setPadding(dp(18), 0, dp(14), dp(10));
         helperLine = helperLine();
-        m.addView(helperLine, new LinearLayout.LayoutParams(-1, -2));
+        foot.addView(helperLine, new LinearLayout.LayoutParams(-1, -2));
         TextView ab = text(Words.f("main_version_about", version()), 15, SUB, false);
         ab.setGravity(Gravity.CENTER_VERTICAL);
         ab.setPadding(dp(15), 0, 0, 0);
         ab.setClickable(true);
         ab.setOnClickListener(v -> about());
-        m.addView(ab, new LinearLayout.LayoutParams(-1, dp(40)));
-        return m;
+        foot.addView(ab, new LinearLayout.LayoutParams(-1, dp(40)));
+        menuAbout = ab;
+
+        ScrollView top = new ScrollView(this);
+        top.setFillViewport(true);   // the spacer still pushes the footer down when there's room
+        top.setVerticalScrollBarEnabled(false);
+        top.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        top.addView(m, new FrameLayout.LayoutParams(-1, -2));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(top, new LinearLayout.LayoutParams(-1, 0, 1f));
+        col.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+        return col;
     }
+
+    /** The menu's About line (package: the screen check finds it). */
+    TextView menuAbout;
 
     /** Upright: brand on the left, the battery on the right. */
     private View buildTopBar() {
@@ -1712,10 +1741,55 @@ public class MainActivity extends Activity {
                 t.setText(r[0] + "\n" + Words.f("main_report_saved", r[1], "adb pull " + r[1]));
                 t.setPadding(0, 0, 0, 0);
                 final String full = r.length > 2 ? r[2] : r[0];
-                new Sheet(this, Words.t("main_car_report")).view(t).button(Words.t("btn_close"), false, null)
+                Sheet sh = new Sheet(this, Words.t("main_car_report"));
+                sh.body().addView(dailySwitch(), new LinearLayout.LayoutParams(-1, -2));
+                sh.view(t).button(Words.t("btn_close"), false, null)
                         .button(Words.t("main_report_send"), true, () -> confirmSendReport(full)).show();
             });
         }, "naglab-report").start();
+    }
+
+    /** Daily car report (DailyReport): the switch, above the report. Off unless the owner turns
+     *  it on; then one report a day for a week, and it turns itself off. */
+    View dailySwitch() {
+        Object[] st = ShareClient.dailyState(this);
+        long until = (Long) st[0];
+        String last = (String) st[1];
+        boolean on = DailyReport.on(until, System.currentTimeMillis());
+        String when = on ? Trips.dateShown(until, java.util.Calendar.getInstance()) : null;
+        String sub = !on ? Words.t("daily_sub_off")
+                : last == null ? Words.f("daily_sub_on", when) : Words.f("daily_sub_last", when, last);
+        return aboutSwitch(Words.t("daily_switch"), sub, on, v -> ShareClient.setDaily(this, v));
+    }
+
+    /** The daily switch on its own, without making a report first
+     *  (adb shell am start -n au.jaso.naglab/.MainActivity --ez daily true). */
+    void dailyBox() {
+        Sheet sh = new Sheet(this, Words.t("daily_title"));
+        sh.body().addView(dailySwitch(), new LinearLayout.LayoutParams(-1, -2));
+        sh.note(Words.t("daily_ask_note")).button(Words.t("btn_close"), true, null).show();
+    }
+
+    /** Asked once, on a test build, when the app is opened parked: would they send a report a
+     *  day for a week? Nothing is sent unless they say yes. */
+    void askDaily() {
+        android.content.SharedPreferences p = getSharedPreferences(NagService.PREFS, MODE_PRIVATE);
+        p.edit().putBoolean(DailyReport.KEY_ASKED, true).apply();
+        new Sheet(this, Words.t("daily_ask_title")).text(Words.t("daily_ask_body"))
+                .note(Words.t("daily_ask_note"))
+                .button(Words.t("daily_ask_no"), false, () -> android.util.Log.w(DmsClient.TAG, "daily report: owner said no"))
+                .button(Words.t("daily_ask_yes"), true, () -> ShareClient.setDaily(this, true)).show();
+    }
+
+    private void maybeAskDaily() {
+        android.content.SharedPreferences p = getSharedPreferences(NagService.PREFS, MODE_PRIVATE);
+        if (!DailyReport.ask(version(), p.getBoolean(DailyReport.KEY_ASKED, false))) return;
+        ui.postDelayed(() -> {
+            if (!resumed || isFinishing() || isDestroyed()) return;
+            Trips.Reading r = NagService.live;
+            if (r != null && r.moving()) return;   // not while driving: asked another time
+            askDaily();
+        }, 2500);
     }
 
     /** Send the report the owner has just been shown, on their say-so: it is never sent by itself. */
@@ -1793,6 +1867,14 @@ public class MainActivity extends Activity {
             i.removeExtra("report");
             runReport();   // adb shell am start -n au.jaso.naglab/.MainActivity --ez report true
         }
+        if (i != null && i.hasExtra("preheat")) {   // adb shell am start ... --ei preheat 1 (or 2): the dash sign for 60 s
+            NagService.previewPreheat(i.getIntExtra("preheat", 0));
+            i.removeExtra("preheat");
+        }
+        if (i != null && i.getBooleanExtra("daily", false)) {   // only shows the box: the owner taps
+            i.removeExtra("daily");
+            dailyBox();
+        }
         if (i != null && i.getBooleanExtra(Updater.EXTRA_UPDATE_PROMPT, false)) {
             i.removeExtra(Updater.EXTRA_UPDATE_PROMPT);
             if (Updater.pendingTag != null && Updater.pendingUrl != null) {
@@ -1822,6 +1904,7 @@ public class MainActivity extends Activity {
         connectingSince = 0;
         NagService.sync(this);   // live car states while the screen is open
         ui.post(refresh);
+        maybeAskDaily();
         // Opening the app after a screen reboot: try to bring the helper back by itself.
         if (!autoTried && NagService.shouldRun(this) && !HelperPing.isAlive(this)) {
             autoTried = true;
@@ -1902,9 +1985,12 @@ public class MainActivity extends Activity {
         menuPct.setText(soc < 0 ? "–" : soc + "%");
         // The car's own figure on the % row; the from-your-driving figure (#51) on its own line.
         menuRange.setText(r != null && r.range >= 0 ? r.range + " " + Words.t("unit_km") : "");
-        int realKm = r == null ? -1 : NagService.realRangeKm(this);
-        menuReal.setText(realKm >= 0 ? Words.f("batt_range_real", realKm) : "");
-        menuReal.setVisibility(realKm >= 0 ? View.VISIBLE : View.GONE);
+        // A plug-in hybrid (Shark 6, #57) has no real-range figure; its line is the fuel side.
+        String fuel = r == null ? null : r.fuelLine();
+        int realKm = r == null || fuel != null ? -1 : NagService.realRangeKm(this);
+        String second = fuel != null ? fuel : realKm >= 0 ? Words.f("batt_range_real", realKm) : "";
+        menuReal.setText(second);
+        menuReal.setVisibility(second.isEmpty() ? View.GONE : View.VISIBLE);
         if (menuBar != null) {
             menuBar.setLow(soc >= 0 && soc <= BatteryScreen.LOW_PCT);
             menuBar.set(-1, Math.max(0, soc), false);
@@ -1915,6 +2001,7 @@ public class MainActivity extends Activity {
         boolean alive = HelperPing.isAlive(this);
         if (alive) {
             helperLine.setVisibility(View.GONE);
+            if (tipLine != null) tipLine.setVisibility(tipHidden(this) ? View.GONE : View.VISIBLE);
             return;
         }
         boolean listener = listenerGranted();
@@ -1925,6 +2012,7 @@ public class MainActivity extends Activity {
         helperLine.setText(msg);
         helperLine.setTextColor(listener ? SUB : WARN);
         helperLine.setVisibility(View.VISIBLE);
+        if (tipLine != null) tipLine.setVisibility(View.GONE);   // the warning matters more (#73)
     }
 
     /** Headline and subline change with a short crossfade, so a state change is visible

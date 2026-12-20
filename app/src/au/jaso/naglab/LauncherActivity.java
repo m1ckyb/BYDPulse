@@ -46,7 +46,8 @@ import java.util.Locale;
  */
 public class LauncherActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final SimpleDateFormat clockFmt = new SimpleDateFormat("h:mm a", Locale.getDefault());
+    private final SimpleDateFormat clockFmt12 = new SimpleDateFormat("h:mm a", Locale.getDefault());
+    private final SimpleDateFormat clockFmt24 = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, d MMM", Locale.getDefault());
 
     // Top bar
@@ -494,13 +495,16 @@ public class LauncherActivity extends Activity {
         climTile.setOrientation(LinearLayout.VERTICAL);
         climTile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
         climTile.setPadding(dp(11), dp(8), dp(11), dp(8));
-        TextView climLbl = txt("CLIMATE SET", 10, BrandConfig.SUB, true);
+        climTile.setClickable(true);
+        climTile.setOnClickListener(v -> showQuickClimateDialog());
+        TextView climLbl = txt("CLIMATE & PAD ›", 10, BrandConfig.SUB, true);
         climLbl.setLetterSpacing(0.08f);
         heroCabin = txt("— / —", 14, BrandConfig.TEXT, true);
         heroCabin.setSingleLine(true);
         heroCabin.setEllipsize(TextUtils.TruncateAt.END);
-        heroShade = txt("Shade: —", 11, BrandConfig.SUB, false);
+        heroShade = txt("PM2.5 —", 11, BrandConfig.SUB, false);
         heroShade.setSingleLine(true);
+        heroShade.setEllipsize(TextUtils.TruncateAt.END);
         climTile.addView(climLbl);
         climTile.addView(heroCabin);
         climTile.addView(heroShade);
@@ -1348,7 +1352,9 @@ public class LauncherActivity extends Activity {
 
     private void render() {
         Date now = new Date();
-        clockTv.setText(clockFmt.format(now));
+        boolean use24 = NagService.isTime24h(this);
+        Trips.use24Hour = use24;
+        clockTv.setText((use24 ? clockFmt24 : clockFmt12).format(now));
         dateTv.setText(dateFmt.format(now));
         if (driverBtn != null) {
             int cur = Drivers.current(this);
@@ -1437,7 +1443,13 @@ public class LauncherActivity extends Activity {
             String setL = t.mainTemp > 0 ? t.mainTemp + "°C" : "—";
             String setR = t.deputyTemp > 0 ? t.deputyTemp + "°C" : "—";
             heroCabin.setText(setL + " / " + setR);
-            heroShade.setText("Shade: " + (t.sunshadePct >= 0 ? t.sunshadePct + "%" : "—"));
+            if (t.pm25In >= 0 || t.pm25Out >= 0) {
+                String pIn = t.pm25In >= 0 ? String.valueOf(t.pm25In) : "—";
+                String pOut = t.pm25Out >= 0 ? String.valueOf(t.pm25Out) : "—";
+                heroShade.setText("PM2.5 In " + pIn + " · Out " + pOut);
+            } else {
+                heroShade.setText("Shade: " + (t.sunshadePct >= 0 ? t.sunshadePct + "%" : "—"));
+            }
 
             if (tyreCar != null) {
                 tyreCar.set(new String[]{
@@ -1542,7 +1554,7 @@ public class LauncherActivity extends Activity {
             powerValTv.setText(PulseFeatures.powerKwText(kw) + " USAGE");
             powerValTv.setTextColor(0xFFEF4444);
             if (liveMiniVal != null) {
-                liveMiniVal.setText("+" + PulseFeatures.powerKwText(kw));
+                liveMiniVal.setText(PulseFeatures.powerKwText(kw));
                 liveMiniVal.setTextColor(BrandConfig.TEXT);
             }
         } else {
@@ -1873,6 +1885,230 @@ public class LauncherActivity extends Activity {
 
         dlg.setContentView(box);
         dlg.show();
+    }
+
+    private void showQuickClimateDialog() {
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(pillBg(BrandConfig.CARD, dp(18), BrandConfig.LINE, dp(1)));
+        box.setPadding(dp(22), dp(18), dp(22), dp(18));
+        box.setMinimumWidth(dp(portrait ? 390 : 540));
+
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.addView(txt("Quick Climate & Wireless Pad", 19, BrandConfig.TEXT, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        final TextView pmTv = txt("PM2.5 —", 13, BrandConfig.ACCENT_TEXT, true);
+        hdr.addView(pmTv);
+        box.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
+
+        // Row 1: A/C, Front Defrost, Rear Defrost, Recirc
+        LinearLayout r1 = new LinearLayout(this);
+        r1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(-1, -2);
+        r1Lp.topMargin = dp(14);
+        final TextView btnAc = dlgChip("A/C");
+        final TextView btnDefF = dlgChip("Front Def");
+        final TextView btnDefR = dlgChip("Rear Def");
+        final TextView btnRec = dlgChip("Recirc");
+        addEqChip(r1, btnAc, false);
+        addEqChip(r1, btnDefF, true);
+        addEqChip(r1, btnDefR, true);
+        addEqChip(r1, btnRec, true);
+        box.addView(r1, r1Lp);
+
+        // Row 2: Fan Speed (1..7)
+        TextView fanHdr = txt("FAN SPEED", 11, BrandConfig.SUB, true);
+        fanHdr.setLetterSpacing(0.08f);
+        fanHdr.setPadding(0, dp(14), 0, dp(6));
+        box.addView(fanHdr);
+
+        LinearLayout r2 = new LinearLayout(this);
+        r2.setOrientation(LinearLayout.HORIZONTAL);
+        r2.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView btnFanDown = dlgChip("−");
+        final TextView fanVal = txt("Fan —", 15, BrandConfig.TEXT, true);
+        fanVal.setGravity(Gravity.CENTER);
+        final TextView btnFanUp = dlgChip("+");
+        r2.addView(btnFanDown, new LinearLayout.LayoutParams(dp(72), -2));
+        r2.addView(fanVal, new LinearLayout.LayoutParams(0, -2, 1f));
+        r2.addView(btnFanUp, new LinearLayout.LayoutParams(dp(72), -2));
+        box.addView(r2, new LinearLayout.LayoutParams(-1, -2));
+
+        // Row 3: Airflow / Wind Mode (1..5)
+        TextView windHdr = txt("AIRFLOW", 11, BrandConfig.SUB, true);
+        windHdr.setLetterSpacing(0.08f);
+        windHdr.setPadding(0, dp(14), 0, dp(6));
+        box.addView(windHdr);
+
+        LinearLayout r3 = new LinearLayout(this);
+        r3.setOrientation(LinearLayout.HORIZONTAL);
+        final String[] windLabels = {"Face", "F+Ft", "Foot", "Ft+D", "Def"};
+        final TextView[] windBtns = new TextView[5];
+        for (int i = 0; i < 5; i++) {
+            windBtns[i] = dlgChip(windLabels[i]);
+            addEqChip(r3, windBtns[i], i > 0);
+        }
+        box.addView(r3, new LinearLayout.LayoutParams(-1, -2));
+
+        // Row 4: 50W Wireless Phone Charger Pad
+        TextView padHdr = txt("50W WIRELESS PHONE CHARGER", 11, BrandConfig.SUB, true);
+        padHdr.setLetterSpacing(0.08f);
+        padHdr.setPadding(0, dp(14), 0, dp(6));
+        box.addView(padHdr);
+
+        final TextView btnPad = dlgChip("Wireless Charger Pad: —");
+        box.addView(btnPad, new LinearLayout.LayoutParams(-1, -2));
+
+        final Runnable syncDlg = () -> {
+            PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+            if (t != null && (t.pm25In >= 0 || t.pm25Out >= 0)) {
+                String pIn = t.pm25In >= 0 ? String.valueOf(t.pm25In) : "—";
+                String pOut = t.pm25Out >= 0 ? String.valueOf(t.pm25Out) : "—";
+                pmTv.setText("PM2.5 In " + pIn + " · Out " + pOut);
+            } else {
+                pmTv.setText("PM2.5 —");
+            }
+            boolean acOn = t != null && t.acOn == 1;
+            boolean defF = t != null && t.defrostFront == 1;
+            boolean defR = t != null && t.defrostRear == 1;
+            boolean rec = t != null && t.acCycleMode == 1;
+            int fan = t != null ? t.acWindLevel : -1;
+            int mode = t != null ? t.acWindMode : -1;
+            boolean padOn = t != null && t.wirelessCharging == 1;
+
+            styleDlgChip(btnAc, acOn ? "A/C ON" : "A/C OFF", acOn, BrandConfig.ACCENT);
+            styleDlgChip(btnDefF, "Front Def", defF, BrandConfig.WARN);
+            styleDlgChip(btnDefR, "Rear Def", defR, BrandConfig.WARN);
+            styleDlgChip(btnRec, rec ? "Recirc" : "Fresh", rec, BrandConfig.ACCENT);
+            fanVal.setText(fan > 0 ? ("Fan Level " + fan) : "Fan —");
+            for (int i = 0; i < 5; i++) {
+                styleDlgChip(windBtns[i], windLabels[i], mode == (i + 1), BrandConfig.ACCENT);
+            }
+            styleDlgChip(btnPad, padOn ? "Wireless Charger Pad: ON" : "Wireless Charger Pad: OFF",
+                    padOn, BrandConfig.GREEN);
+        };
+
+        btnAc.setOnClickListener(v -> {
+            boolean cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acOn == 1;
+            boolean next = !cur;
+            NagService.pulseToggleAc(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acOn = next ? 1 : 0;
+            syncDlg.run();
+            toast("A/C → " + (next ? "ON" : "OFF"));
+        });
+        btnDefF.setOnClickListener(v -> {
+            boolean cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.defrostFront == 1;
+            boolean next = !cur;
+            NagService.pulseSetDefrostFront(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.defrostFront = next ? 1 : 0;
+            syncDlg.run();
+            toast("Front Defrost → " + (next ? "ON" : "OFF"));
+        });
+        btnDefR.setOnClickListener(v -> {
+            boolean cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.defrostRear == 1;
+            boolean next = !cur;
+            NagService.pulseSetDefrostRear(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.defrostRear = next ? 1 : 0;
+            syncDlg.run();
+            toast("Rear Defrost → " + (next ? "ON" : "OFF"));
+        });
+        btnRec.setOnClickListener(v -> {
+            boolean cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acCycleMode == 1;
+            boolean next = !cur;
+            NagService.pulseSetAcCycle(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acCycleMode = next ? 1 : 0;
+            syncDlg.run();
+            toast(next ? "Air: Recirculate" : "Air: Fresh");
+        });
+        btnFanDown.setOnClickListener(v -> {
+            int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acWindLevel > 0
+                    ? NagService.pulseTelemetry.acWindLevel : 2;
+            int next = Math.max(1, cur - 1);
+            NagService.pulseSetAcWindLevel(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acWindLevel = next;
+            syncDlg.run();
+        });
+        btnFanUp.setOnClickListener(v -> {
+            int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acWindLevel > 0
+                    ? NagService.pulseTelemetry.acWindLevel : 1;
+            int next = Math.min(7, cur + 1);
+            NagService.pulseSetAcWindLevel(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acWindLevel = next;
+            syncDlg.run();
+        });
+        for (int i = 0; i < 5; i++) {
+            final int modeVal = i + 1;
+            windBtns[i].setOnClickListener(v -> {
+                NagService.pulseSetAcWindMode(this, modeVal);
+                if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acWindMode = modeVal;
+                syncDlg.run();
+            });
+        }
+        btnPad.setOnClickListener(v -> {
+            boolean cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.wirelessCharging == 1;
+            boolean next = !cur;
+            NagService.pulseSetWirelessCharging(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.wirelessCharging = next ? 1 : 0;
+            syncDlg.run();
+            toast("Wireless Charger → " + (next ? "ON" : "OFF"));
+        });
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.END);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(-1, -2);
+        fLp.topMargin = dp(18);
+        TextView openAc = topActionBtn("Open BYD A/C", BrandConfig.RAISED, BrandConfig.ACCENT, () -> {
+            dlg.dismiss();
+            if (!LauncherStore.launchApp(this, "com.byd.airconditioning")) {
+                LauncherStore.launchApp(this, "com.byd.hvac");
+            }
+        });
+        footer.addView(openAc);
+        TextView closeBtn = topActionBtn("Close", BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss);
+        addPill(footer, closeBtn);
+        box.addView(footer, fLp);
+
+        syncDlg.run();
+        dlg.setContentView(box);
+        dlg.show();
+    }
+
+    private TextView dlgChip(String label) {
+        TextView tv = txt(label, 13, BrandConfig.TEXT, true);
+        tv.setGravity(Gravity.CENTER);
+        tv.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+        tv.setPadding(dp(8), dp(11), dp(8), dp(11));
+        tv.setSingleLine(true);
+        tv.setClickable(true);
+        return tv;
+    }
+
+    private void addEqChip(LinearLayout row, View v, boolean margin) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        if (margin) lp.leftMargin = dp(7);
+        row.addView(v, lp);
+    }
+
+    private void styleDlgChip(TextView tv, String label, boolean active, int accent) {
+        tv.setText(label);
+        if (active) {
+            int bg = accent == BrandConfig.WARN ? 0xFF3A2408
+                    : accent == BrandConfig.GREEN ? 0xFF0E291C : BrandConfig.ACCENT_DEEP;
+            tv.setTextColor(accent);
+            tv.setBackground(pillBg(bg, dp(12), accent, dp(1)));
+        } else {
+            tv.setTextColor(BrandConfig.TEXT);
+            tv.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+        }
     }
 
     private void showDriveModePicker() {

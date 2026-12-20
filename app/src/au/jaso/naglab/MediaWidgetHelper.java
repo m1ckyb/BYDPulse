@@ -270,6 +270,11 @@ final class MediaWidgetHelper {
         }
     }
 
+    private static TrackInfo aaNotConnected(int sourceCount) {
+        return new TrackInfo(true, false, false, "Android Auto not connected",
+                "Connect your phone to play", "Android Auto", AA_PKG, sourceCount, null);
+    }
+
     private static TrackInfo readAndroidAuto(int sourceCount) {
         IBinder b = aaBinder;
         if (b == null) return null;
@@ -285,8 +290,11 @@ final class MediaWidgetHelper {
             if (!b.transact(TX_GET_MEDIA_METADATA, d, r, 0)) return null;
             r.readException();
             if (r.readInt() == 0) {
-                return session > 0 ? new TrackInfo(true, true, musicStatus == 1 || musicStatus == 3,
-                        "Android Auto", "Connected", "Android Auto", AA_PKG, sourceCount, null) : null;
+                boolean playingNoMeta = musicStatus == 1 || musicStatus == 3;
+                if (session <= 0) return null;
+                return playingNoMeta
+                        ? new TrackInfo(true, true, true, "Android Auto", "Playing", "Android Auto", AA_PKG, sourceCount, null)
+                        : aaNotConnected(sourceCount);
             }
             String song = str(r.readString());
             String album = str(r.readString());
@@ -316,9 +324,12 @@ final class MediaWidgetHelper {
                 }
             }
             if (song.isEmpty() && artist.isEmpty() && session <= 0) return null;
+            boolean playing = (musicStatus == 1 || musicStatus == 3);
+            // No track and nothing playing: BYD keeps the service up after the phone leaves,
+            // so say so instead of showing "Android Auto / Android Auto".
+            if (song.isEmpty() && artist.isEmpty() && !playing) return aaNotConnected(sourceCount);
             if (song.isEmpty()) song = "Android Auto";
             if (artist.isEmpty()) artist = !album.isEmpty() ? album : "Android Auto";
-            boolean playing = (musicStatus == 1 || musicStatus == 3);
             return new TrackInfo(true, true, playing, song, artist, "Android Auto", AA_PKG, sourceCount, art);
         } catch (Throwable t) {
             Log.w(DmsClient.TAG, "media: AA getMediaMetadata error: " + t.getMessage());
@@ -685,6 +696,29 @@ final class MediaWidgetHelper {
         } catch (Throwable ignored) {
         }
         return anyPlaying;
+    }
+
+    /** Event-driven hard pause for Away Mode reconnects (e.g. Android Auto auto-playing before
+     *  musicStatus updates): pauses all controllers, sends AA TX_PAUSE unconditionally when AA
+     *  is bound, and dispatches KEYCODE_MEDIA_PAUSE. */
+    static void forcePauseAll(Context ctx) {
+        try {
+            boolean[] permDenied = {false};
+            for (MediaController mc : allControllers(ctx, permDenied)) {
+                try {
+                    mc.getTransportControls().pause();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (aaBinder != null) {
+                aaCallVoid(TX_PAUSE);
+            }
+            if (bydPlaying) {
+                radioPause(ctx);
+            }
+            dispatchKey(ctx, KeyEvent.KEYCODE_MEDIA_PAUSE);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Resumes the active media source after exiting Away Mode (if something was playing before). */

@@ -158,6 +158,16 @@ final class CarReport {
             top.append(String.format(Locale.US, "  %-40s %s (0 Comfort, 1 Sport; support %s)%n", "brake feel (getBrakePedalMode)",
                     adas.readSetting("getBrakePedalMode"),
                     adas.readSetting("getBrakePedalModeSupport")));
+            // Raw, so another model's numbering can be worked out (the Shark 6 reads 3 in Normal, #57).
+            top.append(String.format(Locale.US, "  %-40s %s (Sealion: 0 Normal, 1 Eco, 2 Sport, 3 Snow)%n",
+                    "drive mode (getOperationMode)", ans(adas.driveMode())));
+            // Seats on other models (#57): what the front seats' own heat and fan readers answer.
+            // The Sealion 7 gives 1 off / 2 low / 3 high; 0 or no answer = not fitted or not
+            // these numbers. Read-only.
+            top.append(String.format(Locale.US, "  %-40s %s / %s%n", "front seat heat drv/pass (1 off, 2 low, 3 high)",
+                    ans(adas.readSetting("getSeatHeatingStateDriver")), ans(adas.readSetting("getSeatHeatingNotL1PState"))));
+            top.append(String.format(Locale.US, "  %-40s %s / %s%n", "front seat fan drv/pass (1 off, 2 low, 3 high)",
+                    ans(adas.readSetting("getSeatVentilatingState")), ans(adas.readSetting("getSeatVentilatingNotL1PState"))));
             top.append(String.format(Locale.US, "  %-40s %s / %s / %s%n", "someone sitting? pass/RL/RR (75/76/77)",
                     adas.seatTakenRaw(Seats.SEAT_PASSENGER), adas.seatTakenRaw(Seats.SEAT_REAR_LEFT),
                     adas.seatTakenRaw(Seats.SEAT_REAR_RIGHT)));
@@ -182,6 +192,20 @@ final class CarReport {
             int[] bt = adas.batteryTempRaw();
             top.append(String.format(Locale.US, "  %-40s %s / %s / %s / %s%n", "battery temp: charge/limit/control/hvac",
                     bt[0], bt[1], bt[2], bt[3]));
+            top.append(String.format(Locale.US, "  %-40s %s%n", "battery preheating (#69)", NagService.preheatLine()));
+            // issue #69: everything battery / temperature / heating the car will answer (reads only).
+            // Compare a report sent while the battery preheats or charges with one sent cold.
+            top.append(String.format(Locale.US, "  battery probe (#69), %s%n",
+                    NagService.plugged ? "plugged in" : "not plugged in"));
+            for (String l : adas.batteryProbe()) top.append("    ").append(l).append('\n');
+            // #69: the car's update service, the one place another app finds the average battery
+            // temperature (getBatteryTemp(0)). Reads only, never starts the service.
+            top.append("  battery temp, update service (#69)\n");
+            for (String l : OtaRead.lines(c)) top.append("    ").append(l).append('\n');
+            // #57: the Shark's terrain modes all read 0 as a drive mode. Send one report in each
+            // (Normal, Sand, Snow, Mud, Mountain) and compare these (reads only).
+            top.append(String.format(Locale.US, "  terrain probe (#57), drive mode %s%n", adas.driveMode()));
+            for (String l : adas.terrainProbe()) top.append("    ").append(l).append('\n');
             // issue #53: which wheels drive. 3 on the owner's rear-drive car; what an all-wheel-drive
             // car answers is not known yet, and its Live page goes by it
             int dc = adas.driveConfig();
@@ -221,6 +245,12 @@ final class CarReport {
         int nav = android.provider.Settings.Global.getInt(c.getContentResolver(), Live.NAV_MODE_KEY, Integer.MIN_VALUE);
         String navWord = Live.navWord(nav);
         top.append(String.format(Locale.US, "  %-40s %s%n", "Live on the dash", NagService.dashState(c)));
+        // how smoothly the head unit draws it: frames while the needle moved, and the late ones
+        int fr = LiveDash.Face.frames, sl = LiveDash.Face.slow;
+        top.append(String.format(Locale.US, "  %-40s %d moving, %d late (%s), worst %d ms%n", "dash frames since app start",
+                fr, sl, fr == 0 ? "-" : Math.round(100f * sl / fr) + "%", LiveDash.Face.worstMs));
+        // how often the car really changes its power number while moving (the dash asks 10x a second)
+        top.append(String.format(Locale.US, "  %-40s %s%n", "dash power reading", PowerCadence.DASH.line()));
         top.append(String.format(Locale.US, "  %-40s %s / %s%s%n", "dash: map shown / navigation display",
                 ans(android.provider.Settings.Global.getInt(c.getContentResolver(), NagService.FOCUS_KEY, Integer.MIN_VALUE)),
                 ans(nav), navWord.isEmpty() ? "" : " (" + navWord + ")"));

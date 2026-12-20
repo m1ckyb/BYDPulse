@@ -143,6 +143,7 @@ public class NagService extends Service implements DmsClient.Listener {
     static void switchDriver(Context c, int n, String why) {
         Context app = c.getApplicationContext();
         List<String> before = kept(app);
+        boolean dashBefore = dashWanted(app);
         if (!Drivers.swapTo(app, n)) return;
         Log.w(TAG, "driver " + n + " (" + why + ")");
         NagService s = self;
@@ -153,7 +154,7 @@ public class NagService extends Service implements DmsClient.Listener {
             sync(app);
             return;
         }
-        s.driverSwitched(before, n);
+        s.driverSwitched(before, dashBefore, n);
     }
 
     /** Show colour preset presetIdx on the cabin's ambient lights (Edit drivers preview, Save,
@@ -220,7 +221,7 @@ public class NagService extends Service implements DmsClient.Listener {
         Drivers.removeSecond(app);
     }
 
-    private void driverSwitched(List<String> before, final int n) {
+    private void driverSwitched(List<String> before, final boolean dashBefore, final int n) {
         List<String> after = kept(this);
         List<String> on = new ArrayList<>(), off = new ArrayList<>();
         for (String x : NAGS) {
@@ -231,6 +232,14 @@ public class NagService extends Service implements DmsClient.Listener {
         // Same as each driver flipping their own Keep off switches: off now, or back on.
         if (!off.isEmpty()) apply(off, true, "driver " + n, false);
         if (!on.isEmpty()) apply(on, false, "driver " + n, false);
+        final boolean dashAfter = dashWanted(this);
+        if (dashAfter != dashBefore) {
+            Log.w(TAG, "dash: driver " + n + " -> " + (dashAfter ? "wanted" : "not wanted"));
+            if (dashAfter) dashTriedAt = SystemClock.elapsedRealtime() - DASH_RETRY_MS;
+            h.removeCallbacks(dashLoop);
+            h.post(dashLoop);
+            h.post(dashAfter ? () -> navFull("driver " + n) : this::navBack);
+        }
         h.post(() -> {
             lastBadge = -2;
             badge();
@@ -438,7 +447,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 || AdbRescue.isKeepWifiEnabled(c)
                 || SteeringKeys.isEnabled(c)
                 || keepWifiOn(c) || tripsOn(c) || openOn(c) || Drivers.two(c)
-                || p.getBoolean(KEY_LIVE_DASH, false) || p.getBoolean(KEY_LIVE_MINI, false);
+                || p.getBoolean(KEY_LIVE_DASH, false) || p.getBoolean(KEY_LIVE_MINI, false)
+                || ShareClient.dailyOn(c);
     }
 
     // ---- Trips: copies of the car's own trip counters (see Trips). No extra polling: one
@@ -509,6 +519,9 @@ public class NagService extends Service implements DmsClient.Listener {
     static volatile float chargeKw = Float.NaN;
     static volatile int chargeRestMin = -1;
     static volatile boolean chargeDone;
+    /** elapsedRealtime the car was last seen charging (plugged in and state 1); 0 not this run
+     *  (DailyReport). A time, not a flag: a flag would stay set after the car stops answering. */
+    static volatile long chargingAt;
     private int lastPlug;
     /** The last look was over what AC can do / over what the standard battery can take. */
     private boolean wasOverAc, wasBigKw;
@@ -524,6 +537,7 @@ public class NagService extends Service implements DmsClient.Listener {
     /** On the handler thread. */
     private void tripTick() {
         ShareClient.tick(this);   // a finished battery test waiting to be shared (does nothing otherwise)
+        ShareClient.dailyTick(this);   // a tester's car report while driving, only if the owner turned that on
         if (!tripsOn(this) || !adas.isReady()) return;
         if (!trackerLoaded) {
             trackerLoaded = true;
@@ -562,6 +576,7 @@ public class NagService extends Service implements DmsClient.Listener {
         lastPlug = plugged ? plug : 0;
         if (!plugged) dcStamped = false;
         boolean chargingNow = plugged && ch[3] == 1;
+        if (chargingNow) chargingAt = SystemClock.elapsedRealtime();
         if (chargeWatch == null) {
             chargeWatch = Trips.ChargeWatch.load(getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getString(Trips.KEY_CHARGES_SEEN, ""));
@@ -825,6 +840,7 @@ public class NagService extends Service implements DmsClient.Listener {
         installCrashHook(this);
         Lang.apply(this);
         loadDmsMode(this);
+        Trips.use24Hour = isTime24h(this);
         if (justUpdated(this)) Log.w(TAG, "first run after an install: the car being on now is not a start");
         new java.io.File(getFilesDir(), OLD_TICKS_FILE).delete();
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -855,6 +871,8 @@ public class NagService extends Service implements DmsClient.Listener {
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION);
         registerReceiver(wake, f);
+        // BYD's pull-down panel (PanelCover): the mini window steps aside while it's down
+        registerReceiver(panelRx, new IntentFilter(PanelCover.ACTION), null, h);
 
         quick = new QuickButton(this, new QuickButton.Action() {
             @Override
@@ -877,6 +895,7 @@ public class NagService extends Service implements DmsClient.Listener {
         h.postDelayed(energyLoop, 5_000);
         if (dashWanted(this)) h.postDelayed(dashLoop, 3_000);
         if (miniWanted(this)) h.postDelayed(miniLoop, 3_000);
+        h.postDelayed(preheatLoop, 4_000);
         h.post(this::navAfterRestart);
     }
 
@@ -899,6 +918,8 @@ public class NagService extends Service implements DmsClient.Listener {
     private static final long MINI_MS = 500;
     private LiveMini mini;
     private int miniTicks;
+    /** The drive mode as the mini window last read it (every 2 s). */
+    private int miniMode = Integer.MIN_VALUE;
     private float[] miniCharge;
     private float miniRecent = Float.NaN;
     private boolean miniFailed;
@@ -978,11 +999,18 @@ public class NagService extends Service implements DmsClient.Listener {
             }
             final LiveMini.Data d = new LiveMini.Data();
             d.ps = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(Live.KEY_PS, false);
+            d.style = dashStyle(NagService.this);
+            // its own reading: dashMode only moves while Live on the dash is on, and with the dash
+            // switched off it kept the last mode for good (pama84, #53, 19 Dec: always Sport)
+            d.mode = miniMode != Integer.MIN_VALUE ? miniMode : energyMode;
+            d.awd = Live.awd(dashDrive, dashMotor, Live.drive.peakOut);
             try {
                 if (adas.isReady()) {
-                    d.kw = Live.drive(adas.power());
+                    d.kw = Live.drive(adas.powerShared());
                     if (miniTicks++ % 4 == 0 || miniCharge == null) {
                         miniCharge = adas.readCharge();
+                        miniMode = adas.driveMode();
+                        d.mode = miniMode != Integer.MIN_VALUE ? miniMode : energyMode;
                         float[] l = adas.readLive();
                         miniRecent = l == null ? Float.NaN : l[2];
                     }
@@ -1008,7 +1036,7 @@ public class NagService extends Service implements DmsClient.Listener {
             // from the main screen to Live doesn't flash it up in between.
             long nowEl = SystemClock.elapsedRealtime();
             if (uiOpen || liveOpen) appSeenAt = nowEl;
-            boolean off = nowEl - appSeenAt < 1_000;
+            boolean off = nowEl - appSeenAt < 1_000 || panel.down(nowEl);
             if (!off && miniHomeOnly(NagService.this)) {
                 if (foreground == null) foreground = new Foreground(NagService.this);
                 if (!foreground.allowed()) askUsage();
@@ -1037,7 +1065,7 @@ public class NagService extends Service implements DmsClient.Listener {
     // ---- Live on the dash (#53, test): see LiveDash. Four readings a second while it's wanted;
     // it comes down by itself when the car stops answering for 10 s, and goes back up after.
     static final String KEY_LIVE_DASH = "live_dash";
-    private static final long DASH_MS = 250, DASH_LOST_MS = 10_000, DASH_RETRY_MS = 10_000;
+    private static final long DASH_MS = 100, DASH_LOST_MS = 10_000, DASH_RETRY_MS = 10_000;
     private LiveDash dash;
     private float dashPer100 = Float.NaN;
     /** Which map the dash is showing for navigation: 0 none (BYD's map, no route), 1 BYD's own
@@ -1062,6 +1090,73 @@ public class NagService extends Service implements DmsClient.Listener {
     private long dashOkAt = -1;
     /** Written on the main thread (where the window lives), read by the loop. */
     private volatile long dashTriedAt = -DASH_RETRY_MS;
+
+    /** #53: on two EU cars the dash's map area stays empty until BYD's navigation has been
+     *  opened on the screen once, though it's running and the display is on Full (car report
+     *  EGPQ5R, 18 Dec). With this on, each start opens it for a moment and goes back. Off by
+     *  default: the owner's car doesn't need it. */
+    static final String KEY_NAV_WAKE = "live_dash_open_nav";   // not live_dash_nav_*: SettingsFile skips those
+    /** BYD navigation's own screen (as Open at start picks it on the EU cars). */
+    static final String BYD_NAV_MAIN = "com.neusoft.na.navigation/com.neusoft.na.mots.MainActivity";
+    static final long NAV_WAKE_AFTER_MS = 4_000, NAV_WAKE_SHOWN_MS = 3_000;
+
+    static boolean navWakeOn(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_NAV_WAKE, false);
+    }
+
+    static void setNavWake(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_NAV_WAKE, on).apply();
+        Log.w(TAG, "dash: open BYD navigation at start " + on);
+    }
+
+    /** Open BYD navigation for a moment, then put back what was in front. Steps back for
+     *  CarPlay / Android Auto and when the map's already up. Not on the main thread. */
+    static void navWake(Context c) {
+        AdbLocal a = null;
+        String what;
+        try {
+            a = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(c.getApplicationContext()), "naglab@sealion7", 3000,
+                    false, 10_000, () -> { });
+            String before = a.shell(AutoOpen.RESUMED);
+            String prev = AutoOpen.resumedComponent(before);
+            if (AutoOpen.phoneOnScreen(before)) {
+                what = "left it, CarPlay / Android Auto on screen";
+            } else if (prev != null && prev.startsWith(BYD_NAV + "/")) {
+                what = "already in front";
+            } else if (AutoOpen.amFailed(a.shell(AutoOpen.start(BYD_NAV_MAIN, AutoOpen.FULLSCREEN)))) {
+                what = "the car didn't open it";
+            } else {
+                Thread.sleep(NAV_WAKE_SHOWN_MS);
+                String now = AutoOpen.resumedComponent(a.shell(AutoOpen.RESUMED));
+                if (now != null && !now.startsWith(BYD_NAV + "/")) {
+                    what = "opened, " + now + " came up over it";   // Open at start got there first
+                } else if (prev != null && !AutoOpen.amFailed(a.shell(AutoOpen.start(prev, AutoOpen.FULLSCREEN)))) {
+                    what = "opened, back to " + prev;
+                } else {
+                    a.shell(AutoOpen.HOME);
+                    what = "opened, back to the home screen";
+                }
+            }
+        } catch (Throwable t) {
+            what = "couldn't (" + t.getClass().getSimpleName() + ")";
+        } finally {
+            if (a != null) {
+                try {
+                    a.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        event(c, "dash at start: BYD navigation " + what);
+    }
+
+    /** The look for the dash and the mini window (DashStyle). The Look page isn't offered (one
+     *  gauge replaced the layouts, 19 Dec), so this is the one design whatever a setting saved
+     *  by an earlier trial build or carried in a settings backup says: with no page there'd be
+     *  no way to change it back. To offer Look again, read DashStyle.KEY_* here. */
+    static DashStyle dashStyle(Context c) {
+        return DashStyle.DEFAULT;
+    }
 
     static boolean dashWanted(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_LIVE_DASH, false);
@@ -1225,8 +1320,10 @@ public class NagService extends Service implements DmsClient.Listener {
             final LiveDash.Data d = new LiveDash.Data();
             try {
                 if (adas.isReady()) {
-                    d.power = Live.drive(adas.power());
-                    if (dashTicks++ % 8 == 0) {
+                    d.power = Live.drive(adas.powerShared());
+                    long tNow = SystemClock.elapsedRealtime();
+                    PowerCadence.DASH.record(tNow, d.power);   // how often the car moves it
+                    if (dashTicks++ % 20 == 0) {   // every 2 s
                         dashMode = adas.driveMode();
                         dashRegen = adas.regenLevel();
                         dashReal = live == null ? -1 : realRangeKm(NagService.this);
@@ -1240,7 +1337,7 @@ public class NagService extends Service implements DmsClient.Listener {
             } catch (Throwable t) {
                 Log.w(TAG, "dash read: " + t);
             }
-            if (dashTicks % 4 == 1) {
+            if (dashTicks % 10 == 1) {
                 int f = android.provider.Settings.Global.getInt(getContentResolver(), FOCUS_KEY, 0);
                 if (f != dashFocus) Log.w(TAG, "dash: map focus " + dashFocus + " -> " + f);
                 dashFocus = f;
@@ -1268,7 +1365,9 @@ public class NagService extends Service implements DmsClient.Listener {
             }
             d.awd = Live.awd(dashDrive, dashMotor, d.peakOut);
             d.ps = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(Live.KEY_PS, false);
+            d.style = dashStyle(NagService.this);
             d.back = Live.drive.backPct();
+            d.preheat = preheatShown;
             final boolean up = dashCarOk && dashFocus <= 1;
             final boolean retry = now - dashTriedAt >= DASH_RETRY_MS;
             mainH.post(() -> {
@@ -1293,11 +1392,131 @@ public class NagService extends Service implements DmsClient.Listener {
             h.postDelayed(this, DASH_MS);
         }
     };
+
+    // ---- Battery preheating on the dash (#69, Preheat): read every 2 s whenever the service
+    // runs. In the instrument when Live on the dash is up, else a pill of its own (PreheatChip),
+    // and only while it's warming or just done.
+    private static final long PREHEAT_MS = 2_000;
+    private final Preheat preheat = new Preheat();
+    private volatile int preheatShown = Preheat.NONE;
+    private int preheatRaw = Integer.MIN_VALUE;
+    private PreheatChip chip;
+    /** A look at the sign on the dash without warming the battery (tester, see previewPreheat). */
+    private static volatile int previewState = Preheat.NONE;
+    private static volatile long previewUntil;
+
+    /** Shows the sign for 60 s as if the car said so (MainActivity extra "preheat": 1 warming,
+     *  2 ready), so it can be checked on the dash parked. Shows only: nothing goes to the car. */
+    static void previewPreheat(int state) {
+        previewState = state == Preheat.WARMING || state == Preheat.READY ? state : Preheat.NONE;
+        previewUntil = SystemClock.elapsedRealtime() + 60_000;
+        NagService s = self;
+        if (s != null) {
+            s.h.removeCallbacks(s.preheatLoop);
+            s.h.post(s.preheatLoop);
+        }
+    }
+
+    /** For the car report: the raw reading and what the dash shows. */
+    static String preheatLine() {
+        NagService s = self;
+        if (s == null) return "service not running";
+        int raw = s.preheatRaw;
+        return (raw == Integer.MIN_VALUE ? "no answer" : String.valueOf(raw)) + " (BYD: 0/3 off, 1 heating, 2 done), dash shows "
+                + (s.preheatShown == Preheat.WARMING ? "warming" : s.preheatShown == Preheat.READY ? "ready" : "nothing")
+                + (s.chip != null && s.chip.why != null ? ", pill: " + s.chip.why : "")
+                + "; switch " + (s.adas.hasPreheatSwitch() ? "on this car" : "not on this car")
+                + ", needed reading " + s.adas.preheatAllow() + " (BYD: 0 may preheat, 1 not needed)";
+    }
+
+    private final Runnable preheatLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            int raw = Integer.MIN_VALUE;
+            try {
+                if (adas.isReady()) raw = adas.readBody("getChargePreheatState");
+            } catch (Throwable t) {
+                Log.w(TAG, "preheat read: " + t);
+            }
+            long now = SystemClock.elapsedRealtime();
+            if (raw != preheatRaw) Log.w(TAG, "preheat: car reads " + raw);
+            preheatRaw = raw;
+            int s = preheat.update(raw, now);
+            if (now < previewUntil) s = previewState;
+            if (s != preheatShown) {
+                event(NagService.this, "battery preheat on the dash: "
+                        + (s == Preheat.WARMING ? "warming" : s == Preheat.READY ? "ready" : "gone") + " (car reads " + raw + ")");
+            }
+            preheatShown = s;
+            final int show = s;
+            mainH.post(() -> {
+                if (!running) return;
+                boolean inGauge = dash != null && dash.showing();
+                if (chip == null) chip = new PreheatChip(NagService.this);
+                chip.set(inGauge ? Preheat.NONE : show);
+            });
+            h.postDelayed(this, PREHEAT_MS);
+        }
+    };
+
+    /** The Live page's preheat button (PreheatControl): sends BYD's switch value, then reads the
+     *  car back for up to CONFIRM_MS and puts what happened in the event log. Calls done() on
+     *  the main thread with whether it took. Not on the main thread itself. */
+    static void sendPreheat(Context c, int action, java.util.function.Consumer<Boolean> done) {
+        NagService s = self;
+        int v = PreheatControl.send(action);
+        if (s == null || v == 0 || !s.adas.isReady()) {
+            if (done != null) onMain(() -> done.accept(false));
+            return;
+        }
+        // its own thread: the read-back waits up to CONFIRM_MS, and the service's thread draws the dash
+        new Thread(() -> {
+            int allow = s.adas.preheatAllow(), before = s.adas.preheatState();
+            s.adas.setPreheat(v);
+            long t0 = SystemClock.elapsedRealtime();
+            int now = before;
+            while (SystemClock.elapsedRealtime() - t0 < PreheatControl.CONFIRM_MS) {
+                SystemClock.sleep(1_000);
+                now = s.adas.preheatState();
+                if (PreheatControl.took(action, now)) break;
+            }
+            boolean ok = PreheatControl.took(action, now);
+            event(s, "battery preheat " + (v == 1 ? "on" : "off") + " from the Live page: car read " + before + " (needed "
+                    + allow + "), now " + now + (ok ? "" : ", didn't take") + " after "
+                    + (SystemClock.elapsedRealtime() - t0) / 1000 + " s");
+            s.h.removeCallbacks(s.preheatLoop);
+            s.h.post(s.preheatLoop);   // the dash sign at once, not at the next read
+            if (done != null) s.mainH.post(() -> done.accept(ok));
+        }, "naglab-preheat").start();
+    }
+
+    private static void onMain(Runnable r) {
+        new Handler(android.os.Looper.getMainLooper()).post(r);
+    }
+
+    // ---- BYD's pull-down panel (#53, PanelCover)
+    private final PanelCover panel = new PanelCover();
+    private final android.content.BroadcastReceiver panelRx = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            boolean open = i.getBooleanExtra(PanelCover.EXPANDED, false);
+            panel.panel(open, SystemClock.elapsedRealtime());
+            Log.w(TAG, "BYD panel " + (open ? "down" : "up"));
+            if (miniWanted(NagService.this)) {   // at once, not at the next half-second tick
+                h.removeCallbacks(miniLoop);
+                h.post(miniLoop);
+            }
+        }
+    };
+
     // ---- Live (#53): this drive's energy and the by-mode totals. Once a second while the car is
     // in D or R or moving (one call: getEnginePower); every 10 s otherwise (gear and speed).
     static final String KEY_LIVE_STATS = "live_stats";
     private static final long ENERGY_DRIVING_MS = 1_000, ENERGY_PARKED_MS = 10_000, ENERGY_SAVE_MS = 15_000;
     private int energyMode = Integer.MIN_VALUE, energyRegen = Integer.MIN_VALUE, energyTicks;
+    /** elapsedRealtime the car was last seen in D or R or moving; 0 not this run (DailyReport). */
+    static volatile long drivenAt;
     private long energySavedAt;
     private int prevTowGear = -1;
     private long lastTowReverseMuteMs;
@@ -1313,8 +1532,10 @@ public class NagService extends Service implements DmsClient.Listener {
                     int gear = adas.gear();
                     pulseGear = gear;
                     boolean towRadar = isTowRadarMuteOn(NagService.this);
-                    if (towRadar) {
+                    if (towRadar || PetModeActivity.active) {
                         next = ENERGY_DRIVING_MS;
+                    }
+                    if (towRadar) {
                         if (gear == 2 && prevTowGear != 2 && now - lastTowReverseMuteMs >= 4_000L) {
                             lastTowReverseMuteMs = now;
                             h.postDelayed(() -> {
@@ -1337,11 +1558,12 @@ public class NagService extends Service implements DmsClient.Listener {
                     prevTowGear = gear;
                     boolean driving = gear == 2 || gear == 4 || (!Float.isNaN(speed) && speed >= 1);
                     if (driving) {
+                        drivenAt = now;
                         if (energyTicks++ % 5 == 0) {
                             energyMode = adas.driveMode();
                             energyRegen = adas.regenLevel();
                         }
-                        Live.drive.add(Live.drive(adas.power()), speed, energyMode, energyRegen, now);
+                        Live.drive.add(Live.drive(adas.powerShared()), speed, energyMode, energyRegen, now);
                         next = ENERGY_DRIVING_MS;
                     } else {
                         Live.drive.add(0f, 0f, energyMode, energyRegen, now);
@@ -2168,6 +2390,9 @@ public class NagService extends Service implements DmsClient.Listener {
         // #53: on two EU cars the picture only shows once BYD's navigation has been opened.
         // Whether it was running a little into each start goes in the event log (car report).
         final Context app = getApplicationContext();
+        if (navWakeOn(this) && !justUpdated(this)) {
+            h.postDelayed(() -> new Thread(() -> navWake(app), "naglab-navwake").start(), NAV_WAKE_AFTER_MS);
+        }
         h.postDelayed(() -> new Thread(() -> event(app, "dash at start: BYD navigation " + bydNavState(app)
                 + ", map shown " + android.provider.Settings.Global.getInt(app.getContentResolver(), FOCUS_KEY, Integer.MIN_VALUE)
                 + ", navigation display " + navNowOf(app)), "naglab-navcheck").start(), 8_000);
@@ -2451,7 +2676,7 @@ public class NagService extends Service implements DmsClient.Listener {
      */
     private boolean applyDriveInPark(String why) {
         boolean two = Drivers.two(this);
-        int mode = drivePick(this, KEY_DRIVE_MODE), regen = drivePick(this, KEY_REGEN),
+        int mode = Trips.CAR.driveModes ? drivePick(this, KEY_DRIVE_MODE) : DriverKeys.LEAVE, regen = drivePick(this, KEY_REGEN),
                 steer = drivePick(this, KEY_STEER_FEEL), brake = drivePick(this, KEY_BRAKE_FEEL);
         if (!two || (mode == DriverKeys.LEAVE && regen == DriverKeys.LEAVE && steer == DriverKeys.LEAVE
                 && brake == DriverKeys.LEAVE)) return true;
@@ -2890,6 +3115,19 @@ public class NagService extends Service implements DmsClient.Listener {
     static volatile boolean pulseVisible;
     static volatile PulseFeatures.Telemetry pulseTelemetry;
     static volatile int pulseGear = -1;
+    static final String KEY_TIME_24H = "pulse_time_24h";
+
+    /** BYD Pulse 24-hour time preference (default ON). */
+    static boolean isTime24h(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_TIME_24H, true);
+    }
+
+    static void setTime24h(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_TIME_24H, on).apply();
+        Trips.use24Hour = on;
+        tripsVersion++;
+    }
+
     static volatile boolean pulseTowModeOn;
     static volatile boolean pulseTowRadarMute;
 
@@ -2977,6 +3215,85 @@ public class NagService extends Service implements DmsClient.Listener {
                 Log.w(TAG, "pulse: hill control -> " + (on ? "ON" : "OFF")
                         + " (reply=" + r + ", read-back=" + t.hillControl + ")");
             }, 900L);
+        });
+    }
+
+    private static void pulseRefreshAfter(final NagService s, final String label, final int reply) {
+        busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + 2500);
+        s.h.postDelayed(() -> {
+            if (!s.adas.isReady()) return;
+            pulseTelemetry = s.adas.readPulseTelemetry();
+            Log.w(TAG, "pulse: " + label + " (reply=" + reply + ")");
+        }, 900L);
+    }
+
+    static void pulseSetWirelessCharging(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setWirelessCharging(on);
+            pulseRefreshAfter(s, "wireless charging -> " + (on ? "ON" : "OFF"), r);
+        });
+    }
+
+    static void pulseToggleAc(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = on ? s.adas.acOn() : s.adas.acStop();
+            pulseRefreshAfter(s, "A/C -> " + (on ? "ON" : "OFF"), r);
+        });
+    }
+
+    static void pulseSetDefrostFront(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setDefrostFront(on);
+            pulseRefreshAfter(s, "front defrost -> " + (on ? "ON" : "OFF"), r);
+        });
+    }
+
+    static void pulseSetDefrostRear(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setDefrostRear(on);
+            pulseRefreshAfter(s, "rear defrost -> " + (on ? "ON" : "OFF"), r);
+        });
+    }
+
+    static void pulseSetAcCycle(final Context c, final boolean recirc) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setAcCycleMode(recirc);
+            pulseRefreshAfter(s, "recirc -> " + (recirc ? "IN" : "OUT"), r);
+        });
+    }
+
+    static void pulseSetAcWindLevel(final Context c, final int level) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setAcWindLevel(level);
+            pulseRefreshAfter(s, "fan level -> " + level, r);
+        });
+    }
+
+    static void pulseSetAcWindMode(final Context c, final int mode) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setAcWindMode(mode);
+            pulseRefreshAfter(s, "wind mode -> " + mode, r);
         });
     }
     private static long lastTailgateMs;
@@ -3319,7 +3636,7 @@ public class NagService extends Service implements DmsClient.Listener {
     }
 
     static boolean openOn(Context c) {
-        return openPick(c, true) != null || openMediaPick(c) != null;
+        return openPick(c, true) != null || openMediaPick(c) != null || openMedia2Pick(c) != null;
     }
 
     static void setOpenPick(Context c, String first, String second) {
@@ -3390,11 +3707,28 @@ public class NagService extends Service implements DmsClient.Listener {
         sync(c);
     }
 
+    static String openMedia2Pick(Context c) {
+        String s = c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(AutoOpen.KEY_MEDIA_2, null);
+        return s != null && AutoOpen.validComponent(s) ? s : null;
+    }
+
+    static void setOpenMedia2Pick(Context c, String comp) {
+        SharedPreferences.Editor e = c.getSharedPreferences(PREFS, MODE_PRIVATE).edit();
+        if (comp != null && AutoOpen.validComponent(comp)) e.putString(AutoOpen.KEY_MEDIA_2, comp);
+        else e.remove(AutoOpen.KEY_MEDIA_2);
+        e.apply();
+        openDone = true;
+        sync(c);
+    }
+
     static void runOpen(final Context ctx, final boolean atStart, final Opened cb) {
         final Context c = ctx.getApplicationContext();
         final String first = openPick(c, true), second = openPick(c, false);
-        final String media = openMediaPick(c);
-        if (first == null && media == null) return;
+        final List<String> bgApps = new ArrayList<>();
+        String m1 = openMediaPick(c), m2 = openMedia2Pick(c);
+        if (m1 != null) bgApps.add(m1);
+        if (m2 != null && !m2.equals(m1)) bgApps.add(m2);
+        if (first == null && bgApps.isEmpty()) return;
         new Thread(() -> {
             String words = "";
             AdbLocal adb = null;
@@ -3420,21 +3754,26 @@ public class NagService extends Service implements DmsClient.Listener {
                     log.append("# phone projection on screen, leaving it\n");
                     words = AutoOpener.Result.SKIPPED.shown();
                 } else {
-                    if (media != null) {
-                        if (MediaWake.trySilentPlay(c, AutoOpen.pkg(media), 4_000)) {
-                            log.append("# background resume via MediaBrowserService (").append(AutoOpen.pkg(media)).append(")\n");
-                            words = Words.t("svc_open_resumed");
+                    boolean openedVisibleBg = false;
+                    for (String bg : bgApps) {
+                        if (MediaWake.trySilentPlay(c, AutoOpen.pkg(bg), 4_000)) {
+                            log.append("# background resume via MediaBrowserService (").append(AutoOpen.pkg(bg)).append(")\n");
+                            if (words.isEmpty()) words = Words.t("svc_open_resumed");
                         } else {
                             AutoOpener mop = new AutoOpener(a::shell, Thread::sleep);
-                            AutoOpener.Result mr = mop.open(media, null, atStart);
+                            AutoOpener.Result mr = mop.open(bg, null, atStart);
                             log.append(mop.log);
-                            if (mr == AutoOpener.Result.OPENED || (mr == AutoOpener.Result.FAILED && openDirect(c, media))) {
+                            if (mr == AutoOpener.Result.OPENED || (mr == AutoOpener.Result.FAILED && openDirect(c, bg))) {
                                 Thread.sleep(4_000);
-                                if (first == null) a.shell(AutoOpen.HOME);
-                                log.append("# opened background app").append(first == null ? " and returned to Home\n" : "\n");
-                                words = first == null ? Words.t("svc_open_opened_home") : Words.t("svc_open_background_opened");
+                                openedVisibleBg = true;
+                                log.append("# opened background app (").append(AutoOpen.pkg(bg)).append(")\n");
                             }
                         }
+                    }
+                    if (openedVisibleBg) {
+                        if (first == null) a.shell(AutoOpen.HOME);
+                        log.append("# background apps ready").append(first == null ? ", returned to Home\n" : "\n");
+                        words = first == null ? Words.t("svc_open_opened_home") : Words.t("svc_open_background_opened");
                     }
                     if (first != null) {
                         AutoOpener op = new AutoOpener(a::shell, Thread::sleep);
@@ -3452,9 +3791,11 @@ public class NagService extends Service implements DmsClient.Listener {
                 }
             } catch (Throwable t) {
                 log.append("# ").append(t).append('\n');
-                if (media != null && MediaWake.trySilentPlay(c, AutoOpen.pkg(media), 4_000)) {
-                    log.append("# background resume via MediaBrowserService (no ADB)\n");
-                    words = Words.t("svc_open_resumed");
+                for (String bg : bgApps) {
+                    if (MediaWake.trySilentPlay(c, AutoOpen.pkg(bg), 4_000)) {
+                        log.append("# background resume via MediaBrowserService (no ADB, ").append(AutoOpen.pkg(bg)).append(")\n");
+                        words = Words.t("svc_open_resumed");
+                    }
                 }
                 if (first != null) {
                     String openWords;
@@ -3913,8 +4254,10 @@ public class NagService extends Service implements DmsClient.Listener {
         if (mini != null) mini.hide();
         quick.hide();
         if (drivers != null) drivers.hide();
+        if (chip != null) chip.hide();
         try {
             unregisterReceiver(wake);
+            unregisterReceiver(panelRx);
         } catch (Throwable ignored) {
         }
         h.removeCallbacksAndMessages(null);

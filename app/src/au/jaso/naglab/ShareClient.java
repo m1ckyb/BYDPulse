@@ -229,6 +229,94 @@ final class ShareClient {
         return code == null ? "" : code;
     }
 
+    // ---- Daily car report (DailyReport): only after the owner turned it on, for 7 days.
+
+    private static volatile boolean dailyBusy;
+    private static volatile long dailyTry;
+    /** elapsedRealtime of the first poll in this run of the app (BYD stops it at every car off). */
+    private static long dailyUpSince;
+
+    static boolean dailyOn(Context c) {
+        return DailyReport.on(prefs(c).getLong(DailyReport.KEY_UNTIL, 0), System.currentTimeMillis());
+    }
+
+    /** Switch it on to the end of the 7th day (a new tester id each time), or off now. */
+    static void setDaily(Context c, boolean on) {
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor e = prefs(c).edit().putBoolean(DailyReport.KEY_ASKED, true);
+        if (on) {
+            e.putLong(DailyReport.KEY_START, now)
+                    .putLong(DailyReport.KEY_UNTIL, DailyReport.untilFor(now, java.util.TimeZone.getDefault()))
+                    .putString(DailyReport.KEY_ID, DailyReport.newId(new java.util.Random()))
+                    .putInt(DailyReport.KEY_PER_DAY, DailyReport.PER_DAY)   // said yes to "up to 4 a day"
+                    .remove(DailyReport.KEY_DAY).remove(DailyReport.KEY_COUNT).remove(DailyReport.KEY_LAST)
+                    .remove(DailyReport.KEY_CODES);
+            dailyTry = 0;
+        } else {
+            e.remove(DailyReport.KEY_UNTIL);
+        }
+        e.commit();
+        Log.w(NagService.TAG, "daily report: " + (on ? "on for " + DailyReport.DAYS + " days" : "off"));
+    }
+
+    /** {until, last code or null} for the screen. */
+    static Object[] dailyState(Context c) {
+        SharedPreferences p = prefs(c);
+        return new Object[]{p.getLong(DailyReport.KEY_UNTIL, 0), DailyReport.lastCode(p.getString(DailyReport.KEY_CODES, ""))};
+    }
+
+    /** From the service's poll: sends a report when one is due. Cheap when off. */
+    static void dailyTick(Context ctx) {
+        long up = android.os.SystemClock.elapsedRealtime();
+        if (dailyUpSince == 0) dailyUpSince = up;
+        final Context c = ctx.getApplicationContext();
+        final SharedPreferences p = prefs(c);
+        final long now = System.currentTimeMillis();
+        final java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        // driven, or charging: when the battery heats for a charge is what #69 wants to see.
+        // Charging as the car says it (state 1), not the plug alone: a car left plugged in
+        // after its charge, screen awake, was a parked car sending.
+        boolean driven = DailyReport.active(NagService.drivenAt, NagService.chargingAt, up);
+        final int day = p.getInt(DailyReport.KEY_DAY, 0), count = p.getInt(DailyReport.KEY_COUNT, 0);
+        final long last = p.getLong(DailyReport.KEY_LAST, 0);
+        if (!DailyReport.due(p.getLong(DailyReport.KEY_UNTIL, 0), day, count, last,
+                p.getInt(DailyReport.KEY_PER_DAY, DailyReport.PER_DAY_OLD), now, tz,
+                up - dailyUpSince, now - dailyTry, dailyBusy, driven)) return;
+        dailyBusy = true;
+        dailyTry = now;
+        final int nth = DailyReport.sentToday(day, count, now, tz) + 1;
+        // Booked first, written now: if BYD stops the app mid-send, the next start won't send it again.
+        p.edit().putInt(DailyReport.KEY_DAY, DailyReport.dayKey(now, tz)).putInt(DailyReport.KEY_COUNT, nth)
+                .putLong(DailyReport.KEY_LAST, now).commit();
+        new Thread(() -> {
+            boolean sent = false;
+            try {
+                String[] r = CarReport.make(c);
+                String full = r.length > 2 ? r[2] : r[0];
+                full = DailyReport.mark(full, DailyReport.line(p.getString(DailyReport.KEY_ID, "?"),
+                        p.getLong(DailyReport.KEY_START, now), now, tz, nth));
+                if (!dailyOn(c)) return;   // switched off while the report was being made
+                String code = sendReport(c, full);
+                if (code == null || code.isEmpty()) {
+                    Log.w(NagService.TAG, "daily report: not sent (" + (code == null ? "offline" : "refused") + "), trying later");
+                    return;
+                }
+                sent = true;
+                p.edit().putString(DailyReport.KEY_CODES, DailyReport.addCode(p.getString(DailyReport.KEY_CODES, ""), code)).commit();
+                EventLog.add(c.getFilesDir(), now, "daily report sent: " + code + " (no. " + nth + " today)");
+                Log.w(NagService.TAG, "daily report: sent, code " + code);
+            } catch (Throwable t) {
+                Log.w(NagService.TAG, "daily report: " + t);
+            } finally {
+                if (!sent) {   // hand the booking back
+                    p.edit().putInt(DailyReport.KEY_DAY, day).putInt(DailyReport.KEY_COUNT, count)
+                            .putLong(DailyReport.KEY_LAST, last).commit();
+                }
+                dailyBusy = false;
+            }
+        }, "naglab-daily").start();
+    }
+
     /** The collector's answer as text, or null if it couldn't be reached. */
     private static String post(String path, String body) {
         HttpURLConnection h = null;

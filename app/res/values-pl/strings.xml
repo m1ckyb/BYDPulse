@@ -625,6 +625,7 @@
     <string name="live_tyres">"Opony, jak na zegarach"</string>
     <string name="live_tyres_temp">"Opony, jak na zegarach · %1$d °C"</string>
     <string name="live_drive_snow">"Śnieg"</string>
+    <string name="live_drive_terrain">"Teren"</string>
     <string name="live_regen">"Odzysk"</string>
     <string name="live_power">"Moc"</string>
     <string name="live_session">"Od otwarcia ekranu"</string>
@@ -637,16 +638,44 @@
     <string name="live_dash_on">"Na zegarach"</string>
     <string name="live_top">"Maks."</string>
     <string name="live_mini_home">"Tylko ekran główny"</string>
+    <string name="live_dash_nav_wake">"Otwórz nawigację BYD przy starcie"</string>
     <string name="live_mini_solid">"Tło"</string>
     <!-- The button (and the box it opens) on the Live page with the mini window and Show on dash switches. -->
     <string name="live_settings">"Ustawienia"</string>
     <string name="live_ps_unit">"KM"</string>
     <string name="live_peak">"Szczyt"</string>
+    <string name="live_look">"Wygląd"</string>
+    <string name="live_look_layout">"Układ"</string>
+    <string name="live_look_colour">"Kolor mocy"</string>
+    <string name="live_look_regen">"Kolor odzysku"</string>
+    <string name="live_look_left">"Lewa strona"</string>
+    <string name="live_look_right">"Prawa strona"</string>
+    <string name="live_look_arc">"Łuk"</string>
+    <string name="live_look_bar">"Pasek"</string>
+    <string name="live_look_by_mode">"Wg trybu jazdy"</string>
+    <string name="live_look_white">"Biały"</string>
+    <string name="live_look_red">"Czerwony"</string>
+    <string name="live_look_blue">"Niebieski"</string>
+    <string name="live_look_green">"Zielony"</string>
+    <string name="live_look_gold">"Złoty"</string>
+    <string name="live_look_orange">"Pomarańczowy"</string>
+    <string name="live_look_distance">"Dystans"</string>
+    <string name="live_look_nothing">"Nic"</string>
+    <string name="live_look_note">"Dotknij, aby zmienić. Zegary i mini okno zmieniają się od razu."</string>
     <string name="live_mini">"Małe okno"</string>
     <string name="live_mini_on">"Małe okno wł."</string>
     <string name="live_ps_hint">"Dotknij zegara mocy: kW albo KM"</string>
     <string name="live_dash_after1">"Pojawi się po pierwszym odcinku"</string>
+    <string name="preheat_warming">"Bateria się nagrzewa"</string>
+    <string name="preheat_ready">"Bateria gotowa"</string>
+    <string name="preheat_btn">"Podgrzej baterię"</string>
+    <string name="preheat_confirm">"Dotknij ponownie, aby rozpocząć"</string>
+    <string name="preheat_stop_hint">"Bateria się nagrzewa. Dotknij, aby zatrzymać"</string>
+    <string name="preheat_not_needed">"Podgrzewanie niepotrzebne: bateria jest wystarczająco ciepła do szybkiego ładowania"</string>
+    <string name="preheat_refused">"Samochód nie rozpoczął podgrzewania"</string>
+    <string name="preheat_stopped">"Podgrzewanie zatrzymane"</string>
     <string name="live_dash_same">"Tak jak ostatnio"</string>
+    <string name="live_dash_vs">"W porównaniu z ostatnimi"</string>
     <string name="live_dash_under">"%1$s mniej niż ostatnio"</string>
     <string name="live_dash_over">"%1$s więcej niż ostatnio"</string>
     <string name="live_tab_drive">"Ta jazda"</string>
@@ -694,6 +723,16 @@
     <string name="main_report_sent_body">"Twój kod:"</string>
     <string name="main_report_sent_note">"Opublikuj ten kod ze swoim pytaniem na GitHubie lub Facebooku. Tylko twórca może otworzyć raport."</string>
     <string name="main_report_send_offline">"Nie można połączyć się z serwerem. Auto potrzebuje Wi-Fi lub własnych danych: spróbuj ponownie za minutę."</string>
+    <string name="daily_title">"Codzienny raport auta"</string>
+    <string name="daily_switch">"Do 4 dziennie przez tydzień"</string>
+    <string name="daily_sub_off">"Wyłączone. Pomaga twórcy zobaczyć, jak aplikacja działa w twoim aucie. Samo się wyłącza po 7 dniach."</string>
+    <string name="daily_sub_on">"Włączone do %1$s"</string>
+    <string name="daily_sub_last">"Włączone do %1$s · ostatni kod %2$s"</string>
+    <string name="daily_ask_title">"Pomożesz testować tę wersję?"</string>
+    <string name="daily_ask_body">"Wysyłaj raport auta do 4 razy dziennie podczas jazdy lub ładowania przez najbliższe 7 dni. To ten sam raport co Raport auta > Wyślij, żeby twórca widział, jak ta wersja testowa działa w twoim aucie."</string>
+    <string name="daily_ask_note">"Tylko twórca może czytać raporty. Są usuwane po 90 dniach i nie zawierają VIN ani lokalizacji. Samo się wyłącza po tygodniu, albo wyłącz w każdej chwili w Raport auta."</string>
+    <string name="daily_ask_no">"Nie, dziękuję"</string>
+    <string name="daily_ask_yes">"Tak, na 7 dni"</string>
     <string name="main_report_send_refused">"Serwer nie przyjął raportu. Zamiast tego opublikuj jego zdjęcie."</string>
 
     <!-- ##################### Start-up page ##################### -->
@@ -889,6 +928,7 @@
     <string name="batt_range">"%1$d km zasięgu"</string>
     <!-- first go: needs checking -->
     <string name="batt_range_real">"~%1$d km realnie"</string>
+    <string name="batt_fuel_line">"Paliwo %1$d%% · %2$d km razem"</string>
     <string name="batt_charge_complete">"Ładowanie zakończone"</string>
     <string name="batt_plugged_not_charging">"Podłączono, brak ładowania"</string>
     <string name="batt_test_running_see">"Test akumulatora w toku (zobacz zakładkę Kondycja)"</string>

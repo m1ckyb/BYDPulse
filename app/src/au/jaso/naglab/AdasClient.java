@@ -124,6 +124,8 @@ final class AdasClient {
 
     private final Context ctx;
     private volatile IBinder assist, setting, body, general, cabin, sensor, hvac, driveMode, selfstudy;
+    /** The car adapter itself, for looking up other services by name (BatteryProbe). */
+    private volatile IBinder adapterRoot;
     private volatile int driveConfigKnown;
     private boolean bound;
     /** Bumped by disconnect(): an attach thread from an older binding must not publish. */
@@ -230,6 +232,7 @@ final class AdasClient {
         synchronized (this) {
             if (gen != generation) return;      // disconnect() ran meanwhile
             if (b != null) {
+                adapterRoot = adapter;
                 assist = b;
                 setting = st;
                 body = bo;
@@ -427,7 +430,74 @@ final class AdasClient {
 
     static volatile String lastAmbientLog = "none yet";
 
+    /** Battery preheat (#69, PreheatControl): does this car have BYD's settings switch
+     *  (setChargePreheatState on ICarBodyService, numbers read from the car, writes allowed)? */
+    boolean hasPreheatSwitch() {
+        Codes c = Codes.get();
+        return body != null && c.code(c.body, "setChargePreheatState") > 0;
+    }
+
+    /** getChargePreheatAllow: 0 preheating may be switched on, 1 not needed (BYD's words). */
+    int preheatAllow() {
+        return readBody("getChargePreheatAllow");
+    }
+
+    /** getChargePreheatState: 1 heating, 2 done, 0 / 3 off. */
+    int preheatState() {
+        return readBody("getChargePreheatState");
+    }
+
+    /** setChargePreheatState: 1 on, 2 off, what BYD's own settings switch sends. Nothing else
+     *  is ever sent. The reply means nothing: read preheatState() back. */
+    int setPreheat(int v) {
+        if (v != 1 && v != 2) return Integer.MIN_VALUE;
+        Codes c = Codes.get();
+        int r = call(body, BODY_DESC, c.code(c.body, "setChargePreheatState"), "setChargePreheatState", v);
+        Log.w(TAG, "preheat: setChargePreheatState(" + v + ") reply " + r);
+        return r;
+    }
+
     /** getEnginePower alone (one call), drive +, regen -. NaN when not given. */
+    /** One power reading shared by the dash, the mini window and the energy count (all on the
+     *  service's handler thread), so they don't each ask the car: about 4 calls a second with
+     *  all of them on, not 7. A reading younger than POWER_FRESH_MS is reused. */
+    static final long POWER_FRESH_MS = 80;
+    private float powerLast = Float.NaN;
+    private long powerAt = Long.MIN_VALUE;
+
+    // #dash lag (19 Dec): the car moves getEnginePower about once a second. These might come
+    // quicker; the car report measures them (PowerCadence). Reads only.
+    private static final String CLOUD_DESC = "com.ts.lib.caradapter.cloud.ICarCloudService";
+    private volatile IBinder cloud;
+    private volatile java.util.Map<String, Integer> cloudCodes;
+
+    int readCloud(String getter) {
+        if (cloudCodes == null) {
+            try {
+                cloudCodes = DexConsts.read(new java.io.File(Codes.JAR), "Lcom/ts/lib/caradapter/cloud/ICarCloudService$Stub;");
+            } catch (Throwable t) {
+                cloudCodes = new java.util.HashMap<>();
+            }
+        }
+        IBinder root = adapterRoot;
+        if (cloud == null && root != null) cloud = sub(root, "cloud");
+        Integer code = cloudCodes.get("TRANSACTION_" + getter);
+        return code == null || !BatteryProbe.READ_OK(getter) ? Integer.MIN_VALUE : call(cloud, CLOUD_DESC, code, getter, null);
+    }
+
+    int readBody(String getter) {
+        Codes c = Codes.get();
+        return BatteryProbe.READ_OK(getter) ? call(body, BODY_DESC, c.code(c.body, getter), getter, null) : Integer.MIN_VALUE;
+    }
+
+    float powerShared() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (powerAt != Long.MIN_VALUE && now - powerAt < POWER_FRESH_MS) return powerLast;
+        powerLast = power();
+        powerAt = now;
+        return powerLast;
+    }
+
     float power() {
         Codes c = Codes.get();
         int p = call(body, BODY_DESC, c.code(c.body, "getEnginePower"), "getEnginePower", null);
@@ -655,6 +725,8 @@ final class AdasClient {
     }
 
     /** Adaptive Lights / Auto High Beam (ICarAssistAdapterService: AiDistanceLight).
+     *  Verified from BydCarSettings ActiveSafeViewModel.setIntelligentStatus:
+     *  1..3 = ON (1 standby, 2/3 active), 0 = OFF, 4/5 = fault/unavailable.
      *  Returns 1 if on, 0 if off, -1 if unreadable. */
     int adaptiveLights() {
         Codes c = Codes.get();
@@ -662,7 +734,7 @@ final class AdasClient {
                 "getAiDistanceLight2B4State", null);
         int b = call(assist, ASSIST_DESC, c.code(c.assist, "getAiDistanceLight316State"),
                 "getAiDistanceLight316State", null);
-        if (a == 1 || b == 1) return 1;
+        if ((a >= 1 && a <= 3) || (b >= 1 && b <= 3)) return 1;
         if (a >= 0 || b >= 0) return 0;
         return -1;
     }
@@ -892,6 +964,91 @@ final class AdasClient {
                 hvacCall("getAcSubBatteryTemperature", null)};
     }
 
+    /** #69: every battery / temperature / heating getter of every car adapter service in the
+     *  car's ts-framework.jar, read once, as report lines. Reads only (BatteryProbe.wanted). */
+    java.util.List<String> batteryProbe() {
+        return probe(BatteryProbe::wanted, BatteryProbe.MAX_CALLS);
+    }
+
+    /** #57: the terrain / road-surface getters, the same way. Reads only (BatteryProbe.terrain). */
+    java.util.List<String> terrainProbe() {
+        return probe(BatteryProbe::terrain, BatteryProbe.MAX_TERRAIN_CALLS);
+    }
+
+    private java.util.List<String> probe(java.util.function.Predicate<String> keep, int max) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        IBinder root = adapterRoot;
+        java.io.File jar = new java.io.File(Codes.JAR);
+        java.util.Map<String, IBinder> known = new java.util.HashMap<>();
+        known.put("assist", assist);
+        known.put("setting", setting);
+        known.put("body", body);
+        known.put("general", general);
+        known.put("cabin", cabin);
+        known.put("sensor", sensor);
+        known.put("hvac", hvac);
+        known.put("selfstudy", selfstudy);
+        java.util.Set<String> stubs = new java.util.LinkedHashSet<>();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar)) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                if (!e.getName().startsWith("classes") || !e.getName().endsWith(".dex")) continue;
+                try (java.io.InputStream in = z.getInputStream(e)) {
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0; ) bo.write(buf, 0, n);
+                    stubs.addAll(BatteryProbe.stubs(bo.toByteArray()));
+                }
+            }
+        } catch (Throwable t) {
+            out.add("can't read " + Codes.JAR + ": " + t);
+            return out;
+        }
+        int calls = 0;
+        for (String stub : stubs) {
+            String name = BatteryProbe.subName(stub), desc = BatteryProbe.iface(stub);
+            java.util.Map<String, Integer> getters;
+            try {
+                getters = BatteryProbe.getters(DexConsts.read(jar, stub), keep);
+            } catch (Throwable t) {
+                out.add(name + ": can't read its numbers (" + t.getClass().getSimpleName() + ")");
+                continue;
+            }
+            if (getters.isEmpty()) continue;   // callbacks and services with nothing on the topic
+            IBinder b = known.containsKey(name) ? known.get(name) : root == null ? null : sub(root, name);
+            String as = name;
+            // the folder name isn't always the name the adapter knows it by ("drivemode" on the
+            // Sealion 7 gave nothing, 19 Dec): try the usual other spellings once
+            for (String alt : new String[]{camel(name), name.toUpperCase(java.util.Locale.US), name + "service"}) {
+                if (b != null || root == null || alt.equals(name)) break;
+                b = sub(root, alt);
+                if (b != null) as = alt;
+            }
+            out.add(String.format(java.util.Locale.US, "%s (%s): %s, %d getters", name, desc,
+                    b == null ? "no binder" : as.equals(name) ? "attached" : "attached as " + as, getters.size()));
+            if (b == null) {   // at least the names, so we know what's there
+                out.add("  not read: " + String.join(", ", getters.keySet()));
+                continue;
+            }
+            for (java.util.Map.Entry<String, Integer> g : getters.entrySet()) {
+                if (calls++ >= max) {
+                    out.add("  ... stopped at " + max + " reads");
+                    return out;
+                }
+                out.add(String.format(java.util.Locale.US, "  %-44s %s", g.getKey(),
+                        BatteryProbe.show(call(b, desc, g.getValue(), g.getKey(), null))));
+            }
+        }
+        return out;
+    }
+
+    /** "drivemode" -> "driveMode": the camel-case guess for a service folder name. */
+    static String camel(String n) {
+        int i = n.indexOf("mode");
+        return i > 0 ? n.substring(0, i) + "Mode" + n.substring(i + 4) : n;
+    }
+
     int lockRaw() {
         Codes c = Codes.get();
         return call(body, BODY_DESC, c.code(c.body, "getDoorLockStatusRightFront"), "getDoorLockStatusRightFront", null);
@@ -936,8 +1093,15 @@ final class AdasClient {
                 c.code(c.general, "getElecDrivingRangeValue"), "getElecDrivingRangeValue", null)));
         r.bat = Trips.Reading.bat(callFloat(general, GENERAL_DESC,
                 c.code(c.general, "getEvRemainingBatteryPower"), "getEvRemainingBatteryPower"));
-        r.grid = Trips.Reading.bat(callFloat(general, GENERAL_DESC,
+        r.grid = Trips.Reading.grid(callFloat(general, GENERAL_DESC,
                 c.code(c.general, "getRemainingBatteryPower"), "getRemainingBatteryPower"));
+        if (Trips.CAR.hybrid) {
+            // Three more reads, on plug-in hybrids only: the fuel side of the range (#57).
+            int[] fu = fuelRaw();
+            r.fuelKm = Trips.Reading.fuelKm(fu[0]);
+            r.fuelPct = Trips.Reading.fuelPct(fu[1]);
+            r.allKm = Trips.Reading.fuelKm(fu[2]);
+        }
         float life = callFloat(general, GENERAL_DESC, c.code(c.general, "getTotalElecConValue"), "getTotalElecConValue");
         r.life = life > 0 && life < 100_000 ? life : Float.NaN;   // 104857.5 = no data
         r.life100 = Trips.Reading.life100(callFloat(general, GENERAL_DESC,
@@ -1188,6 +1352,146 @@ final class AdasClient {
                 "setElecBackDoorControlState", bodyCode);
     }
 
+    /** Two-int-argument binder call returning int, Integer.MIN_VALUE on failure. */
+    private static int call2(IBinder b, String desc, int code, String method, int a, int c) {
+        if (b == null || code <= 0) return Integer.MIN_VALUE;
+        Parcel d = Parcel.obtain(), r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(desc);
+            d.writeInt(a);
+            d.writeInt(c);
+            if (!b.transact(code, d, r, 0)) return Integer.MIN_VALUE;
+            r.readException();
+            return r.readInt();
+        } catch (Exception e) {
+            Log.w(TAG, "adas call2 " + method + "(" + code + ") failed: " + e);
+            return Integer.MIN_VALUE;
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
+    /** No-arg binder call returning int[], null on failure. */
+    private static int[] callIntArrayNoArg(IBinder b, String desc, int code, String method) {
+        if (b == null || code <= 0) return null;
+        Parcel d = Parcel.obtain(), r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(desc);
+            if (!b.transact(code, d, r, 0)) return null;
+            r.readException();
+            return r.createIntArray();
+        } catch (Exception e) {
+            Log.w(TAG, "adas int[]0 " + method + "(" + code + ") failed: " + e);
+            return null;
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
+    /** Wireless phone charger pad switch (ICarBodyService: 1=ON, 2/0=OFF). Returns 1=ON, 0=OFF, -1=unknown. */
+    int wirelessCharging() {
+        Codes c = Codes.get();
+        int v = call(body, BODY_DESC, c.code(c.body, "getWirelessChargingSwitchState"),
+                "getWirelessChargingSwitchState", null);
+        if (v < 0) v = call(body, BODY_DESC, c.code(c.body, "getWirelessChargingFRSwitchState"),
+                "getWirelessChargingFRSwitchState", null);
+        if (v == 1) return 1;
+        if (v == 0 || v == 2) return 0;
+        return -1;
+    }
+
+    int setWirelessCharging(boolean on) {
+        Codes c = Codes.get();
+        int val = on ? 1 : 2;
+        int r1 = call(body, BODY_DESC, c.code(c.body, "setWirelessChargingSwitchState"),
+                "setWirelessChargingSwitchState", val);
+        int frCode = c.code(c.body, "setWirelessChargingFrSwitchState");
+        if (frCode > 0) call(body, BODY_DESC, frCode, "setWirelessChargingFrSwitchState", val);
+        Log.w(TAG, "pulse: setWirelessCharging(" + val + ") reply=" + r1);
+        return r1;
+    }
+
+    /** Live PM2.5 [inside, outside] in ug/m3 via IHvacAdapterService.getPM2p5Value(), or null. */
+    int[] pm25Values() {
+        Codes c = Codes.get();
+        int[] raw = callIntArrayNoArg(hvac, HVAC_DESC, c.code(c.hvac, "getPM2p5Value"), "getPM2p5Value");
+        if (raw == null || raw.length < 2) return null;
+        int inV = (raw[0] >= 0 && raw[0] <= 999) ? raw[0] : -1;
+        int outV = (raw[1] >= 0 && raw[1] <= 999) ? raw[1] : -1;
+        return new int[]{inV, outV};
+    }
+
+    int acStop() {
+        return hvacCall("stop", 0);
+    }
+
+    /** Front defrost. Unlike rear, the TS front value is 1 = OFF, 2 = ON: BYD's own
+     *  ACManagerImpl.getAcDefrostState(1) maps TS 1 -> OFF, 2 -> ON, and setAcDefrostState
+     *  maps ON -> 2, OFF -> 1 (seen on the Sealion 7, 51.1.4.2609200.1). */
+    int defrostFront() {
+        int v = hvacCall("getAcDefrostStateFront", null);
+        return v == 2 ? 1 : v == 1 ? 0 : -1;
+    }
+
+    int setDefrostFront(boolean on) {
+        int val = on ? 2 : 1;
+        int r = hvacCall("setAcDefrostStateFront", val);
+        Log.w(TAG, "pulse: setAcDefrostStateFront(" + val + ") reply=" + r);
+        return r;
+    }
+
+    /** Rear / electric defrost. BYD's own ACManagerImpl.getAcDefrostState(2) delegates to
+     *  HvacAdapterManager.getElectricDefrostState() (1 = ON, 0 = OFF) and setAcDefrostState(0, 2, s)
+     *  maps ON -> 2, OFF -> 1 before calling HvacAdapterManager.setElectricDefrostState(val). */
+    int defrostRear() {
+        int v = hvacCall("getElectricDefrostState", null);
+        return v == 1 ? 1 : v == 0 ? 0 : -1;
+    }
+
+    int setDefrostRear(boolean on) {
+        int val = on ? 2 : 1;
+        int r = hvacCall("setElectricDefrostState", val);
+        Log.w(TAG, "pulse: setElectricDefrostState(" + val + ") reply=" + r);
+        return r;
+    }
+
+    /** Recirculation mode: 1 = Inloop (recirc), 0 = Outloop (fresh), -1 = unknown. */
+    int acCycleMode() {
+        int v = hvacCall("getAcCycleMode", null);
+        return (v == 0 || v == 1) ? v : -1;
+    }
+
+    int setAcCycleMode(boolean recirc) {
+        Codes c = Codes.get();
+        int val = recirc ? 1 : 0;
+        int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcCycleMode"), "setAcCycleMode", 0, val);
+        Log.w(TAG, "pulse: setAcCycleMode(0, " + val + ") reply=" + r);
+        return r;
+    }
+
+    int setAcWindLevel(int level) {
+        Codes c = Codes.get();
+        int lv = Math.max(1, Math.min(7, level));
+        int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcWindLevel"), "setAcWindLevel", 0, lv);
+        Log.w(TAG, "pulse: setAcWindLevel(0, " + lv + ") reply=" + r);
+        return r;
+    }
+
+    int acWindMode() {
+        int v = hvacCall("getAcWindMode", null);
+        return (v >= 1 && v <= 5) ? v : -1;
+    }
+
+    int setAcWindMode(int mode) {
+        Codes c = Codes.get();
+        int m = Math.max(1, Math.min(5, mode));
+        int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcWindMode"), "setAcWindMode", 0, m);
+        Log.w(TAG, "pulse: setAcWindMode(0, " + m + ") reply=" + r);
+        return r;
+    }
+
     /** Live traction / regen power in kW (negative = regen, positive = usage, NaN = unavailable). */
     float livePowerKw() {
         Codes c = Codes.get();
@@ -1217,6 +1521,20 @@ final class AdasClient {
         t.gear = gear();
         t.adaptiveLights = adaptiveLights();
         t.hillControl = hillControl();
+        t.wirelessCharging = wirelessCharging();
+        int[] pm = pm25Values();
+        if (pm != null) {
+            t.pm25In = pm[0];
+            t.pm25Out = pm[1];
+        }
+        int ac = acStateRaw();
+        t.acOn = ac == 1 ? 1 : ac == 2 ? 0 : -1;
+        t.defrostFront = defrostFront();
+        t.defrostRear = defrostRear();
+        t.acCycleMode = acCycleMode();
+        int wl = windLevel();
+        t.acWindLevel = (wl >= 0 && wl <= 7) ? wl : -1;
+        t.acWindMode = acWindMode();
         t.outsideTemp = outsideTemp();
         t.livePowerKw = livePowerKw();
         int mt = call(hvac, HVAC_DESC, c.code(c.hvac, "getTempratureMain"), "getTempratureMain", null);

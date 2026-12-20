@@ -10,6 +10,18 @@ public final class LiveTest {
                 "power: the car's sign as it is (lap 16 Dec: + speeding up, - slowing)");
         check("pure_drive_sport".equals(Live.modeKey(2)) && "live_drive_snow".equals(Live.modeKey(3))
                 && Live.modeKey(-1) == null && Live.modeKey(Integer.MIN_VALUE) == null, "drive mode names");
+        Trips.setCar(CarModel.SHARK_6);
+        try {
+            // The Shark 6 reads 3 in Normal (#57, 18 Dec): its numbers aren't the Sealion's, no name.
+            check("pure_drive_normal".equals(Live.modeKey(3)) && "pure_drive_eco".equals(Live.modeKey(1))
+                    && "pure_drive_sport".equals(Live.modeKey(2)) && "live_drive_terrain".equals(Live.modeKey(0))
+                    && Live.modeKey(5) == null, "Shark 6: its own numbers (#57: 3 Normal, 0 any terrain mode)");
+            check(Live.modeColor(3) == Live.modeColor(Integer.MIN_VALUE) && Live.modeColor(1) == 0xFF5ED6A9,
+                    "Shark 6: Normal in Normal's colour, not Snow's blue");
+            check(!CarModel.SHARK_6.driveModes, "Shark 6: still never written");
+        } finally {
+            Trips.setCar(CarModel.SEALION_7);
+        }
         check("pure_regen_high".equals(Live.regenKey(3)) && Live.regenKey(0) == null, "regen level names");
         Live.Stats st = new Live.Stats();
         Live.Energy e = new Live.Energy(st);

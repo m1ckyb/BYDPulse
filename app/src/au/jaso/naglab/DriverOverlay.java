@@ -35,7 +35,7 @@ import java.util.List;
  *    orange and longer when they keep a safety system off), and what a switch did.
  */
 final class DriverOverlay {
-    private static final String KEY_X = "driver_x", KEY_Y = "driver_y";
+    static final String KEY_X = "driver_x", KEY_Y = "driver_y";
     private static final int SIZE_DP = 56;
     private static final long HOLD_MS = 400;
     static final long NOTICE_MS = 5_000, NOTICE_SAFETY_MS = 10_000, SWITCHED_MS = 4_500, SEAT_HINT_MS = 30_000;
@@ -135,12 +135,12 @@ final class DriverOverlay {
         int size = dp(SIZE_DP);
         if (prefs().contains(KEY_X)) {
             lp.x = Math.max(0, Math.min(prefs().getInt(KEY_X, 0), dm.widthPixels - size));
-            lp.y = DriverKeys.floatY(prefs().getInt(KEY_Y, 0), size, dm.heightPixels, QuickButton.topStrip(c));
+            lp.y = DriverKeys.floatY(prefs().getInt(KEY_Y, 0), size, QuickButton.floorY(c), QuickButton.topStrip(c));
             return;
         }
         int[] q = QuickButton.spot(c);
         int[] at = DriverKeys.besideQuick(q[0], q[1], dp(QuickButton.SIZE_DP), size, dp(12),
-                dm.widthPixels, dm.heightPixels, QuickButton.topStrip(c));
+                dm.widthPixels, QuickButton.floorY(c), QuickButton.topStrip(c));
         lp.x = at[0];
         lp.y = at[1];
     }
@@ -629,7 +629,7 @@ final class DriverOverlay {
                     if (dragging) {
                         lp.x = startX + Math.round(e.getRawX() - downX);
                         lp.y = DriverKeys.floatY(startY + Math.round(e.getRawY() - downY), v.getHeight(),
-                                c.getResources().getDisplayMetrics().heightPixels, QuickButton.topStrip(c));
+                                QuickButton.floorY(c), QuickButton.topStrip(c));
                         try {
                             wm.updateViewLayout(v, lp);
                         } catch (RuntimeException ignored) {

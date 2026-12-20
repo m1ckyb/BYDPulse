@@ -2,13 +2,18 @@ package au.jaso.naglab;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.bluetooth.BluetoothDevice;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,6 +28,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
+
 /**
  * Fullscreen high-contrast Pet / Camp Mode display for parked vehicles.
  *
@@ -35,7 +42,8 @@ import android.widget.Toast;
  */
 public class PetModeActivity extends Activity {
     static final String KEY_PET_MSG = "pet_mode_message";
-    private static final long REFRESH_MS = 3_000L;
+    private static final long REFRESH_MS = 1_000L;
+    static volatile boolean active;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private TextView tempTv;
@@ -46,9 +54,41 @@ public class PetModeActivity extends Activity {
     private boolean audioSilenced;
     private boolean wasPlayingBeforeAway;
 
-    private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
-        // Keep focus held while Pet Mode is active; nothing to do here.
+    private static final String ACTION_AA_CONNECTED = "com.ts.androidauto.start.finish";
+
+    private AudioManager.AudioPlaybackCallback playbackCallback;
+    private boolean aaReceiverRegistered;
+
+    private final Runnable guardTask = this::guardSilence;
+    private final Runnable guardFollowUpTask = this::guardSilence;
+
+    private final BroadcastReceiver aaConnectReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (audioSilenced) {
+                String act = intent != null ? intent.getAction() : "";
+                Log.w(DmsClient.TAG, "away mode: connect event (" + act + ") -> re-silencing");
+                scheduleGuardSilence(1_000L, true);
+            }
+        }
     };
+
+    /** Something else (usually Android Auto reconnecting when the phone comes back in range)
+     *  took audio focus: pause it again shortly after it starts. */
+    private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
+        if (focusChange < 0 && audioSilenced) {
+            scheduleGuardSilence(500L, true);
+        }
+    };
+
+    private void scheduleGuardSilence(long delayMs, boolean withFollowUp) {
+        h.removeCallbacks(guardTask);
+        h.postDelayed(guardTask, delayMs);
+        if (withFollowUp) {
+            h.removeCallbacks(guardFollowUpTask);
+            h.postDelayed(guardFollowUpTask, delayMs + 2_500L);
+        }
+    }
 
     private final Runnable refresh = new Runnable() {
         @Override
@@ -66,6 +106,8 @@ public class PetModeActivity extends Activity {
                 | WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        MediaWidgetHelper.bind(this);
+        active = true;
         silenceAudio();
 
         setContentView(buildUi());
@@ -83,6 +125,7 @@ public class PetModeActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        active = false;
         h.removeCallbacks(refresh);
         restoreAudio();
         super.onDestroy();
@@ -110,6 +153,7 @@ public class PetModeActivity extends Activity {
         if (audioSilenced) return;
         audioSilenced = true;
         wasPlayingBeforeAway = MediaWidgetHelper.pauseAll(this);
+        registerSilenceListeners();
         if (audioManager == null) return;
         try {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -126,16 +170,74 @@ public class PetModeActivity extends Activity {
                 audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC,
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
             }
+            if (Build.VERSION.SDK_INT >= 23) {
+                audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+            }
             Log.w(DmsClient.TAG, "away mode: paused media (wasPlaying=" + wasPlayingBeforeAway
-                    + ") and acquired transient audio focus");
+                    + "), muted STREAM_MUSIC, and acquired transient audio focus");
         } catch (Throwable t) {
             Log.w(DmsClient.TAG, "away mode: audio silence error: " + t.getMessage());
+        }
+    }
+
+    private void registerSilenceListeners() {
+        if (!aaReceiverRegistered) {
+            try {
+                IntentFilter f = new IntentFilter();
+                f.addAction(ACTION_AA_CONNECTED);
+                f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+                registerReceiver(aaConnectReceiver, f);
+                aaReceiverRegistered = true;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (audioManager != null && Build.VERSION.SDK_INT >= 26 && playbackCallback == null) {
+            playbackCallback = new AudioManager.AudioPlaybackCallback() {
+                @Override
+                public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
+                    if (!audioSilenced || configs == null) return;
+                    for (AudioPlaybackConfiguration cfg : configs) {
+                        AudioAttributes a = cfg.getAudioAttributes();
+                        if (a == null) continue;
+                        int u = a.getUsage();
+                        if (u == AudioAttributes.USAGE_MEDIA || u == AudioAttributes.USAGE_UNKNOWN) {
+                            scheduleGuardSilence(350L, false);
+                            return;
+                        }
+                    }
+                }
+            };
+            try {
+                audioManager.registerAudioPlaybackCallback(playbackCallback, h);
+            } catch (Throwable ignored) {
+                playbackCallback = null;
+            }
+        }
+    }
+
+    private void unregisterSilenceListeners() {
+        h.removeCallbacks(guardTask);
+        h.removeCallbacks(guardFollowUpTask);
+        if (aaReceiverRegistered) {
+            try {
+                unregisterReceiver(aaConnectReceiver);
+            } catch (Throwable ignored) {
+            }
+            aaReceiverRegistered = false;
+        }
+        if (audioManager != null && Build.VERSION.SDK_INT >= 26 && playbackCallback != null) {
+            try {
+                audioManager.unregisterAudioPlaybackCallback(playbackCallback);
+            } catch (Throwable ignored) {
+            }
+            playbackCallback = null;
         }
     }
 
     private void restoreAudio() {
         if (!audioSilenced) return;
         audioSilenced = false;
+        unregisterSilenceListeners();
         if (audioManager != null) {
             try {
                 if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) {
@@ -226,9 +328,39 @@ public class PetModeActivity extends Activity {
         return root;
     }
 
+    /** Keeps Away Mode quiet: when Android Auto / BT connects or any media stream starts playing
+     *  while the screen is up, pause it unconditionally, keep STREAM_MUSIC muted, and take focus back. */
+    private void guardSilence() {
+        if (!audioSilenced || isFinishing()) return;
+        MediaWidgetHelper.forcePauseAll(this);
+        wasPlayingBeforeAway = true;
+        try {
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= 23) {
+                    audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+                }
+                if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) {
+                    audioManager.requestAudioFocus(focusRequest);
+                } else {
+                    audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC,
+                            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        Log.w(DmsClient.TAG, "away mode: event triggered -> force-paused media & kept muted");
+    }
+
     private void render() {
         PulseFeatures.Telemetry t = NagService.pulseTelemetry;
         Trips.Reading r = NagService.live;
+        int gear = NagService.pulseGear > 0 ? NagService.pulseGear : (r != null ? r.gear : -1);
+        float speed = r != null ? r.speed : Float.NaN;
+        if (gear == 2 || gear == 4 || (!Float.isNaN(speed) && speed > 0.5f)) {
+            Log.w(DmsClient.TAG, "away mode: auto-exiting (gear=" + gear + " speed=" + speed + ")");
+            exitPetMode();
+            return;
+        }
 
         if (t != null && t.mainTemp > 0) {
             tempTv.setText(t.mainTemp + "°C");

@@ -51,6 +51,9 @@ public class ScreensTest {
 
     @Before
     public void clean() throws Exception {
+        // the one-time daily-report question (test builds) would pop up over every scene
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(DailyReport.KEY_ASKED, true).commit();
         batteryTest(null);
         NagService.live = null;
         NagService.tripNow = null;
@@ -325,18 +328,127 @@ public class ScreensTest {
             l.add(trip(0, 8, 0, 55, 48.9f, 12.5f, 99, 56, 5103f));    // charged 57 -> 99
             for (Trips.Trip t : l) t.batStart = t.batEnd = 131.07f;    // as 0.10.13 stored it: the car's "no data"
             store(l);
-            NagService.live = car(false, 0f, 0, 0f, 55, 37, 5152f, Float.NaN);
-            NagService.live.bat = Trips.Reading.bat(131.07f);
+            sharkLive();
             for (int tab : new int[]{MainActivity.TAB_BATTERY, MainActivity.TAB_TRIPS}) {
                 String name = tab == MainActivity.TAB_BATTERY ? "shark-charging" : "shark-trips";
                 List<TextView> shown = check(name, tab);
                 if (!shows(shown, "about 12.4 kWh")) fail(name + ": 57% to 99% isn't about 12.4 kWh");
                 if (shows(shown, "34.7") || shows(shown, "57.8")) fail(name + ": a charge worked out from the Sealion 7's battery");
                 if (shows(shown, "km real")) fail(name + ": a real range without the battery's kWh");
+                // the fuel side beside the battery, as pvandenh's car gave it (#57, 18 Dec)
+                if (!shows(shown, "Fuel 17% · 231 km in all")) fail(name + ": no fuel line in the menu");
             }
             // Health isn't built for the Shark yet (no battery kWh from the car, so the battery
             // test can't start): only that the page draws.
             check("shark-health", MainActivity.TAB_HEALTH);
+            // No seat memory on a Shark: the Start-up page doesn't offer to move the seat.
+            List<TextView> start = check("shark-startup", MainActivity.TAB_START);
+            if (shows(start, "Move the driver's seat")) fail("shark-startup: seat memory offered on a car without it");
+            // Its drive modes are numbered differently (#57): no drive-mode row to set per driver.
+            twoDrivers();
+            List<TextView> feel = sheet("shark-driving-feel-sheet", MainActivity.TAB_NAGS, "drivingFeelSheet");
+            if (shows(feel, "Drive mode")) fail("shark-driving-feel-sheet: drive mode offered on a Shark");
+            if (!shows(feel, "Regen") || !shows(feel, "Brake feel")) fail("shark-driving-feel-sheet: rows missing");
+        } finally {
+            Trips.setCar(CarModel.SEALION_7);
+        }
+    }
+
+    /** Parked Shark 6 as its car reports gave it: 55%, 37 km on battery, 17% fuel, 231 km in all. */
+    private static void sharkLive() {
+        NagService.live = car(false, 0f, 0, 0f, 55, 37, 5152f, Float.NaN);
+        NagService.live.bat = Trips.Reading.bat(131.07f);
+        NagService.live.grid = Trips.Reading.grid(98.8f);
+        NagService.live.fuelKm = Trips.Reading.fuelKm(137);
+        NagService.live.fuelPct = Trips.Reading.fuelPct(17);
+        NagService.live.allKm = Trips.Reading.fuelKm(231);
+    }
+
+    /** The fuel line has to fit beside the battery in the longest languages, both ways up. */
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void sharkMenuEs() throws Exception {
+        sharkMenu("shark-menu-es");
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void sharkMenuFr() throws Exception {
+        sharkMenu("shark-menu-fr");
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w720dp-h1164dp-port-hdpi")
+    public void sharkMenuFrUpright() throws Exception {
+        sharkMenu("shark-menu-fr-upright");
+    }
+
+    @Test
+    @Config(qualifiers = "es-w720dp-h1164dp-port-hdpi")
+    public void sharkMenuEsUpright() throws Exception {
+        sharkMenu("shark-menu-es-upright");
+    }
+
+    /** The once-only daily-report question on a test build, and the switch on its own. */
+    @Test
+    public void dailyAsk() throws Exception {
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(DailyReport.KEY_ASKED, false).commit();
+        List<TextView> shown = sheet("daily-ask", MainActivity.TAB_NAGS, "askDaily");
+        if (!shows(shown, "Yes, for 7 days") || !shows(shown, "No thanks")) fail("daily-ask: an answer button is missing");
+        if (!app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getBoolean(DailyReport.KEY_ASKED, false)) {
+            fail("daily-ask: asking didn't mark it asked");
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void dailyAskFr() throws Exception {
+        sheet("daily-ask-fr", MainActivity.TAB_NAGS, "askDaily");
+    }
+
+    @Test
+    @Config(qualifiers = "es-w720dp-h1164dp-port-hdpi")
+    public void dailyAskEsUpright() throws Exception {
+        sheet("daily-ask-es-upright", MainActivity.TAB_NAGS, "askDaily");
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void dailyAskTh() throws Exception {
+        sheet("daily-ask-th", MainActivity.TAB_NAGS, "askDaily");
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w720dp-h1164dp-port-hdpi")
+    public void dailyBoxOffPlUpright() throws Exception {
+        sheet("daily-box-off-pl-upright", MainActivity.TAB_NAGS, "dailyBox");
+    }
+
+    @Test
+    public void dailyBoxOff() throws Exception {
+        List<TextView> shown = sheet("daily-box-off", MainActivity.TAB_NAGS, "dailyBox");
+        if (!shows(shown, "Send up to 4 a day for a week")) fail("daily-box-off: no switch");
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void dailyBoxOnDe() throws Exception {
+        long now = System.currentTimeMillis();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(DailyReport.KEY_START, now).putLong(DailyReport.KEY_UNTIL, now + 6 * DailyReport.DAY_MS)
+                .putString(DailyReport.KEY_CODES, "ABC234,DEF567").commit();
+        List<TextView> shown = sheet("daily-box-on-de", MainActivity.TAB_NAGS, "dailyBox");
+        if (!shows(shown, "DEF567")) fail("daily-box-on-de: the last code isn't shown");
+    }
+
+    private void sharkMenu(String name) throws Exception {
+        Trips.setCar(CarModel.SHARK_6);
+        try {
+            store(new ArrayList<>());
+            sharkLive();
+            List<TextView> shown = check(name, MainActivity.TAB_NAGS);
+            if (!shows(shown, "231")) fail(name + ": no fuel line in the menu");
         } finally {
             Trips.setCar(CarModel.SEALION_7);
         }
@@ -2597,6 +2709,210 @@ public class ScreensTest {
         dashPicture("live-dash-start", 1, 2, 0f, 0, 0, 0, Float.NaN);
     }
 
+    /** The round instrument (19 Dec), each drive mode, hard power, regen, by day, and AWD. */
+    @Test
+    @Config(qualifiers = "en")
+    public void liveGauge() throws Exception {
+        dashPicture("gauge-1-normal", 0, 2, 48f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("gauge-2-eco", 1, 2, 34f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("gauge-3-sport", 2, 2, 96f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("gauge-4-sport-hard", 2, 2, 214f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("gauge-5-regen", 0, 3, -84f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("gauge-6-snow", 3, 2, 22f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("gauge-7-sport-day", 2, 2, 140f, 12.6, 3.1, 0.82, 18.5f, true);
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    public void liveGaugeDe() throws Exception {
+        dashPicture("gauge-de-sport", 2, 2, 168f, 12.6, 3.1, 0.82, 18.5f);
+    }
+
+    /** The looks to choose from (DashStyle): the bar layout, a fixed colour, green regen, and
+     *  every side panel on each side, by night and day. */
+    @Test
+    public void liveDashLooks() throws Exception {
+        DashStyle bar = DashStyle.of(DashStyle.BAR, DashStyle.BY_MODE, DashStyle.R_ORANGE, DashStyle.T_DRIVE, DashStyle.T_RANGE);
+        DashStyle red = DashStyle.of(DashStyle.BAR, DashStyle.RED, DashStyle.R_GREEN, DashStyle.T_BATTERY, DashStyle.T_PEAK);
+        DashStyle arcRed = DashStyle.of(DashStyle.ARC, DashStyle.RED, DashStyle.R_GREEN, DashStyle.T_TRIP, DashStyle.T_BATTERY);
+        DashStyle clean = DashStyle.of(DashStyle.BAR, DashStyle.WHITE, DashStyle.R_BLUE, DashStyle.T_NONE, DashStyle.T_NONE);
+        look = bar;
+        dashPicture("live-look-bar", 0, 3, 142f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("live-look-bar-regen", 2, 3, -68f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("live-look-bar-day", 1, 3, 96f, 31.4, 6.9, 1.4, 19.1f, true);
+        look = red;
+        dashPicture("live-look-red-bar", 1, 3, 288f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("live-look-red-bar-regen", 1, 3, -96f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("live-look-red-bar-day", 1, 3, 96f, 31.4, 6.9, 1.4, 19.1f, true);
+        look = arcRed;
+        dashPicture("live-look-red-arc", 1, 3, 142f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("live-look-red-arc-regen", 1, 3, -68f, 12.6, 3.1, 0.82, 18.5f);
+        look = clean;
+        dashPicture("live-look-clean", 0, 3, 64f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("live-look-clean-regen", 0, 3, -40f, 12.6, 3.1, 0.82, 18.5f);
+        // every panel, both sides, both layouts: draws without trouble
+        for (int lay = 0; lay < DashStyle.LAYOUTS; lay++) {
+            for (int t = 0; t < DashStyle.TILES; t++) {
+                look = DashStyle.of(lay, DashStyle.BY_MODE, DashStyle.R_ORANGE, t, (t + 1) % DashStyle.TILES);
+                dashPicture("live-look-panels-" + lay + "-" + t, 0, 3, 42f, 128.6, 30.1, 8.2, 18.5f);
+            }
+        }
+        look = DashStyle.DEFAULT;
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    public void liveDashLooksDe() throws Exception {
+        for (int lay = 0; lay < DashStyle.LAYOUTS; lay++) {
+            look = DashStyle.of(lay, DashStyle.BY_MODE, DashStyle.R_ORANGE, DashStyle.T_DRIVE, DashStyle.T_RANGE);
+            dashPicture("live-look-de-" + lay, 0, 3, -68f, 12.6, 3.1, 0.82, 18.5f);
+            look = DashStyle.of(lay, DashStyle.BY_MODE, DashStyle.R_ORANGE, DashStyle.T_TRIP, DashStyle.T_PEAK);
+            dashPicture("live-look-de-b" + lay, 0, 3, 42f, 12.6, 3.1, 0.82, 18.5f);
+        }
+        look = DashStyle.DEFAULT;
+    }
+
+    /** Battery preheating (#69) in the instrument: the sign and word in the hub instead of the
+     *  BYD name, parked and on the way to a charger; and the pill used when Live on the dash
+     *  is off, its word inside the pill in the longest languages. */
+    @Test
+    @Config(qualifiers = "en")
+    public void preheat() throws Exception {
+        preheat = Preheat.WARMING;
+        dashPicture("preheat-gauge-warming", 0, 2, 0f, 0, 0, 0, 18.5f);
+        dashPicture("preheat-gauge-warming-driving", 2, 2, 64f, 12.6, 3.1, 0.82, 18.5f);
+        dashPicture("preheat-gauge-warming-day", 0, 2, 0f, 0, 0, 0, 18.5f, true);
+        preheat = Preheat.READY;
+        dashPicture("preheat-gauge-ready", 0, 2, 0f, 0, 0, 0, 18.5f);
+        preheat = Preheat.NONE;
+        pillPicture("preheat-pill-warming", Preheat.WARMING);
+        pillPicture("preheat-pill-ready", Preheat.READY);
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    public void preheatDe() throws Exception {
+        preheat = Preheat.WARMING;
+        dashPicture("preheat-gauge-de", 0, 2, 0f, 0, 0, 0, 18.5f);
+        preheat = Preheat.NONE;
+        pillPicture("preheat-pill-de", Preheat.WARMING);
+        pillPicture("preheat-pill-de-ready", Preheat.READY);
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    public void preheatFr() throws Exception {
+        pillPicture("preheat-pill-fr", Preheat.WARMING);
+    }
+
+    @Test
+    @Config(qualifiers = "th")
+    public void preheatTh() throws Exception {
+        preheat = Preheat.WARMING;
+        dashPicture("preheat-gauge-th", 0, 2, 0f, 0, 0, 0, 18.5f);
+        preheat = Preheat.NONE;
+        pillPicture("preheat-pill-th", Preheat.WARMING);
+    }
+
+    /** The pill on a stand-in for BYD's day map, so its glass edge shows in the picture. */
+    private void pillPicture(String name, int state) throws Exception {
+        Lang.apply(app());
+        PreheatChip.Pill p = new PreheatChip.Pill(app());
+        p.state(state);
+        p.measure(View.MeasureSpec.makeMeasureSpec(PreheatChip.W, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(PreheatChip.H, View.MeasureSpec.EXACTLY));
+        p.layout(0, 0, PreheatChip.W, PreheatChip.H);
+        Bitmap b = Bitmap.createBitmap(PreheatChip.W, PreheatChip.H, Bitmap.Config.ARGB_8888);
+        b.eraseColor(0xFFD9DCDF);
+        p.draw(new Canvas(b));
+        // the word fits inside the pill: nothing light on the glass in the last 30 px before its end
+        for (int x = PreheatChip.W - 40; x < PreheatChip.W - 12; x++) {
+            for (int y = 20; y < PreheatChip.H - 20; y++) {
+                int c = b.getPixel(x, y);
+                if (((c >> 16) & 255) > 120 && ((c >> 8) & 255) > 120) fail(name + ": the word runs to the end of the pill (" + x + "," + y + ")");
+            }
+        }
+        if (Words.t(Preheat.word(state)).startsWith("preheat_")) fail(name + ": no words for " + Preheat.word(state));
+        File dir = new File(System.getProperty("screens.out", "build/screens"));
+        dir.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    /** The Live page's preheat button (#69) in each state: it fits the top bar (at most
+     *  360 dp, so the title keeps room even upright) and its words are there. */
+    @Test
+    @Config(qualifiers = "en-w1280dp-h604dp-land-hdpi")
+    public void preheatButton() throws Exception {
+        buttonStrip("preheat-button");
+    }
+
+    @Test
+    @Config(qualifiers = "de-w720dp-h1164dp-port-hdpi")
+    public void preheatButtonDe() throws Exception {
+        buttonStrip("preheat-button-de");
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void preheatButtonTh() throws Exception {
+        buttonStrip("preheat-button-th");
+    }
+
+    private void buttonStrip(String name) throws Exception {
+        Lang.apply(app());
+        float dpx = app().getResources().getDisplayMetrics().density;
+        int[][] states = {{PreheatControl.OFFER, 0}, {PreheatControl.OFFER, 1}, {PreheatControl.WARMING, 0},
+                {PreheatControl.READY, 0}, {PreheatControl.NOT_NEEDED, 0}};
+        int rowH = Math.round(60 * dpx), w = Math.round(420 * dpx);
+        Bitmap strip = Bitmap.createBitmap(w, rowH * states.length, Bitmap.Config.ARGB_8888);
+        strip.eraseColor(0xFF0B0C0E);
+        Canvas sc = new Canvas(strip);
+        for (int i = 0; i < states.length; i++) {
+            PreheatButton b = new PreheatButton(app());
+            b.set(states[i][0], states[i][1] == 1, false);
+            b.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(Math.round(48 * dpx), View.MeasureSpec.EXACTLY));
+            if (b.getMeasuredWidth() > 360 * dpx) fail(name + " state " + i + ": " + b.getMeasuredWidth() / dpx + " dp wide");
+            if (b.getVisibility() != View.VISIBLE) fail(name + " state " + i + ": not shown");
+            if (b.getContentDescription() == null || b.getContentDescription().toString().startsWith("preheat_")) {
+                fail(name + " state " + i + ": no words");
+            }
+            b.layout(0, 0, b.getMeasuredWidth(), b.getMeasuredHeight());
+            sc.save();
+            sc.translate(6 * dpx, i * rowH + 6 * dpx);
+            b.draw(sc);
+            sc.restore();
+        }
+        PreheatButton gone = new PreheatButton(app());
+        gone.set(PreheatControl.HIDDEN, false, false);
+        if (gone.getVisibility() != View.GONE) fail(name + ": shown on a car that can't preheat");
+        File dir = new File(System.getProperty("screens.out", "build/screens"));
+        dir.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) {
+            strip.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    /** What dashPicture says about battery preheating. */
+    private int preheat = Preheat.NONE;
+
+    /** The look dashPicture draws in. */
+    private DashStyle look = DashStyle.DEFAULT;
+
+    /** The Shark 6's own mode numbers (#57): 3 is Normal there, 0 any terrain mode. */
+    @Test
+    public void liveDashShark() throws Exception {
+        Trips.setCar(CarModel.SHARK_6);
+        try {
+            dashPicture("live-dash-shark-normal", 3, 2, 42f, 12.6, 3.1, 0.82, 18.5f);
+            dashPicture("live-dash-shark-terrain", 0, 2, 64f, 4.2, 1.9, 0.1, 18.5f);
+        } finally {
+            Trips.setCar(CarModel.SEALION_7);
+        }
+    }
+
     /** Live on the dash, the window itself: nothing without the dash display; an overlay first
      *  when the app may draw one, a presentation window when not; and when the dash display
      *  goes away the app knows its picture went with it (Android doesn't say), so it isn't
@@ -2754,19 +3070,22 @@ public class ScreensTest {
             textFits(scene, shown);
             snapshot(root, scene);
 
+            app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(NagService.KEY_LIVE_DASH, true).commit();
             java.lang.reflect.Method open = LiveActivity.class.getDeclaredMethod("settings", boolean.class);
             open.setAccessible(true);
             open.invoke(a, true);
             ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
             shown = new ArrayList<>();
             collect(root, shown);
-            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash"}) {
+            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash", "live_dash_nav_wake"}) {
                 boolean found = false;
                 for (TextView t : shown) if (t.getText().toString().equalsIgnoreCase(Words.t(w))) found = true;
                 if (!found) fail(scene + ": settings box has no " + w);
             }
             textFits(scene + "-settings", shown);
+            boxInside(scene + "-settings", a, root);
             snapshot(root, scene + "-settings");
+
             if (!problems.isEmpty()) fail(String.join("\n", problems));
         } finally {
             synchronized (Live.drive) {
@@ -2774,6 +3093,63 @@ public class ScreensTest {
             }
             app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
         }
+    }
+
+    /** The Live page's settings box ends inside the screen (no row lost below the edge). */
+    private void boxInside(String scene, LiveActivity a, View root) throws Exception {
+        java.lang.reflect.Field f = LiveActivity.class.getDeclaredField("settingsCard");
+        f.setAccessible(true);
+        View box = (View) f.get(a);
+        if (box == null) return;
+        int[] at = new int[2];
+        box.getLocationInWindow(at);
+        if (at[1] + box.getHeight() > root.getHeight()) {
+            problems.add(scene + ": the settings box runs " + (at[1] + box.getHeight() - root.getHeight())
+                    + " px off the bottom");
+        }
+    }
+
+    /** #73: with "Debugging is off" showing in the side menu, About went off the bottom of the
+     *  1280 x 604 window and the menu didn't scroll. About must stay fully on screen. */
+    @Test
+    public void aboutReachableHelperOff() throws Exception { aboutReachable("about-helper-off"); }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void aboutReachableHelperOffDe() throws Exception { aboutReachable("about-helper-off-de"); }
+
+    private void aboutReachable(String scene) throws Exception {
+        Lang.apply(app());
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .remove(HelperPing.KEY_PING).remove(HelperPing.KEY_BOOT).commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Field msg = MainActivity.class.getDeclaredField("helperMsg");
+        msg.setAccessible(true);
+        msg.set(a, Words.t("svc_helper_debug_off"));
+        java.lang.reflect.Method r = MainActivity.class.getDeclaredMethod("renderShell");
+        r.setAccessible(true);
+        r.invoke(a);
+        ShadowLooper.idleMainLooper();
+        View root = a.getWindow().getDecorView();
+        root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, root.getWidth(), root.getHeight());
+        snapshot(root, scene);
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("menuAbout");
+        f.setAccessible(true);
+        TextView ab = (TextView) f.get(a);
+        if (ab == null) { fail(scene + ": no About line in the menu"); return; }
+        java.lang.reflect.Field h = MainActivity.class.getDeclaredField("helperLine");
+        h.setAccessible(true);
+        TextView line = (TextView) h.get(a);
+        if (line.getVisibility() != View.VISIBLE) fail(scene + ": the debugging line isn't showing");
+        int[] at = new int[2];
+        ab.getLocationInWindow(at);
+        if (ab.getVisibility() != View.VISIBLE || ab.getHeight() == 0 || at[1] + ab.getHeight() > root.getHeight()) {
+            fail(scene + ": About runs " + (at[1] + ab.getHeight() - root.getHeight()) + " px off the bottom");
+        }
+        line.getLocationInWindow(at);
+        if (at[1] + line.getHeight() > root.getHeight()) fail(scene + ": the debugging line is cut off");
     }
 
     private static void snapshot(View root, String name) throws Exception {
@@ -2803,26 +3179,43 @@ public class ScreensTest {
             charge.soc = 100;
             charge.rest = 599;
             charge.perHour = 1250;
+            drive.mode = 2;
+            drive.awd = true;
+            LiveMini.Data regen = new LiveMini.Data();
+            regen.kw = -96f;
+            regen.per100 = 16.4f;
+            regen.real = 312;
+            regen.soc = 9;
+            regen.mode = 1;
+            regen.style = DashStyle.of(DashStyle.BAR, DashStyle.RED, DashStyle.R_GREEN, DashStyle.T_DRIVE, DashStyle.T_RANGE);
+            LiveMini.Data power = new LiveMini.Data();
+            power.kw = 288f;
+            power.per100 = 24.1f;
+            power.real = 268;
+            power.soc = 64;
+            power.mode = 2;
+            power.awd = true;
+            String[] tag = {"-drive", "-charge", "-regen", "-power"};
             int i = 0;
-            for (LiveMini.Data d : new LiveMini.Data[]{drive, charge}) {
+            for (LiveMini.Data d : new LiveMini.Data[]{drive, charge, regen, power}) {
                 m.update(d);
-                View v = m.card;
+                LiveMini.Face v = m.card;
                 v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
                 v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
-                for (TextView t : m.num) {
-                    float need = t.getPaint().measureText(t.getText().toString());
-                    if (need > t.getWidth() - t.getPaddingLeft() - t.getPaddingRight() + 0.5f) {
-                        fail("mini " + name + ": \"" + t.getText() + "\" needs " + need + " px, has " + t.getWidth());
-                    }
+                float dn = app().getResources().getDisplayMetrics().density;
+                if (Math.abs(v.getWidth() - LiveMini.W_DP * dn) > 1 || Math.abs(v.getHeight() - LiveMini.H_DP * dn) > 1) {
+                    fail("mini " + name + ": " + v.getWidth() + " x " + v.getHeight() + " px, not its fixed size");
                 }
                 Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+                for (int f = 0; f < 120; f++) v.draw(new Canvas(b));   // let the eased meter settle (16 ms a frame)
                 Canvas c = new Canvas(b);
                 c.drawColor(0xFF3A6EA5);   // something behind it, to see the see-through
                 v.draw(c);
+                if (!v.over.isEmpty()) fail("mini " + name + tag[i] + ": " + v.over);
                 File dir = new File(System.getProperty("screens.out", "build/screens"));
                 dir.mkdirs();
-                try (FileOutputStream o = new FileOutputStream(new File(dir, name + (i++ == 0 ? "-drive" : "-charge") + ".png"))) {
+                try (FileOutputStream o = new FileOutputStream(new File(dir, name + tag[i++] + ".png"))) {
                     b.compress(Bitmap.CompressFormat.PNG, 100, o);
                 }
             }
@@ -2916,6 +3309,7 @@ public class ScreensTest {
 
     private void dashPicture(String name, int mode, int regen, float kw, double km, double out, double in, float per100,
             boolean day) throws Exception {
+        Lang.apply(app());   // the words in this test's language, not the last one's
         LiveDash.Data d = new LiveDash.Data();
         d.ok = true;
         d.power = kw;
@@ -2929,6 +3323,9 @@ public class ScreensTest {
         d.back = Live.backPct(out, in);
         d.peakOut = Math.max(0, kw) + 60;
         d.peakIn = 30;
+        d.style = look;
+        d.soc = 72;
+        d.preheat = preheat;
         LiveDash.Face f = new LiveDash.Face(app());
         f.look(day);
         f.set(d);
@@ -2936,7 +3333,7 @@ public class ScreensTest {
                 View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY));
         f.layout(0, 0, 1920, 720);
         Bitmap b = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888);
-        for (int i = 0; i < 40; i++) f.draw(new Canvas(b));   // let the eased power settle
+        for (int i = 0; i < 120; i++) f.draw(new Canvas(b));   // let the eased power settle (16 ms a frame)
         f.draw(new Canvas(b));
         // the ground is the look's own, corner to corner: black at night, BYD's day grey by day
         int want = Live.dashLook(day).bg;

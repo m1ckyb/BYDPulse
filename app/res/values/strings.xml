@@ -588,6 +588,7 @@
     <string name="live_tyres">"Tyres, as on the dash"</string>
     <string name="live_tyres_temp">"Tyres, as on the dash · %1$d °C"</string>
     <string name="live_drive_snow">"Snow"</string>
+    <string name="live_drive_terrain">"Terrain"</string>
     <string name="live_regen">"Regen"</string>
     <string name="live_power">"Power"</string>
     <string name="live_session">"Since you opened Live"</string>
@@ -600,16 +601,44 @@
     <string name="live_dash_on">"On dash"</string>
     <string name="live_top">"Top"</string>
     <string name="live_mini_home">"Home screen only"</string>
+    <string name="live_dash_nav_wake">"Open BYD navigation at start"</string>
     <string name="live_mini_solid">"Background"</string>
     <!-- The button (and the box it opens) on the Live page with the mini window and Show on dash switches. -->
     <string name="live_settings">"Settings"</string>
     <string name="live_ps_unit">"PS"</string>
     <string name="live_peak">"Peak"</string>
+    <string name="live_look">"Look"</string>
+    <string name="live_look_layout">"Layout"</string>
+    <string name="live_look_colour">"Power colour"</string>
+    <string name="live_look_regen">"Regen colour"</string>
+    <string name="live_look_left">"Left side"</string>
+    <string name="live_look_right">"Right side"</string>
+    <string name="live_look_arc">"Arc"</string>
+    <string name="live_look_bar">"Bar"</string>
+    <string name="live_look_by_mode">"By drive mode"</string>
+    <string name="live_look_white">"White"</string>
+    <string name="live_look_red">"Red"</string>
+    <string name="live_look_blue">"Blue"</string>
+    <string name="live_look_green">"Green"</string>
+    <string name="live_look_gold">"Gold"</string>
+    <string name="live_look_orange">"Orange"</string>
+    <string name="live_look_distance">"Distance"</string>
+    <string name="live_look_nothing">"Nothing"</string>
+    <string name="live_look_note">"Tap to change. The dash and mini window follow straight away."</string>
     <string name="live_mini">"Mini window"</string>
     <string name="live_mini_on">"Mini on"</string>
     <string name="live_ps_hint">"Tap the power dial for kW or PS"</string>
     <string name="live_dash_after1">"Shows after the first stretch"</string>
+    <string name="preheat_warming">"Battery warming"</string>
+    <string name="preheat_ready">"Battery ready"</string>
+    <string name="preheat_btn">"Preheat battery"</string>
+    <string name="preheat_confirm">"Tap again to start"</string>
+    <string name="preheat_stop_hint">"Battery warming. Tap to stop"</string>
+    <string name="preheat_not_needed">"No preheating needed: the battery is warm enough to charge quickly"</string>
+    <string name="preheat_refused">"The car didn\'t start preheating"</string>
+    <string name="preheat_stopped">"Preheating stopped"</string>
     <string name="live_dash_same">"Same as recent"</string>
+    <string name="live_dash_vs">"Compared with recent"</string>
     <string name="live_dash_under">"%1$s under recent"</string>
     <string name="live_dash_over">"%1$s over recent"</string>
     <string name="live_tab_drive">"This drive"</string>
@@ -655,6 +684,17 @@
     <string name="main_report_sent_body">"Your code:"</string>
     <string name="main_report_sent_note">"Post this code with your question on GitHub or Facebook. Only the developer can open the report."</string>
     <string name="main_report_send_offline">"Couldn't reach the server. The car needs Wi-Fi or its own data: try again in a minute."</string>
+    <!-- Daily car report (testers, #57): off unless the owner turns it on. %1$s = a date, %2$s = a six-letter code. -->
+    <string name="daily_title">"Daily car report"</string>
+    <string name="daily_switch">"Send up to 4 a day for a week"</string>
+    <string name="daily_sub_off">"Off. Helps the developer see how the app does on your car. Stops by itself after 7 days."</string>
+    <string name="daily_sub_on">"On until %1$s"</string>
+    <string name="daily_sub_last">"On until %1$s · last code %2$s"</string>
+    <string name="daily_ask_title">"Help test this version?"</string>
+    <string name="daily_ask_body">"Send a car report up to 4 times a day while you drive or charge, for the next 7 days. It's the same report as Car report > Send it, so the developer can see how this test version does on your car."</string>
+    <string name="daily_ask_note">"Only the developer can read the reports. They're deleted after 90 days and have no VIN or location. It stops by itself after the week, or turn it off any time under Car report."</string>
+    <string name="daily_ask_no">"No thanks"</string>
+    <string name="daily_ask_yes">"Yes, for 7 days"</string>
     <string name="main_report_send_refused">"The server didn't take the report. Post a photo of it instead."</string>
 
     <!-- ##################### Start-up page ##################### -->
@@ -837,6 +877,8 @@
     <string name="batt_range">"%1$d km range"</string>
     <!-- %1$d = the range worked out from the owner's own recent driving. -->
     <string name="batt_range_real">"~%1$d km real"</string>
+    <!-- Plug-in hybrids only (Shark 6), beside the battery %. %1$d = fuel tank percent, %2$d = km on battery and fuel together. Short. -->
+    <string name="batt_fuel_line">"Fuel %1$d%% · %2$d km in all"</string>
     <string name="batt_charge_complete">"Charge complete"</string>
     <string name="batt_plugged_not_charging">"Plugged in, not charging"</string>
     <string name="batt_test_running_see">"Battery test running (see Health)"</string>

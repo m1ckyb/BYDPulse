@@ -202,6 +202,13 @@ final class PulseFeatures {
         int gear = -1;            // 1 = P, 2 = R, 3 = N, 4 = D, -1 = unknown
         int adaptiveLights = -1;  // 1 = on, 0 = off, -1 = unknown
         int hillControl = -1;     // 1 = on, 0 = off, -1 = unknown
+        int wirelessCharging = -1;// 1 = on, 0 = off, -1 = unknown
+        int pm25In = -1, pm25Out = -1; // ug/m3, -1 = unknown
+        int acOn = -1;            // 1 = on, 0 = off, -1 = unknown
+        int defrostFront = -1, defrostRear = -1; // 1 = on, 0 = off, -1 = unknown
+        int acCycleMode = -1;     // 1 = recirc (inloop), 0 = fresh (outloop), -1 = unknown
+        int acWindLevel = -1;     // 0..7 or -1 = unknown
+        int acWindMode = -1;      // 1=Face, 2=Face+Foot, 3=Foot, 4=Foot+Def, 5=Defrost
         float outsideTemp = Float.NaN;
         float livePowerKw = Float.NaN;
         int mainTemp = -1, deputyTemp = -1;

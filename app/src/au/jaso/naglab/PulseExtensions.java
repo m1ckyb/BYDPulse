@@ -393,6 +393,26 @@ final class PulseExtensions {
                 LauncherStore.openDefaultLauncherSettings(a);
             }, true);
             lnCard.addView(lnRow, lrp);
+
+            // 24-Hour Time toggle (default ON) for Launcher clock & Trips list
+            LinearLayout timeRow = new LinearLayout(a);
+            timeRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+            tlp.topMargin = a.dp(14);
+            LinearLayout timeTxt = new LinearLayout(a);
+            timeTxt.setOrientation(LinearLayout.VERTICAL);
+            timeTxt.addView(a.text("24-Hour Time", 16, MainActivity.TEXT, true));
+            timeTxt.addView(a.text("Show 21:57 instead of 9:57 pm on Launcher and Trips.", 13, MainActivity.SUB, false));
+            timeRow.addView(timeTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle time24Toggle = new Toggle(a);
+            time24Toggle.setLabel("24-Hour Time");
+            time24Toggle.setOn(NagService.isTime24h(a), false);
+            time24Toggle.setOnChange(on -> {
+                NagService.setTime24h(a, on);
+                toast(on ? "24-hour time ON" : "12-hour time ON");
+            });
+            timeRow.addView(time24Toggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
+            lnCard.addView(timeRow, tlp);
             LinearLayout lnRow2 = new LinearLayout(a);
             LinearLayout.LayoutParams lrp2 = new LinearLayout.LayoutParams(-1, -2);
             lrp2.topMargin = a.dp(8);

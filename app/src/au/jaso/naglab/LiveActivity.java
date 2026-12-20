@@ -30,6 +30,12 @@ public class LiveActivity extends Activity {
     // drive mode, regen level) every 2 s. Each reading is a call into the car, so fewer = snappier.
     private static final long TICK_MS = 250;
     private static final int SLOW_EVERY = 8;
+    /** Battery preheat (#69): the button, its two-tap logic, and a command on its way. */
+    private PreheatButton preBtn;
+    private final PreheatControl preCtl = new PreheatControl();
+    private volatile boolean preBusy;
+    private boolean preHas;
+    private int preAllow = Integer.MIN_VALUE, preState = Integer.MIN_VALUE;
     private float[] slowLive;
     private float[] slowCharge;
     private long lastTickMs;
@@ -54,7 +60,14 @@ public class LiveActivity extends Activity {
      *  window and its two settings, and Show on dash, behind one button in the top bar. */
     private View settingsBtn, settingsScrim;
     private LinearLayout settingsCard, miniMore;
-    private Toggle miniTg, homeTg, dashTg;
+    private Toggle miniTg, homeTg, dashTg, navWakeTg;
+    private View navWakeRow;
+    /** The settings box's two pages: the switches, and the look (DashStyle). */
+    private LinearLayout settingsMain, settingsLookPage;
+    private TextView lookSummary;
+    /** The look page's rows: their current value, and its colour dot (null: no dot). */
+    private final TextView[] lookVal = new TextView[5];
+    private final View[] lookDot = new View[5];
     private android.widget.SeekBar solidBar;
     private final TextView[] aNum = new TextView[3], aUnit = new TextView[3], aLabel = new TextView[3];
     /** This drive's top speed, peak power and peak regen (#53), as figures under the first row. */
@@ -117,6 +130,11 @@ public class LiveActivity extends Activity {
                     mode = adas.driveMode();
                     regen = adas.regenLevel();
                     driveConfig = adas.driveConfig();
+                    preHas = adas.hasPreheatSwitch();
+                    if (preHas) {
+                        preAllow = adas.preheatAllow();
+                        preState = adas.preheatState();
+                    }
                 } else {
                     float[] l = slowLive.clone();
                     l[0] = adas.power();
@@ -135,6 +153,7 @@ public class LiveActivity extends Activity {
         s.mode = mode;
         s.regen = regen;
         s.driveConfig = driveConfig;
+        s.preLook = PreheatControl.look(preHas, preAllow, preState);
         synchronized (Live.drive) {
             s.outKwh = Live.drive.outKwh;
             s.inKwh = Live.drive.inKwh;
@@ -158,6 +177,7 @@ public class LiveActivity extends Activity {
         double outKwh, inKwh;
         int gear = -1, plug = -1, rest = -1, state = -1, soc = -1, range = -1, real = -1, back = -1;
         int mode = Integer.MIN_VALUE, regen = Integer.MIN_VALUE, driveConfig = Integer.MIN_VALUE;
+        int preLook = PreheatControl.HIDDEN;
         float[] live;
     }
 
@@ -165,6 +185,7 @@ public class LiveActivity extends Activity {
 
     private void show(Snap s) {
         if (isFinishing()) return;
+        preBtn.set(s.preLook, preCtl.armed(SystemClock.elapsedRealtime()), preBusy);
         float[] v = s.live;
         if (v == null) {
             v = new float[8];
@@ -334,11 +355,88 @@ public class LiveActivity extends Activity {
         miniTg.setOn(mini, true);
         miniMore.setVisibility(mini ? View.VISIBLE : View.GONE);
         homeTg.setOn(NagService.miniHomeOnly(this), true);
-        dashTg.setOn(NagService.dashWanted(this), true);
+        boolean dash = NagService.dashWanted(this);
+        dashTg.setOn(dash, true);
+        navWakeTg.setOn(NagService.navWakeOn(this), true);
+        navWakeRow.setVisibility(dash ? View.VISIBLE : View.GONE);
+        lookShow();
+    }
+
+    /** The look page's values as saved. */
+    private void lookShow() {
+        DashStyle s = NagService.dashStyle(this);
+        String[] w = {Words.t(DashStyle.layoutWord(s.layout)), Words.t(DashStyle.colourWord(s.colour)),
+                Words.t(DashStyle.regenWord(s.regen)), Words.t(DashStyle.tileWord(s.left)),
+                Words.t(DashStyle.tileWord(s.right))};
+        for (int i = 0; i < 5; i++) lookVal[i].setText(w[i]);
+        int fixed = DashStyle.fixed(s.colour, false);
+        dot(lookDot[1], fixed);
+        dot(lookDot[2], DashStyle.regenColour(s.regen, false, MainActivity.ACCENT));
+        lookSummary.setText(w[0] + " · " + w[1]);
+    }
+
+    private void dot(View d, int color) {
+        d.setVisibility(color == 0 ? View.GONE : View.VISIBLE);
+        if (color != 0) d.setBackground(MainActivity.round(color, dp(8)));
+    }
+
+    /** Which page of the settings box shows. */
+    private void lookPage(boolean look) {
+        settingsMain.setVisibility(look ? View.GONE : View.VISIBLE);
+        settingsLookPage.setVisibility(look ? View.VISIBLE : View.GONE);
+        if (look) {
+            lookShow();
+            settingsLookPage.setAlpha(0f);
+            settingsLookPage.setTranslationX(dp(24));
+            settingsLookPage.animate().alpha(1f).translationX(0).setDuration(160).start();
+        }
+    }
+
+    /** A tap on look row i: the next choice, saved; the dash and mini pick it up on their next frame. */
+    private void lookNext(int i) {
+        DashStyle s = NagService.dashStyle(this);
+        String[] keys = {DashStyle.KEY_LAYOUT, DashStyle.KEY_COLOUR, DashStyle.KEY_REGEN, DashStyle.KEY_LEFT,
+                DashStyle.KEY_RIGHT};
+        int[] v = {s.layout, s.colour, s.regen, s.left, s.right};
+        int[] n = {DashStyle.LAYOUTS, DashStyle.COLOURS, DashStyle.REGENS, DashStyle.TILES, DashStyle.TILES};
+        getSharedPreferences(NagService.PREFS, MODE_PRIVATE).edit().putInt(keys[i], DashStyle.next(v[i], n[i])).apply();
+        lookShow();
+    }
+
+    /** One line of the look page: its name, then its value and a chevron. A tap moves to the next value. */
+    private LinearLayout choiceRow(String name, int i) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(64));
+        TextView n = text(name, 19, TEXT);
+        n.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+        np.rightMargin = dp(16);
+        row.addView(n, np);
+        View d = new View(this);
+        d.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(16), dp(16));
+        dl.rightMargin = dp(10);
+        row.addView(d, dl);
+        lookDot[i] = d;
+        TextView v = text("", 19, MainActivity.ACCENT_TEXT);
+        v.setSingleLine(true);
+        row.addView(v);
+        lookVal[i] = v;
+        TextView ch = text("›", 24, SUB);
+        ch.setPadding(dp(12), 0, 0, dp(3));
+        row.addView(ch);
+        row.setClickable(true);
+        row.setContentDescription(name);
+        row.setOnClickListener(x -> lookNext(i));
+        return row;
     }
 
     private void settings(boolean open) {
-        if (open) settingsLook();
+        if (open) {
+            settingsLook();
+            lookPage(false);
+        }
         settingsCard.setVisibility(open ? View.VISIBLE : View.GONE);
         settingsScrim.setVisibility(open ? View.VISIBLE : View.GONE);
         if (open) {
@@ -350,7 +448,8 @@ public class LiveActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (settingsCard != null && settingsCard.getVisibility() == View.VISIBLE) settings(false);
+        if (settingsLookPage != null && settingsLookPage.getVisibility() == View.VISIBLE) lookPage(false);
+        else if (settingsCard != null && settingsCard.getVisibility() == View.VISIBLE) settings(false);
         else super.onBackPressed();
     }
 
@@ -385,8 +484,10 @@ public class LiveActivity extends Activity {
         eb.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         eb.setPadding(0, 0, 0, dp(6));
         card.addView(eb);
+        LinearLayout main = new LinearLayout(this);
+        main.setOrientation(LinearLayout.VERTICAL);
         miniTg = new Toggle(this);
-        card.addView(switchRow(Words.t("live_mini"), miniTg, on -> {
+        main.addView(switchRow(Words.t("live_mini"), miniTg, on -> {
             NagService.setMini(this, on);
             miniMore.setVisibility(on ? View.VISIBLE : View.GONE);
         }));
@@ -426,15 +527,65 @@ public class LiveActivity extends Activity {
         bp.leftMargin = dp(8);
         solid.addView(solidBar, bp);
         miniMore.addView(solid);
-        card.addView(miniMore);
+        main.addView(miniMore);
         View line = new View(this);
         line.setBackgroundColor(MainActivity.RAISED);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
         lp.topMargin = dp(4);
         lp.bottomMargin = dp(4);
-        card.addView(line, lp);
+        main.addView(line, lp);
         dashTg = new Toggle(this);
-        card.addView(switchRow(Words.t("live_dash"), dashTg, on -> NagService.setDash(this, on)));
+        main.addView(switchRow(Words.t("live_dash"), dashTg, on -> {
+            NagService.setDash(this, on);
+            navWakeRow.setVisibility(on ? View.VISIBLE : View.GONE);
+        }));
+        // only matters with Live on the dash (#53)
+        navWakeTg = new Toggle(this);
+        navWakeRow = switchRow(Words.t("live_dash_nav_wake"), navWakeTg, on -> NagService.setNavWake(this, on));
+        navWakeRow.setPadding(dp(20), 0, 0, 0);
+        main.addView(navWakeRow);
+        View line2 = new View(this);
+        line2.setBackgroundColor(MainActivity.RAISED);
+        // (the Look page is kept but not offered: one gauge replaces the layouts, 19 Dec)
+        // the look: its own page in the same box, so the box doesn't outgrow the screen
+        LinearLayout look = new LinearLayout(this);
+        look.setGravity(Gravity.CENTER_VERTICAL);
+        look.setMinimumHeight(dp(64));
+        TextView ln = text(Words.t("live_look"), 19, TEXT);
+        ln.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams lnp = new LinearLayout.LayoutParams(0, -2, 1f);
+        lnp.rightMargin = dp(16);
+        look.addView(ln, lnp);
+        lookSummary = text("", 17, SUB);
+        lookSummary.setSingleLine(true);
+        look.addView(lookSummary);
+        TextView lch = text("›", 24, SUB);
+        lch.setPadding(dp(12), 0, 0, dp(3));
+        look.addView(lch);
+        look.setClickable(true);
+        look.setContentDescription(Words.t("live_look"));
+        look.setOnClickListener(x -> lookPage(true));
+        card.addView(main);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setVisibility(View.GONE);
+        TextView back = text("‹  " + Words.t("live_look"), 19, TEXT);
+        back.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setMinHeight(dp(56));
+        back.setClickable(true);
+        back.setContentDescription(Words.t("live_settings"));
+        back.setOnClickListener(x -> lookPage(false));
+        page.addView(back);
+        String[] names = {"live_look_layout", "live_look_colour", "live_look_regen", "live_look_left", "live_look_right"};
+        for (int i = 0; i < 5; i++) page.addView(choiceRow(Words.t(names[i]), i));
+        TextView note = text(Words.t("live_look_note"), 14, SUB);
+        note.setPadding(0, dp(6), 0, 0);
+        page.addView(note);
+        settingsLookPage = page;
+        settingsMain = main;
+        card.addView(page);
         settingsCard = card;
         return card;
     }
@@ -541,6 +692,12 @@ public class LiveActivity extends Activity {
         gear.setContentDescription(Words.t("live_settings"));
         gear.setOnClickListener(x -> settings(settingsCard.getVisibility() != View.VISIBLE));
         settingsBtn = gear;
+        // #69: battery preheat, as BYD's own settings switch; only when the car can do it
+        preBtn = new PreheatButton(this);
+        preBtn.setOnClickListener(x -> preheatTap());
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, dp(48));
+        pp.rightMargin = dp(10);
+        top.addView(preBtn, pp);
         top.addView(gear, new LinearLayout.LayoutParams(dp(56), dp(48)));
         root.addView(top);
 
@@ -629,6 +786,40 @@ public class LiveActivity extends Activity {
         frame.addView(buildSettings(), cp);
         settings(false);
         return frame;
+    }
+
+    /** A tap on the preheat button (PreheatControl.tap). */
+    private void preheatTap() {
+        if (preBusy) return;
+        long now = SystemClock.elapsedRealtime();
+        int look = preBtn.look(), action = preCtl.tap(look, now);
+        switch (action) {
+            case PreheatControl.ARM:
+                preBtn.set(look, true, false);
+                preBtn.postDelayed(() -> preBtn.set(preBtn.look(), preCtl.armed(SystemClock.elapsedRealtime()), preBusy),
+                        PreheatControl.ARM_MS + 50);
+                break;
+            case PreheatControl.SAY_NOT_NEEDED:
+                android.widget.Toast.makeText(this, Words.t("preheat_not_needed"), android.widget.Toast.LENGTH_LONG).show();
+                break;
+            case PreheatControl.SEND_ON:
+            case PreheatControl.SEND_OFF:
+                preBusy = true;
+                preBtn.set(look, false, true);
+                NagService.sendPreheat(this, action, ok -> {
+                    preBusy = false;
+                    if (isFinishing()) return;
+                    if (!ok && action == PreheatControl.SEND_ON) {
+                        android.widget.Toast.makeText(this, Words.t("preheat_refused"), android.widget.Toast.LENGTH_LONG).show();
+                    } else if (ok && action == PreheatControl.SEND_OFF) {
+                        android.widget.Toast.makeText(this, Words.t("preheat_stopped"), android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                    ticks = 0;   // read the car again at the next tick, not in two seconds
+                });
+                break;
+            default:
+                break;
+        }
     }
 
     private void b(int i, String num, String unit, String label, int color) {

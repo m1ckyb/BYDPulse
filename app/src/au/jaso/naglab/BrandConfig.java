@@ -7,7 +7,7 @@ package au.jaso.naglab;
  */
 final class BrandConfig {
     static final String APP_NAME = "BYD Pulse";
-    static final String NAG_KILLER_BASE = "0.10.17";
+    static final String NAG_KILLER_BASE = "0.10.19";
     static final String PACKAGE_ID = "au.m1ckyb.bydpulse";
     static final String REPO_URL = "https://github.com/m1ckyb/BYDPulse";
     static final String REPO_DISPLAY = "github.com/m1ckyb/BYDPulse";

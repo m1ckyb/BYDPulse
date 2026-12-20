@@ -18,16 +18,26 @@ final class CarModel {
     final float[] packs;
     /** A plug-in hybrid: its engine can hold the battery level, or charge it, on the move. */
     final boolean hybrid;
+    /** The car's own seat memory (Position 1 / 2) is there to recall and save. The Shark 6 has
+     *  none: its owner says so (discussion #57) and a recall on another Shark didn't move the
+     *  seat ("seat didn't move (765.0)" in its car report, 16 Dec). */
+    final boolean seatMemory;
+    /** getOperationMode / setOperationMode use the Sealion 7's numbers (read 0 Normal, 1 Eco,
+     *  2 Sport, 3 Snow; write one more). Not on the Shark 6: it reads 3 in Normal (photos and car
+     *  report U6S454, discussion #57, 18 Dec), so its mode isn't named and never written. */
+    final boolean driveModes;
 
     /** The Sealion 7's two batteries, kWh new: most cars, and the European Excellence AWD. */
     static final float SEALION_STD = 82.56f, SEALION_BIG = 91.3f;
-    static final CarModel SEALION_7 = new CarModel("Sealion 7", false, SEALION_STD, SEALION_BIG);
+    static final CarModel SEALION_7 = new CarModel("Sealion 7", false, true, true, SEALION_STD, SEALION_BIG);
     /** BYD Australia's figure, and the owner's in discussion #57: 29.58 kWh. */
-    static final CarModel SHARK_6 = new CarModel("Shark 6", true, 29.58f);
+    static final CarModel SHARK_6 = new CarModel("Shark 6", true, false, false, 29.58f);
 
-    private CarModel(String name, boolean hybrid, float... packs) {
+    private CarModel(String name, boolean hybrid, boolean seatMemory, boolean driveModes, float... packs) {
         this.name = name;
         this.hybrid = hybrid;
+        this.seatMemory = seatMemory;
+        this.driveModes = driveModes;
         this.packs = packs;
     }
 
