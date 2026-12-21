@@ -134,6 +134,8 @@ final class MediaWidgetHelper {
     /** Optional user-pinned source ID when cycling between multiple media sources. */
     private static volatile String pinnedSourceId;
     private static volatile long pinnedUntilMs;
+    /** Exact source ID that was actively playing when Away Mode paused audio. */
+    private static volatile String awayPausedSourceId;
 
     private static final ServiceConnection aaConn = new ServiceConnection() {
         @Override
@@ -477,6 +479,80 @@ final class MediaWidgetHelper {
                 "Start Spotify, YouTube Music, BT Audio or Radio", "", "", 0, null);
     }
 
+    static final class SourceOption {
+        final String id, appName, title;
+        final boolean playing, active;
+
+        SourceOption(String id, String appName, String title, boolean playing, boolean active) {
+            this.id = id;
+            this.appName = appName;
+            this.title = title;
+            this.playing = playing;
+            this.active = active;
+        }
+    }
+
+    /** Returns all detected audio sources for the Launcher Audio Source Picker sheet. */
+    static List<SourceOption> listSources(Context ctx) {
+        boolean[] permDenied = {false};
+        List<Source> sources = collectSources(ctx, permDenied);
+        List<SourceOption> out = new ArrayList<>();
+        for (Source s : sources) {
+            String app = s.info.appName.isEmpty() ? s.id : s.info.appName;
+            out.add(new SourceOption(s.id, app, s.info.title, s.info.playing,
+                    s.id.equals(activeSourceId)));
+        }
+        return out;
+    }
+
+    /** Pins and selects a specific source from the Audio Source Picker, pausing other active
+     *  sources and immediately starting playback of the chosen source (last track / last station). */
+    static void selectSource(Context ctx, String sourceId) {
+        if (sourceId == null || sourceId.isEmpty()) return;
+        String prev = activeSourceId;
+        pinnedSourceId = sourceId;
+        pinnedUntilMs = SystemClock.elapsedRealtime() + 60_000L;
+        activeSourceId = sourceId;
+
+        try {
+            boolean[] permDenied = {false};
+            List<Source> sources = collectSources(ctx, permDenied);
+            // Pause any other currently playing source first so audio switches cleanly
+            if (!sourceId.equals(prev)) {
+                for (Source s : sources) {
+                    if (sourceId.equals(s.id)) continue;
+                    if (!s.info.playing) continue;
+                    if (s.isAa) aaCallVoid(TX_PAUSE);
+                    else if (s.isRadio) radioPause(ctx);
+                    else if (s.controller != null) s.controller.getTransportControls().pause();
+                }
+            }
+            // Start / resume the selected source
+            for (Source s : sources) {
+                if (!sourceId.equals(s.id)) continue;
+                if (s.isAa) {
+                    if (!s.info.playing) aaCallVoid(TX_PLAY);
+                } else if (s.isRadio) {
+                    // Actively start BYD Local Media / Radio via ProtocolService, then send PLAY
+                    // after 700 ms. Do NOT call MusicWidgetProvider broadcast here when AA is
+                    // connected, because BYD's widget mirrors AA and would resume AA instead!
+                    if (bydProtoBinder != null) {
+                        sendBydProtocol(PID_START_PLAYER);
+                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                            if (bydProtoBinder != null) sendBydProtocol(PID_PLAY);
+                        }, 700L);
+                    } else {
+                        LauncherStore.launchApp(ctx, BYD_MEDIA_PKG);
+                    }
+                } else if (s.controller != null) {
+                    if (!s.info.playing) s.controller.getTransportControls().play();
+                }
+                break;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Cycles to the next available media source (when 2+ sources are active/paused). */
     static boolean cycleSource(Context ctx) {
         boolean[] permDenied = {false};
@@ -673,25 +749,29 @@ final class MediaWidgetHelper {
      *  Returns true if any source was actively playing so we can resume it on exit. */
     static boolean pauseAll(Context ctx) {
         boolean anyPlaying = false;
+        awayPausedSourceId = null;
         try {
             boolean[] permDenied = {false};
             for (MediaController mc : allControllers(ctx, permDenied)) {
                 try {
                     if (isPlayingState(mc.getPlaybackState())) {
                         anyPlaying = true;
+                        if (awayPausedSourceId == null) awayPausedSourceId = str(mc.getPackageName());
                         mc.getTransportControls().pause();
                     }
                 } catch (Throwable ignored) {
                 }
             }
+            if (bydPlaying) {
+                anyPlaying = true;
+                if (awayPausedSourceId == null) awayPausedSourceId = SOURCE_BYD_RADIO;
+                radioPause(ctx);
+            }
             int aaSt = aaCallInt(TX_GET_MUSIC_STATUS);
             if (aaSt == 1 || aaSt == 3) {
                 anyPlaying = true;
+                if (awayPausedSourceId == null) awayPausedSourceId = SOURCE_AA;
                 aaCallVoid(TX_PAUSE);
-            }
-            if (bydPlaying) {
-                anyPlaying = true;
-                radioPause(ctx);
             }
         } catch (Throwable ignored) {
         }
@@ -721,16 +801,43 @@ final class MediaWidgetHelper {
         }
     }
 
-    /** Resumes the active media source after exiting Away Mode (if something was playing before). */
+    /** Resumes the exact media source that was playing before entering Away Mode. */
     static void resumeAfterAway(Context ctx) {
         try {
+            String prev = awayPausedSourceId;
+            awayPausedSourceId = null;
+            if (SOURCE_BYD_RADIO.equals(prev)) {
+                pinnedSourceId = SOURCE_BYD_RADIO;
+                pinnedUntilMs = SystemClock.elapsedRealtime() + 60_000L;
+                activeSourceId = SOURCE_BYD_RADIO;
+                if (bydProtoBinder != null) {
+                    sendBydProtocol(PID_PLAY);
+                    return;
+                }
+                if (radioTogglePlay(ctx)) return;
+            } else if (SOURCE_AA.equals(prev)) {
+                int st = aaCallInt(TX_GET_MUSIC_STATUS);
+                if (st != 1 && st != 3 && aaCallVoid(TX_PLAY)) return;
+            }
             boolean[] permDenied = {false};
-            Source target = findTarget(collectSources(ctx, permDenied));
+            List<Source> sources = collectSources(ctx, permDenied);
+            if (prev != null && !prev.isEmpty()) {
+                for (Source s : sources) {
+                    if (prev.equals(s.id) && s.controller != null) {
+                        if (!isPlayingState(s.controller.getPlaybackState())) {
+                            s.controller.getTransportControls().play();
+                        }
+                        return;
+                    }
+                }
+            }
+            Source target = findTarget(sources);
             if (target != null) {
                 if (target.isAa) {
                     int st = aaCallInt(TX_GET_MUSIC_STATUS);
                     if (st != 1 && st != 3 && aaCallVoid(TX_PLAY)) return;
                 } else if (target.isRadio) {
+                    if (bydProtoBinder != null) { sendBydProtocol(PID_PLAY); return; }
                     if (!bydPlaying && radioTogglePlay(ctx)) return;
                 } else if (target.controller != null) {
                     if (!isPlayingState(target.controller.getPlaybackState())) {
@@ -873,6 +980,11 @@ final class MediaWidgetHelper {
             bydSourceLabel = "BYD Radio";
         } else {
             bydSourceLabel = "BYD Media";
+        }
+        if (PetModeActivity.active && !title.isEmpty()
+                && !"No songs".equalsIgnoreCase(title)
+                && !"Listening is everything".equalsIgnoreCase(title)) {
+            PetModeActivity.onExternalMediaEvent(title);
         }
     }
 

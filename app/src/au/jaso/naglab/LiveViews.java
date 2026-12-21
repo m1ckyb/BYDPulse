@@ -33,6 +33,13 @@ final class LiveViews {
         private float kw = Float.NaN;
         private boolean awd;
         private int driveColor = MainActivity.TEXT;
+        // Car Comes Alive live overlays
+        private int doorMask = 0;
+        private int windowPct = 0;
+        private int shadePct = 0;
+        private boolean lampsOn = false;
+        private boolean chargingGlow = false;
+        private final Paint alive = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         TyreCar(Context c) {
             super(c);
@@ -69,6 +76,18 @@ final class LiveViews {
             invalidate();
         }
 
+        void setCarState(int doors, int winPct, int shPct, boolean lamps, boolean charging) {
+            int w = Math.max(0, winPct), s = Math.max(0, shPct);
+            if (doors == doorMask && w == windowPct && s == shadePct
+                    && lamps == lampsOn && charging == chargingGlow) return;
+            doorMask = doors;
+            windowPct = w;
+            shadePct = s;
+            lampsOn = lamps;
+            chargingGlow = charging;
+            invalidate();
+        }
+
         @Override
         protected void onDraw(Canvas cv) {
             Context c = getContext();
@@ -77,6 +96,37 @@ final class LiveViews {
             float cx = w / 2f, top = (h - ch) / 2f, l = cx - cw / 2, rt = cx + cw / 2;
             float wl = cw * 0.15f, wh = ch * 0.155f;
             float[] wy = {top + ch * 0.15f, top + ch * 0.69f};
+
+            // Car Comes Alive: soft green charging halo when plugged in
+            if (chargingGlow) {
+                float gr = ch * 0.62f;
+                glow.setShader(new android.graphics.RadialGradient(cx, top + ch / 2f, gr,
+                        0x5522C55E, 0x0022C55E, android.graphics.Shader.TileMode.CLAMP));
+                cv.drawCircle(cx, top + ch / 2f, gr, glow);
+                glow.setShader(null);
+            }
+
+            // Car Comes Alive: twin headlight beams when lamps are on
+            if (lampsOn) {
+                float beamH = Math.min(top + ch * 0.04f, ch * 0.24f);
+                if (beamH > dp(c, 4)) {
+                    for (int side = -1; side <= 1; side += 2) {
+                        float hx = cx + side * cw * 0.30f;
+                        float hy = top + ch * 0.04f;
+                        path.reset();
+                        path.moveTo(hx - cw * 0.06f, hy);
+                        path.lineTo(hx + cw * 0.06f, hy);
+                        path.lineTo(hx + cw * 0.24f, hy - beamH);
+                        path.lineTo(hx - cw * 0.24f, hy - beamH);
+                        path.close();
+                        alive.setStyle(Paint.Style.FILL);
+                        alive.setShader(new android.graphics.LinearGradient(hx, hy, hx, hy - beamH,
+                                0x99E0F2FE, 0x00E0F2FE, android.graphics.Shader.TileMode.CLAMP));
+                        cv.drawPath(path, alive);
+                        alive.setShader(null);
+                    }
+                }
+            }
 
             // the motors: a soft light on the driven axle(s)
             if (!Float.isNaN(kw) && Math.abs(kw) >= 2f) {
@@ -133,6 +183,56 @@ final class LiveViews {
             path.quadTo(cx, top + ch * 0.73f, l + in, top + ch * 0.70f);
             path.close();
             cv.drawPath(path, glass);
+
+            // Car Comes Alive: open sunshade tint, vented/open windows, open doors/bonnet/boot, lamp dots
+            if (shadePct > 5) {
+                alive.setStyle(Paint.Style.FILL);
+                alive.setColor((Math.min(110, 25 + shadePct) << 24) | 0x0038BDF8);
+                r.set(l + in * 1.4f, top + ch * 0.38f, rt - in * 1.4f, top + ch * 0.62f);
+                cv.drawRoundRect(r, cw * 0.08f, cw * 0.08f, alive);
+            }
+            if (windowPct > 0) {
+                alive.setStyle(Paint.Style.STROKE);
+                alive.setStrokeWidth(dp(c, 2.2f));
+                alive.setColor(0xFF00D2FF);
+                cv.drawLine(l + in * 0.7f, top + ch * 0.34f, l + in * 0.6f, top + ch * 0.66f, alive);
+                cv.drawLine(rt - in * 0.7f, top + ch * 0.34f, rt - in * 0.6f, top + ch * 0.66f, alive);
+            }
+            if (lampsOn) {
+                alive.setStyle(Paint.Style.FILL);
+                alive.setColor(0xFFE0F2FE);
+                cv.drawCircle(cx - cw * 0.30f, top + ch * 0.05f, dp(c, 3f), alive);
+                cv.drawCircle(cx + cw * 0.30f, top + ch * 0.05f, dp(c, 3f), alive);
+            }
+            if (doorMask != 0) {
+                alive.setStyle(Paint.Style.STROKE);
+                alive.setStrokeWidth(dp(c, 3.2f));
+                alive.setStrokeCap(Paint.Cap.ROUND);
+                alive.setColor(0xFFF59E0B);
+                float swing = cw * 0.24f;
+                // RHD / AUDM: BYD's LeftFront/LeftRear map to the driver (Right) side,
+                // and RightFront/RightRear map to the passenger (Left) side.
+                if ((doorMask & PulseFeatures.DOOR_FL) != 0) {
+                    cv.drawLine(rt, top + ch * 0.28f, rt + swing, top + ch * 0.44f, alive);
+                }
+                if ((doorMask & PulseFeatures.DOOR_FR) != 0) {
+                    cv.drawLine(l, top + ch * 0.28f, l - swing, top + ch * 0.44f, alive);
+                }
+                if ((doorMask & PulseFeatures.DOOR_RL) != 0) {
+                    cv.drawLine(rt, top + ch * 0.52f, rt + swing, top + ch * 0.68f, alive);
+                }
+                if ((doorMask & PulseFeatures.DOOR_RR) != 0) {
+                    cv.drawLine(l, top + ch * 0.52f, l - swing, top + ch * 0.68f, alive);
+                }
+                if ((doorMask & PulseFeatures.DOOR_HOOD) != 0) {
+                    r.set(l + cw * 0.12f, top - dp(c, 3), rt - cw * 0.12f, top + ch * 0.12f);
+                    cv.drawArc(r, 200, 140, false, alive);
+                }
+                if ((doorMask & PulseFeatures.DOOR_BOOT) != 0) {
+                    r.set(l + cw * 0.12f, top + ch * 0.88f, rt - cw * 0.12f, top + ch + dp(c, 3));
+                    cv.drawArc(r, 20, 140, false, alive);
+                }
+            }
             r.set(l + in * 1.2f, top + ch * 0.79f, rt - in * 1.2f, top + ch * 0.86f);
             cv.drawRoundRect(r, in * 0.6f, in * 0.6f, glass);
 

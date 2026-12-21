@@ -160,7 +160,13 @@ final class CarReport {
                     adas.readSetting("getBrakePedalModeSupport")));
             // Raw, so another model's numbering can be worked out (the Shark 6 reads 3 in Normal, #57).
             top.append(String.format(Locale.US, "  %-40s %s (Sealion: 0 Normal, 1 Eco, 2 Sport, 3 Snow)%n",
-                    "drive mode (getOperationMode)", ans(adas.driveMode())));
+                    "drive mode (getOperationMode)", ans(adas.operationMode())));
+            if (Trips.CAR == CarModel.SHARK_6) {
+                int m = adas.driveMode();
+                String k = Live.modeKey(m);
+                top.append(String.format(Locale.US, "  %-40s %s = %s%n", "Shark drive mode (Live)", ans(m),
+                        k == null ? "no name" : Words.t(k)));
+            }
             // Seats on other models (#57): what the front seats' own heat and fan readers answer.
             // The Sealion 7 gives 1 off / 2 low / 3 high; 0 or no answer = not fitted or not
             // these numbers. Read-only.
@@ -202,6 +208,13 @@ final class CarReport {
             // temperature (getBatteryTemp(0)). Reads only, never starts the service.
             top.append("  battery temp, update service (#69)\n");
             for (String l : OtaRead.lines(c)) top.append("    ").append(l).append('\n');
+            // The 12 V check (TwelveVolt): what it has seen while driving (whole volts only).
+            top.append(String.format(Locale.US, "  %-40s %s%n", "12 V check",
+                    NagService.twelve(c).line(System.currentTimeMillis())));
+            // ...and whether Android itself sees a supply voltage (it may be the head unit's own
+            // feed, or nothing): would give the decimals if it's the 12 V line.
+            top.append("  power supply, as Android sees it (12 V check)\n");
+            for (String l : powerSupply(c)) top.append("    ").append(l).append('\n');
             // #57: the Shark's terrain modes all read 0 as a drive mode. Send one report in each
             // (Normal, Sand, Snow, Mud, Mountain) and compare these (reads only).
             top.append(String.format(Locale.US, "  terrain probe (#57), drive mode %s%n", adas.driveMode()));
@@ -488,5 +501,49 @@ final class CarReport {
         if (jars != null) for (java.io.File f : jars) if (CarFamily.carLike(f.getName())) lib.add(f.getName() + " " + f.length());
         Collections.sort(lib);
         rest.append("  framework: ").append(lib.isEmpty() ? "none" : android.text.TextUtils.join(", ", lib)).append('\n');
+    }
+
+    /** The sticky battery broadcast and /sys/class/power_supply, read only. */
+    static java.util.List<String> powerSupply(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            android.content.Intent b = c.registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            out.add(b == null ? "battery broadcast: none"
+                    : String.format(Locale.US, "battery broadcast: present %s, plugged %d, voltage %d mV, level %d/%d, tech %s",
+                    b.getBooleanExtra(android.os.BatteryManager.EXTRA_PRESENT, false),
+                    b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1),
+                    b.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, -1),
+                    b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1),
+                    b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1),
+                    b.getStringExtra(android.os.BatteryManager.EXTRA_TECHNOLOGY)));
+        } catch (Throwable t) {
+            out.add("battery broadcast: can't read (" + t.getClass().getSimpleName() + ")");
+        }
+        java.io.File[] dirs = new java.io.File("/sys/class/power_supply").listFiles();
+        if (dirs == null || dirs.length == 0) {
+            out.add("/sys/class/power_supply: nothing readable");
+            return out;
+        }
+        java.util.Arrays.sort(dirs);
+        for (java.io.File d : dirs) {
+            if (out.size() > 12) break;
+            StringBuilder l = new StringBuilder(d.getName()).append(':');
+            for (String n : new String[]{"type", "online", "present", "voltage_now", "voltage_avg", "status"}) {
+                String v = readSmall(new java.io.File(d, n));
+                if (v != null) l.append(' ').append(n).append('=').append(v);
+            }
+            out.add(l.toString());
+        }
+        return out;
+    }
+
+    private static String readSmall(java.io.File f) {
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String s = r.readLine();
+            return s == null ? null : s.trim().length() > 40 ? s.trim().substring(0, 40) : s.trim();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 }

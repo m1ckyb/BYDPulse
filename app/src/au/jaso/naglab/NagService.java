@@ -922,6 +922,7 @@ public class NagService extends Service implements DmsClient.Listener {
     private int miniMode = Integer.MIN_VALUE;
     private float[] miniCharge;
     private float miniRecent = Float.NaN;
+    private int miniSoc = -1;
     private boolean miniFailed;
     /** Mini window only while the car's home screen is in front (#53, on unless switched off). */
     static final String KEY_MINI_HOME = "live_mini_home";
@@ -1013,6 +1014,7 @@ public class NagService extends Service implements DmsClient.Listener {
                         d.mode = miniMode != Integer.MIN_VALUE ? miniMode : energyMode;
                         float[] l = adas.readLive();
                         miniRecent = l == null ? Float.NaN : l[2];
+                        miniSoc = adas.socNow();
                     }
                 }
             } catch (Throwable t) {
@@ -1023,7 +1025,7 @@ public class NagService extends Service implements DmsClient.Listener {
             if (ch != null && d.charging && (int) ch[3] == 1) d.chargeKw = ch[1];
             if (ch != null) d.rest = (int) ch[2];
             Trips.Reading r = live;
-            d.soc = r == null ? -1 : r.soc;
+            d.soc = miniSoc >= 0 ? miniSoc : r == null ? -1 : r.soc;
             d.real = r == null ? -1 : realRangeKm(NagService.this);
             float drive100;
             synchronized (Live.drive) {
@@ -1032,6 +1034,7 @@ public class NagService extends Service implements DmsClient.Listener {
             // this drive's use once it has a kilometre behind it, the car's recent use before that
             d.per100 = drive100 >= 0 ? drive100 : miniRecent;
             d.perHour = Float.isNaN(d.chargeKw) ? -1 : Live.kmPerHour(d.chargeKw, miniRecent);
+            d.preheat = preheatShown;
             // Not over the app's own screens (#53), and not for a moment after either, so going
             // from the main screen to Live doesn't flash it up in between.
             long nowEl = SystemClock.elapsedRealtime();
@@ -1083,7 +1086,7 @@ public class NagService extends Service implements DmsClient.Listener {
     private boolean dashFailed;
     /** This start's fresh picture has been seen to (dashAtStart); armed again in carOff. */
     private boolean dashDone;
-    private int dashTicks, dashMode = Integer.MIN_VALUE, dashRegen = Integer.MIN_VALUE, dashReal = -1;
+    private int dashTicks, dashMode = Integer.MIN_VALUE, dashRegen = Integer.MIN_VALUE, dashReal = -1, dashSoc = -1;
     /** AdasClient.driveConfig and the motor-speed reading, for Live.awd. */
     private int dashDrive = Integer.MIN_VALUE;
     private float dashMotor = Float.NaN;
@@ -1331,6 +1334,7 @@ public class NagService extends Service implements DmsClient.Listener {
                         dashPer100 = l == null ? Float.NaN : l[2];
                         dashMotor = l == null ? Float.NaN : l[1];
                         dashDrive = adas.driveConfig();
+                        dashSoc = adas.socNow();
                     }
                     d.ok = !Float.isNaN(d.power);
                 }
@@ -1355,7 +1359,7 @@ public class NagService extends Service implements DmsClient.Listener {
             d.real = dashReal;
             d.per100 = dashPer100;
             Trips.Reading r = live;
-            d.soc = r == null ? -1 : r.soc;
+            d.soc = dashSoc >= 0 ? dashSoc : r == null ? -1 : r.soc;
             synchronized (Live.drive) {
                 d.outKwh = Live.drive.outKwh;
                 d.inKwh = Live.drive.inKwh;
@@ -1521,6 +1525,53 @@ public class NagService extends Service implements DmsClient.Listener {
     private int prevTowGear = -1;
     private long lastTowReverseMuteMs;
 
+    // ---- The 12 V check (TwelveVolt): the car's whole-volt 12 V reading, about once a minute
+    // while driving. The read binds the update service and can wait 3 s, so it runs on its own
+    // thread and the answer comes back to the handler thread.
+    static final String KEY_TWELVE = "twelve_volt";
+    private static final long TWELVE_MS = 60_000;
+    private static final java.util.concurrent.ExecutorService TWELVE_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile TwelveVolt twelve;
+    private long twelveAt = -TWELVE_MS;
+    private boolean twelveBusy;
+    private long twelveSavedAt = -10 * 60_000L;
+
+    /** What the 12 V check knows (from the service, or saved). Any thread. */
+    static TwelveVolt twelve(Context c) {
+        TwelveVolt t = twelve;
+        if (t == null) {
+            t = TwelveVolt.load(c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_TWELVE, null));
+            twelve = t;
+        }
+        return t;
+    }
+
+    /** Handler thread, while driving. */
+    private void twelveTick(long now) {
+        if (twelveBusy || now - twelveAt < TWELVE_MS) return;
+        twelveAt = now;
+        twelveBusy = true;
+        final Context app = getApplicationContext();
+        TWELVE_EXEC.execute(() -> {
+            final int v = OtaRead.volts(app);
+            h.post(() -> {
+                twelveBusy = false;
+                if (v < 0 || !running) return;
+                TwelveVolt t = twelve(app);
+                int was = t.status(System.currentTimeMillis());
+                t.add(System.currentTimeMillis(), v);
+                int is = t.status(System.currentTimeMillis());
+                long el = SystemClock.elapsedRealtime();
+                if (t.changed || is != was || el - twelveSavedAt >= 10 * 60_000L) {
+                    twelveSavedAt = el;
+                    app.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_TWELVE, t.save()).apply();
+                }
+                if (is != was) Log.w(TAG, "12 V check: status " + was + " -> " + is + " at " + v + " V");
+            });
+        });
+    }
+
     private final Runnable energyLoop = new Runnable() {
         @Override
         public void run() {
@@ -1564,6 +1615,7 @@ public class NagService extends Service implements DmsClient.Listener {
                             energyRegen = adas.regenLevel();
                         }
                         Live.drive.add(Live.drive(adas.powerShared()), speed, energyMode, energyRegen, now);
+                        twelveTick(now);
                         next = ENERGY_DRIVING_MS;
                     } else {
                         Live.drive.add(0f, 0f, energyMode, energyRegen, now);
@@ -3295,6 +3347,51 @@ public class NagService extends Service implements DmsClient.Listener {
             int r = s.adas.setAcWindMode(mode);
             pulseRefreshAfter(s, "wind mode -> " + mode, r);
         });
+    }
+
+    static void pulseSetAcTemp(final Context c, final boolean driverSide, final int temp) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        final int t = PulseFeatures.clampAcTemp(temp);
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = driverSide ? s.adas.setAcTempMain(t) : s.adas.setAcTempDeputy(t);
+            pulseRefreshAfter(s, (driverSide ? "driver" : "pass") + " temp -> " + t, r);
+        });
+    }
+
+    static void pulseSetAcSync(final Context c, final boolean sync) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setAcSyncMode(sync);
+            pulseRefreshAfter(s, "ac sync -> " + sync, r);
+        });
+    }
+
+    /** Side mirror fold/unfold (strictly Park-only + read-back). */
+    static void pulseSetMirrorsFolded(final Context c, final boolean fold) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            if (!s.pulseInPark("mirrors", "Mirrors only fold in Park")) return;
+            int r = s.adas.setMirrorsFolded(fold);
+            pulseRefreshAfter(s, "mirrors -> " + (fold ? "fold" : "unfold"), r);
+        });
+    }
+
+    static final String KEY_LAUNCHER_ACCENT = "pulse_launcher_accent";
+
+    static int launcherAccentMode(Context c) {
+        int v = c.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_LAUNCHER_ACCENT, PulseFeatures.ACCENT_DEFAULT);
+        return (v >= 0 && v <= 2) ? v : PulseFeatures.ACCENT_DEFAULT;
+    }
+
+    static void setLauncherAccentMode(Context c, int mode) {
+        int m = (mode >= 0 && mode <= 2) ? mode : PulseFeatures.ACCENT_DEFAULT;
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_LAUNCHER_ACCENT, m).apply();
     }
     private static long lastTailgateMs;
 

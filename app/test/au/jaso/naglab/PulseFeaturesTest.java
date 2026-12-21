@@ -143,6 +143,19 @@ public final class PulseFeaturesTest {
         eq(rr.hwyKm, 191);  // 42.0 / 22.0 * 100 = 190.9 -> 191
         eq(PulseFeatures.effText(rr.recentEff), "21.0 kWh/100km");
 
+        // Climate LO/HI labels & bounds + Pace accent
+        eq(PulseFeatures.clampAcTemp(10), 17);
+        eq(PulseFeatures.clampAcTemp(22), 22);
+        eq(PulseFeatures.clampAcTemp(40), 33);
+        eq(PulseFeatures.acTempLabel(-1), "—");
+        eq(PulseFeatures.acTempLabel(17), "LO");
+        eq(PulseFeatures.acTempLabel(21), "21°C");
+        eq(PulseFeatures.acTempLabel(33), "HI");
+        eq(PulseFeatures.paceAccentColor(0f, true), BrandConfig.GREEN);
+        eq(PulseFeatures.paceAccentColor(5f, false), BrandConfig.ACCENT);
+        eq(PulseFeatures.paceAccentColor(60f, false), BrandConfig.WARN);
+        eq(PulseFeatures.paceAccentColor(120f, false), 0xFFEF4444);
+
         if (fails > 0) {
             System.out.println("PulseFeaturesTest: " + fails + " FAILED");
             System.exit(1);

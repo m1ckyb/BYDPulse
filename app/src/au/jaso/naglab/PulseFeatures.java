@@ -209,6 +209,10 @@ final class PulseFeatures {
         int acCycleMode = -1;     // 1 = recirc (inloop), 0 = fresh (outloop), -1 = unknown
         int acWindLevel = -1;     // 0..7 or -1 = unknown
         int acWindMode = -1;      // 1=Face, 2=Face+Foot, 3=Foot, 4=Foot+Def, 5=Defrost
+        int acSync = -1;          // 1=synced/unified, 0=dual/separate, -1=unknown
+        int doorMask = 0;         // bit 0=FL, 1=FR, 2=RL, 3=RR, 4=Hood, 5=Tailgate
+        boolean lampsOn = false;  // low beam / high beam / side lamps active
+        int mirrorsFolded = -1;   // 1=folded, 0=unfolded, -1=unknown
         float outsideTemp = Float.NaN;
         float livePowerKw = Float.NaN;
         int mainTemp = -1, deputyTemp = -1;
@@ -363,6 +367,34 @@ final class PulseFeatures {
         if (custom == null) return DEFAULT_PET_MESSAGE;
         String t = custom.trim();
         return t.isEmpty() ? DEFAULT_PET_MESSAGE : t;
+    }
+
+    /** Door bitmask flags for Telemetry.doorMask (Car Comes Alive visualizer). */
+    static final int DOOR_FL = 1, DOOR_FR = 2, DOOR_RL = 4, DOOR_RR = 8, DOOR_HOOD = 16, DOOR_BOOT = 32;
+
+    /** Launcher dynamic accent modes: 0 = Default Cyan, 1 = Driver / Ambient colour, 2 = Pace (power). */
+    static final int ACCENT_DEFAULT = 0, ACCENT_DRIVER = 1, ACCENT_PACE = 2;
+    static final String[] ACCENT_WORDS = {"Default", "Driver", "Pace"};
+
+    static int clampAcTemp(int temp) {
+        return Math.max(17, Math.min(33, temp));
+    }
+
+    /** Formats whole-degree BYD A/C setpoint with LO (<=17) and HI (>=33) endpoints. */
+    static String acTempLabel(int temp) {
+        if (temp <= 0) return "—";
+        if (temp <= 17) return "LO";
+        if (temp >= 33) return "HI";
+        return temp + "°C";
+    }
+
+    /** Computes dynamic Pace accent colour from live traction power & charging state. */
+    static int paceAccentColor(float powerKw, boolean charging) {
+        if (charging) return BrandConfig.GREEN;
+        if (Float.isNaN(powerKw) || powerKw <= 15f) return BrandConfig.ACCENT;
+        if (powerKw < 45f) return 0xFF38BDF8;   // brisk cruise sky blue
+        if (powerKw < 90f) return BrandConfig.WARN; // amber acceleration
+        return 0xFFEF4444;                      // hard acceleration red
     }
 
     static String effText(float kwhPer100) {

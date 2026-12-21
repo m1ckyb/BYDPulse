@@ -44,6 +44,7 @@ public class PetModeActivity extends Activity {
     static final String KEY_PET_MSG = "pet_mode_message";
     private static final long REFRESH_MS = 1_000L;
     static volatile boolean active;
+    private static volatile PetModeActivity currentInst;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private TextView tempTv;
@@ -53,6 +54,7 @@ public class PetModeActivity extends Activity {
     private AudioFocusRequest focusRequest;
     private boolean audioSilenced;
     private boolean wasPlayingBeforeAway;
+    private long endsAtMs;
 
     private static final String ACTION_AA_CONNECTED = "com.ts.androidauto.start.finish";
 
@@ -107,7 +109,10 @@ public class PetModeActivity extends Activity {
 
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         MediaWidgetHelper.bind(this);
+        int timerMin = getIntent().getIntExtra(ModeScreenActivity.EXTRA_TIMER_MIN, 0);
+        endsAtMs = timerMin > 0 ? (android.os.SystemClock.elapsedRealtime() + timerMin * 60_000L) : 0L;
         active = true;
+        currentInst = this;
         silenceAudio();
 
         setContentView(buildUi());
@@ -126,6 +131,7 @@ public class PetModeActivity extends Activity {
     @Override
     protected void onDestroy() {
         active = false;
+        if (currentInst == this) currentInst = null;
         h.removeCallbacks(refresh);
         restoreAudio();
         super.onDestroy();
@@ -180,6 +186,16 @@ public class PetModeActivity extends Activity {
         }
     }
 
+    /** Called by MediaWidgetHelper when BYD's MusicWidgetProvider pushes a new track
+     *  (e.g. Android Auto reconnecting and auto-starting playback while Away Mode is open). */
+    static void onExternalMediaEvent(String title) {
+        PetModeActivity inst = currentInst;
+        if (inst != null && inst.audioSilenced) {
+            Log.w(DmsClient.TAG, "away mode: external media update ('" + title + "') -> re-silencing");
+            inst.h.post(() -> inst.scheduleGuardSilence(350L, true));
+        }
+    }
+
     private void registerSilenceListeners() {
         if (!aaReceiverRegistered) {
             try {
@@ -200,8 +216,11 @@ public class PetModeActivity extends Activity {
                         AudioAttributes a = cfg.getAudioAttributes();
                         if (a == null) continue;
                         int u = a.getUsage();
-                        if (u == AudioAttributes.USAGE_MEDIA || u == AudioAttributes.USAGE_UNKNOWN) {
-                            scheduleGuardSilence(350L, false);
+                        // BYD Android Auto projection uses custom usage=33 (verified via logcat on Sealion 7)
+                        if (u == AudioAttributes.USAGE_MEDIA || u == AudioAttributes.USAGE_UNKNOWN
+                                || u == 33 || u >= 16) {
+                            Log.w(DmsClient.TAG, "away mode: playback active (usage=" + u + ") -> re-silencing");
+                            scheduleGuardSilence(350L, true);
                             return;
                         }
                     }
@@ -318,8 +337,8 @@ public class PetModeActivity extends Activity {
                 this::showEditMessageDialog);
         actions.addView(editBtn, new LinearLayout.LayoutParams(-2, -2));
 
-        TextView exitBtn = makeButton("Exit Away Mode (Resume Audio)", BrandConfig.ACCENT_DEEP,
-                BrandConfig.ACCENT, BrandConfig.ACCENT, this::exitPetMode);
+        TextView exitBtn = makeButton("Exit Away Mode (Resume Audio)",
+                BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT, this::exitPetMode);
         LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(-2, -2);
         eLp.leftMargin = dp(18);
         actions.addView(exitBtn, eLp);
@@ -361,6 +380,11 @@ public class PetModeActivity extends Activity {
             exitPetMode();
             return;
         }
+        if (endsAtMs > 0L && android.os.SystemClock.elapsedRealtime() >= endsAtMs) {
+            Log.w(DmsClient.TAG, "away mode: timer expired -> exiting");
+            exitPetMode();
+            return;
+        }
 
         if (t != null && t.mainTemp > 0) {
             tempTv.setText(t.mainTemp + "°C");
@@ -375,6 +399,10 @@ public class PetModeActivity extends Activity {
         }
         if (t != null && !Float.isNaN(t.outsideTemp)) {
             sb.append("  ·  Outside ").append(Math.round(t.outsideTemp)).append("°C");
+        }
+        if (endsAtMs > 0L) {
+            long remMin = Math.max(1L, (endsAtMs - android.os.SystemClock.elapsedRealtime() + 59_999L) / 60_000L);
+            sb.append("  ·  ").append(remMin).append(" min left");
         }
         statusTv.setText(sb.toString());
         msgTv.setText(currentMessage());

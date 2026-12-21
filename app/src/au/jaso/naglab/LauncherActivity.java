@@ -51,7 +51,7 @@ public class LauncherActivity extends Activity {
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, d MMM", Locale.getDefault());
 
     // Top bar
-    private TextView clockTv, dateTv, pillMode, pillRegen, pill12v, pillOutTemp, driverBtn, petBtn, towBtn;
+    private TextView brandTv, clockTv, dateTv, pillMode, pillRegen, pill12v, pillOutTemp, driverBtn, petBtn, towBtn;
 
     // Telemetry card
     private TextView heroSoc, heroRange, heroRangeSub, heroSpeed, heroCabin, heroShade;
@@ -154,6 +154,17 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (PulseModes.activeMode == PulseModes.MODE_VALET) {
+            if (ValetOverlay.isRunning()) {
+                ValetOverlay.ensureVisible(this);
+            } else {
+                Intent lock = new Intent(this, ModeScreenActivity.class);
+                lock.putExtra(ModeScreenActivity.EXTRA_MODE, PulseModes.MODE_VALET);
+                lock.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(lock);
+            }
+            return;
+        }
         NagService.pulseVisible = true;
         NagService.pulseRefreshTelemetry(this);
         MediaWidgetHelper.bind(this);
@@ -289,21 +300,21 @@ public class LauncherActivity extends Activity {
         pillOutTemp = statusPill("—°C", BrandConfig.TEXT);
 
         // Brand + Clock
-        TextView brand = txt("BYD PULSE", 14, BrandConfig.ACCENT, true);
-        brand.setLetterSpacing(0.12f);
+        brandTv = txt("BYD PULSE", 14, BrandConfig.ACCENT, true);
+        brandTv.setLetterSpacing(0.12f);
 
         clockTv = txt("12:00 PM", 20, BrandConfig.TEXT, true);
         clockTv.setPadding(dp(portrait ? 12 : 16), 0, dp(8), 0);
 
         dateTv = txt("Wed, 2 Dec", 14, BrandConfig.SUB, false);
 
-        // Away Mode, Towing Mode (Park-only), and Driver Profiles buttons
-        petBtn = topActionBtn("Away", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
+        // Car Modes Hub (Park-only: Away, Car Wash, Screen Clean, Valet/Kids/Guest + PIN/Accent), Towing Mode, and Driver Profiles
+        petBtn = topActionBtn("Modes", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
             if (!isParkControlReady()) {
-                toast("Away Mode is only available in Park");
+                toast("Modes are only available in Park");
                 return;
             }
-            startActivity(new Intent(this, PetModeActivity.class));
+            showModesModal();
         });
         towBtn = topActionBtn("Tow", BrandConfig.RAISED, BrandConfig.SUB, this::onTowTap);
         driverBtn = topActionBtn("👤 Drivers", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, this::showDriverModal);
@@ -317,7 +328,7 @@ public class LauncherActivity extends Activity {
             LinearLayout row1 = new LinearLayout(this);
             row1.setOrientation(LinearLayout.HORIZONTAL);
             row1.setGravity(Gravity.CENTER_VERTICAL);
-            row1.addView(brand);
+            row1.addView(brandTv);
             row1.addView(clockTv);
             row1.addView(dateTv);
             row1.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
@@ -346,7 +357,7 @@ public class LauncherActivity extends Activity {
         bar.setBackground(pillBg(BrandConfig.CARD, dp(14), BrandConfig.LINE, dp(1)));
         bar.setPadding(dp(16), dp(8), dp(14), dp(8));
 
-        bar.addView(brand);
+        bar.addView(brandTv);
         bar.addView(clockTv);
         bar.addView(dateTv);
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
@@ -597,13 +608,7 @@ public class LauncherActivity extends Activity {
         mediaApp = txt("NOW PLAYING", 11, BrandConfig.ACCENT_TEXT, true);
         mediaApp.setLetterSpacing(0.08f);
         mediaApp.setClickable(true);
-        mediaApp.setOnClickListener(v -> {
-            if (MediaWidgetHelper.cycleSource(this)) {
-                renderMedia();
-            } else {
-                MediaWidgetHelper.openActiveApp(this);
-            }
-        });
+        mediaApp.setOnClickListener(v -> showAudioSourcePicker());
         mediaTitle = txt("Nothing playing", 18, BrandConfig.TEXT, true);
         mediaTitle.setSingleLine(true);
         mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -1379,9 +1384,20 @@ public class LauncherActivity extends Activity {
         PulseFeatures.RealRange rr = PulseFeatures.calcRealRange(cachedTrips, r);
         int carRange = r == null ? -1 : r.range;
         String combined = Trips.rangeText(carRange, rr.realKm);
+        boolean charging = NagService.plugged;
+        int dynAccent = currentAccentColor(r, charging);
+        if (brandTv != null) brandTv.setTextColor(dynAccent);
+        if (mediaApp != null) mediaApp.setTextColor(dynAccent);
+        if (mediaPlayBtn != null) {
+            mediaPlayBtn.setBackground(pillBg(dynAccent, dp(24), 0, 0));
+        }
+        if (shadeSlider != null) {
+            shadeSlider.getProgressDrawable().setTint(dynAccent);
+            shadeSlider.getThumb().setTint(dynAccent);
+        }
         if (rr.realKm >= 0) {
             heroRange.setText(combined);
-            heroRange.setTextColor(BrandConfig.ACCENT);
+            heroRange.setTextColor(dynAccent);
             String full = rr.fullKm > 0 ? (" · 100% ≈ " + rr.fullKm + " km") : "";
             heroRangeSub.setText(PulseFeatures.effText(rr.recentEff) + full);
         } else {
@@ -1395,7 +1411,7 @@ public class LauncherActivity extends Activity {
         }
         if (r != null && r.speed > 0.5f) {
             heroSpeed.setText(Math.round(r.speed) + " km/h");
-            heroSpeed.setTextColor(BrandConfig.ACCENT);
+            heroSpeed.setTextColor(dynAccent);
         } else {
             heroSpeed.setText("PARKED");
             heroSpeed.setTextColor(BrandConfig.SUB);
@@ -1403,10 +1419,12 @@ public class LauncherActivity extends Activity {
 
         boolean parkOk = isParkControlReady();
         if (petBtn != null) {
-            petBtn.setAlpha(parkOk ? 1f : 0.40f);
-            petBtn.setTextColor(parkOk ? BrandConfig.ACCENT : BrandConfig.SUB);
-            petBtn.setBackground(pillBg(parkOk ? BrandConfig.ACCENT_DEEP : BrandConfig.RAISED,
-                    dp(10), parkOk ? BrandConfig.ACCENT : BrandConfig.LINE, dp(1)));
+            boolean modeActive = PulseModes.activeMode != PulseModes.MODE_NONE;
+            petBtn.setAlpha(parkOk || modeActive ? 1f : 0.40f);
+            petBtn.setText(modeActive ? "Modes ●" : "Modes");
+            petBtn.setTextColor(modeActive ? BrandConfig.WARN : (parkOk ? dynAccent : BrandConfig.SUB));
+            petBtn.setBackground(pillBg(modeActive ? 0xFF3A2408 : (parkOk ? BrandConfig.ACCENT_DEEP : BrandConfig.RAISED),
+                    dp(10), modeActive ? BrandConfig.WARN : (parkOk ? dynAccent : BrandConfig.LINE), dp(1)));
         }
         if (towBtn != null) {
             boolean towOn = NagService.isTowModeOn(this);
@@ -1440,9 +1458,9 @@ public class LauncherActivity extends Activity {
             pill12v.setTextColor("Low".equals(v12) ? BrandConfig.WARN : BrandConfig.GREEN);
             pillOutTemp.setText(Float.isNaN(t.outsideTemp) ? "—°C" : Math.round(t.outsideTemp) + "°C");
 
-            String setL = t.mainTemp > 0 ? t.mainTemp + "°C" : "—";
-            String setR = t.deputyTemp > 0 ? t.deputyTemp + "°C" : "—";
-            heroCabin.setText(setL + " / " + setR);
+            String setPass = PulseFeatures.acTempLabel(t.deputyTemp);
+            String setDrv = PulseFeatures.acTempLabel(t.mainTemp);
+            heroCabin.setText(setPass + " / " + setDrv);
             if (t.pm25In >= 0 || t.pm25Out >= 0) {
                 String pIn = t.pm25In >= 0 ? String.valueOf(t.pm25In) : "—";
                 String pOut = t.pm25Out >= 0 ? String.valueOf(t.pm25Out) : "—";
@@ -1456,6 +1474,7 @@ public class LauncherActivity extends Activity {
                         Live.tyreText(t.fl), Live.tyreText(t.fr),
                         Live.tyreText(t.rl), Live.tyreText(t.rr)
                 }, new String[4]);
+                tyreCar.setCarState(t.doorMask, t.windowOpenPct, t.sunshadePct, t.lampsOn, charging);
             }
 
             // Clear optimistic overrides once real telemetry settles
@@ -1909,22 +1928,51 @@ public class LauncherActivity extends Activity {
         hdr.addView(pmTv);
         box.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
 
-        // Row 1: A/C, Front Defrost, Rear Defrost, Recirc
+        // Row 1: A/C, Front Defrost, Rear Defrost, Recirc, Sync
         LinearLayout r1 = new LinearLayout(this);
         r1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(-1, -2);
-        r1Lp.topMargin = dp(14);
+        r1Lp.topMargin = dp(12);
         final TextView btnAc = dlgChip("A/C");
         final TextView btnDefF = dlgChip("Front Def");
         final TextView btnDefR = dlgChip("Rear Def");
         final TextView btnRec = dlgChip("Recirc");
+        final TextView btnSync = dlgChip("Sync");
         addEqChip(r1, btnAc, false);
         addEqChip(r1, btnDefF, true);
         addEqChip(r1, btnDefR, true);
         addEqChip(r1, btnRec, true);
+        addEqChip(r1, btnSync, true);
         box.addView(r1, r1Lp);
 
-        // Row 2: Fan Speed (1..7)
+        // Row 1b: RHD Passenger (Left) / Driver (Right) Temperature (LO 17..33 HI, hold-to-repeat)
+        TextView tempHdr = txt("TEMPERATURE (HOLD TO REPEAT)", 11, BrandConfig.SUB, true);
+        tempHdr.setLetterSpacing(0.08f);
+        tempHdr.setPadding(0, dp(12), 0, dp(5));
+        box.addView(tempHdr);
+
+        LinearLayout tRow = new LinearLayout(this);
+        tRow.setOrientation(LinearLayout.HORIZONTAL);
+        tRow.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView btnDepDn = dlgChip("−");
+        final TextView depTempTv = txt("Pass —", 15, BrandConfig.TEXT, true);
+        depTempTv.setGravity(Gravity.CENTER);
+        final TextView btnDepUp = dlgChip("+");
+        final TextView btnMainDn = dlgChip("−");
+        final TextView mainTempTv = txt("Drv —", 15, BrandConfig.TEXT, true);
+        mainTempTv.setGravity(Gravity.CENTER);
+        final TextView btnMainUp = dlgChip("+");
+        tRow.addView(btnDepDn, new LinearLayout.LayoutParams(dp(50), -2));
+        tRow.addView(depTempTv, new LinearLayout.LayoutParams(0, -2, 1f));
+        tRow.addView(btnDepUp, new LinearLayout.LayoutParams(dp(50), -2));
+        View tGap = new View(this);
+        tRow.addView(tGap, new LinearLayout.LayoutParams(dp(14), 1));
+        tRow.addView(btnMainDn, new LinearLayout.LayoutParams(dp(50), -2));
+        tRow.addView(mainTempTv, new LinearLayout.LayoutParams(0, -2, 1f));
+        tRow.addView(btnMainUp, new LinearLayout.LayoutParams(dp(50), -2));
+        box.addView(tRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // Row 2: Fan Speed (1..7, hold-to-repeat)
         TextView fanHdr = txt("FAN SPEED", 11, BrandConfig.SUB, true);
         fanHdr.setLetterSpacing(0.08f);
         fanHdr.setPadding(0, dp(14), 0, dp(6));
@@ -1980,6 +2028,7 @@ public class LauncherActivity extends Activity {
             boolean defF = t != null && t.defrostFront == 1;
             boolean defR = t != null && t.defrostRear == 1;
             boolean rec = t != null && t.acCycleMode == 1;
+            boolean sync = t != null && t.acSync == 1;
             int fan = t != null ? t.acWindLevel : -1;
             int mode = t != null ? t.acWindMode : -1;
             boolean padOn = t != null && t.wirelessCharging == 1;
@@ -1988,6 +2037,9 @@ public class LauncherActivity extends Activity {
             styleDlgChip(btnDefF, "Front Def", defF, BrandConfig.WARN);
             styleDlgChip(btnDefR, "Rear Def", defR, BrandConfig.WARN);
             styleDlgChip(btnRec, rec ? "Recirc" : "Fresh", rec, BrandConfig.ACCENT);
+            styleDlgChip(btnSync, sync ? "Sync" : "Dual", sync, BrandConfig.ACCENT);
+            mainTempTv.setText("Drv " + PulseFeatures.acTempLabel(t != null ? t.mainTemp : -1));
+            depTempTv.setText("Pass " + PulseFeatures.acTempLabel(t != null ? t.deputyTemp : -1));
             fanVal.setText(fan > 0 ? ("Fan Level " + fan) : "Fan —");
             for (int i = 0; i < 5; i++) {
                 styleDlgChip(windBtns[i], windLabels[i], mode == (i + 1), BrandConfig.ACCENT);
@@ -2028,22 +2080,75 @@ public class LauncherActivity extends Activity {
             syncDlg.run();
             toast(next ? "Air: Recirculate" : "Air: Fresh");
         });
-        btnFanDown.setOnClickListener(v -> {
+        btnSync.setOnClickListener(v -> {
+            boolean cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acSync == 1;
+            boolean next = !cur;
+            NagService.pulseSetAcSync(this, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acSync = next ? 1 : 0;
+            syncDlg.run();
+            toast(next ? "Climate: Synced" : "Climate: Dual Zone");
+        });
+        Runnable stepMainDn = () -> {
+            int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.mainTemp > 0
+                    ? NagService.pulseTelemetry.mainTemp : 21;
+            int next = PulseFeatures.clampAcTemp(cur - 1);
+            NagService.pulseSetAcTemp(this, true, next);
+            if (NagService.pulseTelemetry != null) {
+                NagService.pulseTelemetry.mainTemp = next;
+                if (NagService.pulseTelemetry.acSync == 1) NagService.pulseTelemetry.deputyTemp = next;
+            }
+            syncDlg.run();
+        };
+        Runnable stepMainUp = () -> {
+            int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.mainTemp > 0
+                    ? NagService.pulseTelemetry.mainTemp : 21;
+            int next = PulseFeatures.clampAcTemp(cur + 1);
+            NagService.pulseSetAcTemp(this, true, next);
+            if (NagService.pulseTelemetry != null) {
+                NagService.pulseTelemetry.mainTemp = next;
+                if (NagService.pulseTelemetry.acSync == 1) NagService.pulseTelemetry.deputyTemp = next;
+            }
+            syncDlg.run();
+        };
+        Runnable stepDepDn = () -> {
+            int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.deputyTemp > 0
+                    ? NagService.pulseTelemetry.deputyTemp : 21;
+            int next = PulseFeatures.clampAcTemp(cur - 1);
+            NagService.pulseSetAcTemp(this, false, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.deputyTemp = next;
+            syncDlg.run();
+        };
+        Runnable stepDepUp = () -> {
+            int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.deputyTemp > 0
+                    ? NagService.pulseTelemetry.deputyTemp : 21;
+            int next = PulseFeatures.clampAcTemp(cur + 1);
+            NagService.pulseSetAcTemp(this, false, next);
+            if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.deputyTemp = next;
+            syncDlg.run();
+        };
+        attachHoldRepeat(btnMainDn, stepMainDn);
+        attachHoldRepeat(btnMainUp, stepMainUp);
+        attachHoldRepeat(btnDepDn, stepDepDn);
+        attachHoldRepeat(btnDepUp, stepDepUp);
+
+        Runnable stepFanDn = () -> {
             int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acWindLevel > 0
                     ? NagService.pulseTelemetry.acWindLevel : 2;
             int next = Math.max(1, cur - 1);
             NagService.pulseSetAcWindLevel(this, next);
             if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acWindLevel = next;
             syncDlg.run();
-        });
-        btnFanUp.setOnClickListener(v -> {
+        };
+        Runnable stepFanUp = () -> {
             int cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acWindLevel > 0
                     ? NagService.pulseTelemetry.acWindLevel : 1;
             int next = Math.min(7, cur + 1);
             NagService.pulseSetAcWindLevel(this, next);
             if (NagService.pulseTelemetry != null) NagService.pulseTelemetry.acWindLevel = next;
             syncDlg.run();
-        });
+        };
+        attachHoldRepeat(btnFanDown, stepFanDn);
+        attachHoldRepeat(btnFanUp, stepFanUp);
         for (int i = 0; i < 5; i++) {
             final int modeVal = i + 1;
             windBtns[i].setOnClickListener(v -> {
@@ -2109,6 +2214,227 @@ public class LauncherActivity extends Activity {
             tv.setTextColor(BrandConfig.TEXT);
             tv.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
         }
+    }
+
+    private int currentAccentColor(Trips.Reading r, boolean charging) {
+        int mode = NagService.launcherAccentMode(this);
+        if (mode == PulseFeatures.ACCENT_DRIVER) {
+            return Drivers.two(this) ? Drivers.colour(this, Drivers.current(this)) : BrandConfig.ACCENT;
+        }
+        if (mode == PulseFeatures.ACCENT_PACE) {
+            float kw = NagService.pulsePowerKw;
+            if (Float.isNaN(kw) && NagService.pulseTelemetry != null) kw = NagService.pulseTelemetry.livePowerKw;
+            return PulseFeatures.paceAccentColor(kw, charging);
+        }
+        return BrandConfig.ACCENT;
+    }
+
+    /** Press-and-hold auto-repeat for Climate temperature & fan step buttons. */
+    private void attachHoldRepeat(View v, final Runnable step) {
+        final Runnable repeater = new Runnable() {
+            @Override
+            public void run() {
+                step.run();
+                ui.postDelayed(this, 220L);
+            }
+        };
+        v.setOnTouchListener((view, ev) -> {
+            int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                step.run();
+                ui.removeCallbacks(repeater);
+                ui.postDelayed(repeater, 450L);
+                return true;
+            }
+            if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                ui.removeCallbacks(repeater);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void showAudioSourcePicker() {
+        List<MediaWidgetHelper.SourceOption> sources = MediaWidgetHelper.listSources(this);
+        if (sources.isEmpty()) {
+            MediaWidgetHelper.openActiveApp(this);
+            return;
+        }
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(pillBg(BrandConfig.CARD, dp(18), BrandConfig.LINE, dp(1)));
+        box.setPadding(dp(22), dp(18), dp(22), dp(18));
+        box.setMinimumWidth(dp(portrait ? 370 : 460));
+
+        box.addView(txt("Audio Source", 19, BrandConfig.TEXT, true));
+        TextView sub = txt("Pick which media source appears on the cockpit card.", 13, BrandConfig.SUB, false);
+        sub.setPadding(0, dp(3), 0, dp(12));
+        box.addView(sub);
+
+        for (int i = 0; i < sources.size(); i++) {
+            final MediaWidgetHelper.SourceOption opt = sources.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(pillBg(opt.active ? BrandConfig.ACCENT_DEEP : BrandConfig.RAISED,
+                    dp(12), opt.active ? BrandConfig.ACCENT : BrandConfig.LINE, dp(1)));
+            row.setPadding(dp(14), dp(12), dp(14), dp(12));
+            row.setClickable(true);
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+            meta.addView(txt(opt.appName + (opt.playing ? "  ▶" : ""), 15,
+                    opt.active ? BrandConfig.ACCENT : BrandConfig.TEXT, true));
+            TextView tTv = txt(opt.title, 13, BrandConfig.SUB, false);
+            tTv.setSingleLine(true);
+            tTv.setEllipsize(TextUtils.TruncateAt.END);
+            meta.addView(tTv);
+            row.addView(meta, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (opt.active) row.addView(txt("Active ✓", 13, BrandConfig.ACCENT, true));
+
+            row.setOnClickListener(v -> {
+                MediaWidgetHelper.selectSource(this, opt.id);
+                renderMedia();
+                dlg.dismiss();
+            });
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-1, -2);
+            if (i > 0) rLp.topMargin = dp(8);
+            box.addView(row, rLp);
+        }
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.END);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(-1, -2);
+        fLp.topMargin = dp(14);
+        footer.addView(topActionBtn("Open App", BrandConfig.RAISED, BrandConfig.ACCENT, () -> {
+            dlg.dismiss();
+            MediaWidgetHelper.openActiveApp(this);
+        }));
+        addPill(footer, topActionBtn("Close", BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss));
+        box.addView(footer, fLp);
+
+        dlg.setContentView(box);
+        dlg.show();
+    }
+
+    private void showModesModal() {
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+        final int[] timerChoices = {0, 15, 30, 60, 120};
+        final int[] timerIdx = {0};
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(pillBg(BrandConfig.CARD, dp(18), BrandConfig.LINE, dp(1)));
+        box.setPadding(dp(22), dp(18), dp(22), dp(18));
+        box.setMinimumWidth(dp(portrait ? 390 : 560));
+
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.addView(txt("Car Modes & Appearance", 19, BrandConfig.TEXT, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        final TextView timerBtn = topActionBtn("Timer: Off", BrandConfig.RAISED, BrandConfig.ACCENT_TEXT, () -> {});
+        timerBtn.setOnClickListener(v -> {
+            timerIdx[0] = (timerIdx[0] + 1) % timerChoices.length;
+            int mins = timerChoices[timerIdx[0]];
+            timerBtn.setText(mins == 0 ? "Timer: Off" : ("Timer: " + mins + "m"));
+        });
+        hdr.addView(timerBtn);
+        box.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
+
+        boolean parkOk = isParkControlReady();
+
+        // Row 1: Away / Pet & Car Wash
+        LinearLayout r1 = new LinearLayout(this);
+        r1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(-1, -2);
+        r1Lp.topMargin = dp(14);
+
+        TextView bAway = dlgChip("Away / Pet");
+        bAway.setAlpha(parkOk ? 1f : 0.45f);
+        bAway.setOnClickListener(v -> {
+            if (!isParkControlReady()) { toast("Away Mode is only available in Park"); return; }
+            dlg.dismiss();
+            Intent i = new Intent(this, PetModeActivity.class);
+            i.putExtra(ModeScreenActivity.EXTRA_TIMER_MIN, timerChoices[timerIdx[0]]);
+            startActivity(i);
+        });
+        TextView bWash = dlgChip("Car Wash");
+        bWash.setAlpha(parkOk ? 1f : 0.45f);
+        bWash.setOnClickListener(v -> {
+            if (!isParkControlReady()) { toast("Car Wash Mode is only available in Park"); return; }
+            dlg.dismiss();
+            Intent i = new Intent(this, ModeScreenActivity.class);
+            i.putExtra(ModeScreenActivity.EXTRA_MODE, PulseModes.MODE_CAR_WASH);
+            startActivity(i);
+        });
+        addEqChip(r1, bAway, false);
+        addEqChip(r1, bWash, true);
+        box.addView(r1, r1Lp);
+
+        // Row 2: Screen Clean & Valet / Guest (PIN-locked)
+        LinearLayout r2 = new LinearLayout(this);
+        r2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(-1, -2);
+        r2Lp.topMargin = dp(8);
+        TextView bClean = dlgChip("Screen Clean");
+        bClean.setOnClickListener(v -> {
+            dlg.dismiss();
+            Intent i = new Intent(this, ModeScreenActivity.class);
+            i.putExtra(ModeScreenActivity.EXTRA_MODE, PulseModes.MODE_SCREEN_CLEAN);
+            startActivity(i);
+        });
+        TextView bValet = dlgChip("Valet / Guest");
+        bValet.setOnClickListener(v -> {
+            dlg.dismiss();
+            Intent i = new Intent(this, ModeScreenActivity.class);
+            i.putExtra(ModeScreenActivity.EXTRA_MODE, PulseModes.MODE_VALET);
+            i.putExtra(ModeScreenActivity.EXTRA_TIMER_MIN, timerChoices[timerIdx[0]]);
+            startActivity(i);
+        });
+        addEqChip(r2, bClean, false);
+        addEqChip(r2, bValet, true);
+        box.addView(r2, r2Lp);
+
+        // Row 3: Owner PIN & Dynamic Launcher Accent (Default / Driver / Pace)
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(-1, -2);
+        fLp.topMargin = dp(16);
+
+        final TextView pinBtn = topActionBtn(PulseModes.hasPin(this) ? "PIN: Set" : "Set PIN",
+                BrandConfig.RAISED, BrandConfig.ACCENT, () -> {});
+        pinBtn.setOnClickListener(v -> PulseModes.showPinSetupDialog(this, () ->
+                pinBtn.setText(PulseModes.hasPin(this) ? "PIN: Set" : "Set PIN")));
+        footer.addView(pinBtn);
+
+        final TextView accentBtn = topActionBtn(
+                "Accent: " + PulseFeatures.ACCENT_WORDS[NagService.launcherAccentMode(this)],
+                BrandConfig.RAISED, BrandConfig.TEXT, () -> {});
+        accentBtn.setOnClickListener(v -> {
+            int next = (NagService.launcherAccentMode(this) + 1) % PulseFeatures.ACCENT_WORDS.length;
+            NagService.setLauncherAccentMode(this, next);
+            accentBtn.setText("Accent: " + PulseFeatures.ACCENT_WORDS[next]);
+            render();
+        });
+        addPill(footer, accentBtn);
+        footer.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        footer.addView(topActionBtn("Close", BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss));
+        box.addView(footer, fLp);
+
+        dlg.setContentView(box);
+        dlg.show();
     }
 
     private void showDriveModePicker() {

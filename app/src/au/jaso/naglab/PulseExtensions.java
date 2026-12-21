@@ -413,6 +413,29 @@ final class PulseExtensions {
             });
             timeRow.addView(time24Toggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
             lnCard.addView(timeRow, tlp);
+
+            // Dynamic Launcher Accent (Default / Driver / Pace)
+            LinearLayout accRow = new LinearLayout(a);
+            accRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+            alp.topMargin = a.dp(12);
+            LinearLayout accTxt = new LinearLayout(a);
+            accTxt.setOrientation(LinearLayout.VERTICAL);
+            accTxt.addView(a.text("Launcher Accent", 16, MainActivity.TEXT, true));
+            accTxt.addView(a.text("Default cyan, Driver profile colour, or Pace (shifts with live kW power / charging).", 13, MainActivity.SUB, false));
+            accRow.addView(accTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            final TextView accBtn = a.text(PulseFeatures.ACCENT_WORDS[NagService.launcherAccentMode(a)], 14, BrandConfig.ACCENT, true);
+            accBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
+            accBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+            accBtn.setClickable(true);
+            accBtn.setOnClickListener(v -> {
+                int next = (NagService.launcherAccentMode(a) + 1) % PulseFeatures.ACCENT_WORDS.length;
+                NagService.setLauncherAccentMode(a, next);
+                accBtn.setText(PulseFeatures.ACCENT_WORDS[next]);
+                toast("Launcher Accent → " + PulseFeatures.ACCENT_WORDS[next]);
+            });
+            accRow.addView(accBtn, new LinearLayout.LayoutParams(-2, -2));
+            lnCard.addView(accRow, alp);
             LinearLayout lnRow2 = new LinearLayout(a);
             LinearLayout.LayoutParams lrp2 = new LinearLayout.LayoutParams(-1, -2);
             lrp2.topMargin = a.dp(8);

@@ -589,6 +589,11 @@
     <string name="live_tyres_temp">"Tyres, as on the dash · %1$d °C"</string>
     <string name="live_drive_snow">"Snow"</string>
     <string name="live_drive_terrain">"Terrain"</string>
+    <string name="live_drive_sand">"Sand"</string>
+    <string name="live_drive_mud">"Mud"</string>
+    <string name="live_drive_mountain">"Mountain"</string>
+    <string name="live_drive_wading">"Wading"</string>
+    <string name="live_drive_rage">"Rage"</string>
     <string name="live_regen">"Regen"</string>
     <string name="live_power">"Power"</string>
     <string name="live_session">"Since you opened Live"</string>
@@ -820,6 +825,7 @@
     <string name="start_none_spoken">"none"</string>
     <!-- Row: an app started in the background (usually music). -->
     <string name="start_background_app">"Background app"</string>
+    <string name="start_background_app_2">"Second background app"</string>
     <string name="start_try_now">"Try it now"</string>
     <!-- Pop-up message. %1$s = what happened (comes from elsewhere in the app). -->
     <string name="start_open_toast">"Open at start: %1$s"</string>
@@ -1232,4 +1238,9 @@
     <string name="paint_light_blue">"Light blue"</string>
     <string name="paint_red">"Red"</string>
     <string name="paint_green">"Green"</string>
+    <string name="live_12v_normal">"12 V battery: %1$d V while driving, normal (the car gives whole volts only)"</string>
+    <string name="live_12v_watch">"12 V battery low while driving: %1$d× in 30 days · now %2$d V"</string>
+    <string name="live_12v_low">"12 V battery: low too often while driving, have it checked"</string>
+    <string name="live_12v_very_low">"12 V battery: under 12 V while driving, have it checked"</string>
+    <string name="live_12v_high">"12 V battery: 15 V or more while driving, have the charging checked"</string>
 </resources>

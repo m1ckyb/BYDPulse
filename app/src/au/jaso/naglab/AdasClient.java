@@ -517,6 +517,12 @@ final class AdasClient {
         return setAmbientRawIal(ial, "preset=" + presetIdx + " (" + name + ")");
     }
 
+    /** getOperationMode as the car gives it, for the car report (driveMode() may not be). */
+    int operationMode() {
+        Codes c = Codes.get();
+        return call(body, BODY_DESC, c.code(c.body, "getOperationMode"), "getOperationMode", null);
+    }
+
     /** Set cabin ambient lighting to any raw DiLink 5 IAL colour index (1..127). */
     boolean setAmbientRawIal(int ial) {
         return setAmbientRawIal(ial, "raw");
@@ -1136,6 +1142,12 @@ final class AdasClient {
      *  1 charging, 2 finished, 9 waiting for a schedule, 11 discharging.
      *  Seen on the car 12 Nov on a 7 kW wallbox: plug 1, 5.7 kW, [7, 37]. Unplugged the power
      *  reads a filler value (359.4) and the time [255, 255]. */
+    /** The battery %, read now (getSocValue): the mini window, dash and Live read it every 2 s
+     *  rather than wait for the service's slower trip poll (#53: 30 s behind the car). -1 = none. */
+    int socNow() {
+        return Trips.Reading.soc(orMinus(settingCall("getSocValue", null)));
+    }
+
     float[] readCharge() {
         Codes c = Codes.get();
         int plug = call(body, BODY_DESC, c.code(c.body, "getChargingGunState"), "getChargingGunState", null);
@@ -1284,6 +1296,10 @@ final class AdasClient {
 
     /** Current Drive Mode via ICarBodyService.getOperationMode (0 = Normal, 1 = Eco, 2 = Sport, 3 = Snow). */
     int driveMode() {
+        if (Trips.CAR == CarModel.SHARK_6) {
+            int v = settingCall("getDriveMode", null);
+            if (v >= 1 && v < 64) return Live.SHARK_DM + v;
+        }
         Codes c = Codes.get();
         int op = call(body, BODY_DESC, c.code(c.body, "getOperationMode"), "getOperationMode", null);
         if (op >= 0 && op <= 3) return op;
@@ -1492,6 +1508,79 @@ final class AdasClient {
         return r;
     }
 
+    int setAcTempMain(int temp) {
+        int t = PulseFeatures.clampAcTemp(temp);
+        int r = hvacCall("setAcTemperatureMain", t);
+        Log.w(TAG, "pulse: setAcTemperatureMain(" + t + ") reply=" + r);
+        return r;
+    }
+
+    int setAcTempDeputy(int temp) {
+        int t = PulseFeatures.clampAcTemp(temp);
+        int r = hvacCall("setAcTemperatureDeputy", t);
+        Log.w(TAG, "pulse: setAcTemperatureDeputy(" + t + ") reply=" + r);
+        return r;
+    }
+
+    /** 1 = Sync/Unified, 0 = Dual/Separate, -1 = unknown (BYD raw: 0=Unified, 1=Separate). */
+    int acSyncMode() {
+        int v = hvacCall("getAcTemperatureControlMode", null);
+        return v == 0 ? 1 : v == 1 ? 0 : -1;
+    }
+
+    int setAcSyncMode(boolean sync) {
+        Codes c = Codes.get();
+        int mode = sync ? 0 : 1;
+        int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcTemperatureControlMode"),
+                "setAcTemperatureControlMode", 0, mode);
+        Log.w(TAG, "pulse: setAcTemperatureControlMode(0, " + mode + ") reply=" + r);
+        return r;
+    }
+
+    /** Side mirrors: 1 = folded, 0 = unfolded, -1 = unknown (BYD raw: 1=folded, 2=unfolded). */
+    int mirrorsFolded() {
+        Codes c = Codes.get();
+        int v = call(body, BODY_DESC, c.code(c.body, "getAutoExternalRearMirrorFoldedState"),
+                "getAutoExternalRearMirrorFoldedState", null);
+        return v == 1 ? 1 : v == 2 ? 0 : -1;
+    }
+
+    int setMirrorsFolded(boolean fold) {
+        Codes c = Codes.get();
+        int val = fold ? 1 : 2;
+        int r = call(body, BODY_DESC, c.code(c.body, "setAutoExternalRearMirrorFoldState"),
+                "setAutoExternalRearMirrorFoldState", val);
+        Log.w(TAG, "pulse: setAutoExternalRearMirrorFoldState(" + val + ") reply=" + r);
+        return r;
+    }
+
+    /** Door/bonnet/boot bitmask (BYD DiLink 5: 1 = closed, 2 = open). */
+    int doorMask(int lugRaw) {
+        Codes c = Codes.get();
+        int mask = 0;
+        if (call(body, BODY_DESC, c.code(c.body, "getDoorStateLeftFront"), "getDoorStateLeftFront", null) == 2)
+            mask |= PulseFeatures.DOOR_FL;
+        if (call(body, BODY_DESC, c.code(c.body, "getDoorStateRightFront"), "getDoorStateRightFront", null) == 2)
+            mask |= PulseFeatures.DOOR_FR;
+        if (call(body, BODY_DESC, c.code(c.body, "getDoorStateLeftRear"), "getDoorStateLeftRear", null) == 2)
+            mask |= PulseFeatures.DOOR_RL;
+        if (call(body, BODY_DESC, c.code(c.body, "getDoorStateRightRear"), "getDoorStateRightRear", null) == 2)
+            mask |= PulseFeatures.DOOR_RR;
+        if (call(body, BODY_DESC, c.code(c.body, "getDoorStateHood"), "getDoorStateHood", null) == 2)
+            mask |= PulseFeatures.DOOR_HOOD;
+        if (lugRaw == 2) mask |= PulseFeatures.DOOR_BOOT;
+        return mask;
+    }
+
+    /** True when low beams, high beams, or side lamps are active. */
+    boolean lampsOn() {
+        Codes c = Codes.get();
+        int low = call(body, BODY_DESC, c.code(c.body, "getLightLowBeamStatus"), "getLightLowBeamStatus", null);
+        int high = call(body, BODY_DESC, c.code(c.body, "getLightHighBeam"), "getLightHighBeam", null);
+        int side = call(body, BODY_DESC, c.code(c.body, "getLightSideStatus"), "getLightSideStatus", null);
+        return low == 1 || high == 1 || side == 1;
+    }
+
     /** Live traction / regen power in kW (negative = regen, positive = usage, NaN = unavailable). */
     float livePowerKw() {
         Codes c = Codes.get();
@@ -1516,6 +1605,9 @@ final class AdasClient {
         int lug = call(body, BODY_DESC, c.code(c.body, "getDoorStateLuggage"), "getDoorStateLuggage", null);
         // DiLink 5 getDoorStateLuggage: 1 = closed, 2 = open (normalized to 0 = closed, 1 = open)
         t.tailgateState = (lug == 2) ? 1 : (lug == 1) ? 0 : -1;
+        t.doorMask = doorMask(lug);
+        t.lampsOn = lampsOn();
+        t.mirrorsFolded = mirrorsFolded();
         int win = call(body, BODY_DESC, c.code(c.body, "getWindowOpenPercentLeftFront"), "getWindowOpenPercentLeftFront", null);
         t.windowOpenPct = (win >= 0 && win <= 100) ? win : -1;
         t.gear = gear();
@@ -1535,6 +1627,7 @@ final class AdasClient {
         int wl = windLevel();
         t.acWindLevel = (wl >= 0 && wl <= 7) ? wl : -1;
         t.acWindMode = acWindMode();
+        t.acSync = acSyncMode();
         t.outsideTemp = outsideTemp();
         t.livePowerKw = livePowerKw();
         int mt = call(hvac, HVAC_DESC, c.code(c.hvac, "getTempratureMain"), "getTempratureMain", null);
