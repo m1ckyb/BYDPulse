@@ -1,12 +1,21 @@
 <img src="app/res/mipmap-xxxhdpi/ic_launcher.png" width="96" align="right" alt="BYD Pulse">
 
-# BYD Pulse — In-Car Cockpit, Telemetry & Automation Suite for BYD DiLink 5
+# BYD Pulse — A No-Frills Home Launcher & Cockpit Hub for BYD DiLink 5
 
-**BYD Pulse** (`au.m1ckyb.bydpulse`) is an all-in-one Android companion app and custom Split-Cockpit Home Launcher built for BYD DiLink 5 head units (developed and road-tested on an Australian 2025 BYD Sealion 7, Android 11).
+**BYD Pulse** (`au.m1ckyb.bydpulse`) is a **no-frills, driver-first home launcher** and in-car automation hub for BYD DiLink 5 head units (developed and road-tested on an Australian 2025 BYD Sealion 7, Android 11).
 
-Built on the foundation of [Nag Killer](https://github.com/jasoisjaso/byd-nag-killer) (`0.10.19`), BYD Pulse extends it into a complete in-car operating hub: custom Cyber-Obsidian cockpit launcher, **Quick Climate & 50W Wireless Charger** modal, live **PM2.5 Air Quality**, live multi-source media & **FM/DAB Radio** controls, Live Monitor dials & floating Mini Window, real-world range estimation, context-aware Park/Driving body & assist controls, session-only **Towing Mode**, fullscreen **Away Mode** (with Drive/Reverse auto-exit), automated nag silencing, trip/charge/battery-health logging, and ADB boot rescue.
+### What it does
+BYD's stock homescreen leaves a lot to be desired — too many taps to reach everyday controls, wasted screen space, and almost no live driving data at a glance. **BYD Pulse** replaces it with a single, clean, high-contrast dark cockpit screen that puts the things you actually use front and centre:
+- **Glanceable live car status**: Battery SoC %, live charging kW/ETA, BYD dash range alongside your **real-world range** calculated from your own trips, live power/regen meter, 4-wheel tyre pressures (TPMS), cabin/outside temps, and live PM2.5 air quality.
+- **One-tap everyday controls**: Seat cooling/heating & 3-level steering wheel heat, Quick Climate + 50W wireless charger modal, sunshade slider, context-aware Park-only controls (windows, tailgate, drive mode, mirrors, Towing Mode, Away Mode) that automatically swap to driving controls (Adaptive Lights, Hill Descent Control) once you shift out of Park, plus a customizable app dock and unified Android Auto / MediaSession / FM & DAB Radio player.
+- **Everything from [Nag Killer](https://github.com/jasoisjaso/byd-nag-killer) built in**: Automatic nag silencing on startup, 2-driver profiles, start-up seat/wheel/sunshade/regen/drive-mode automation, Live Monitor & instrument cluster dash dials, floating Mini Window, trip & charging logs, battery health calibration, and local backup/restore.
 
-No root is required and nothing on `/system` is modified — everything talks directly to BYD's native DiLink 5 AIDL services with dynamic `Codes` / `DexConsts` lookups and mandatory read-back verification.
+### How it does it
+- **Zero root & zero `/system` changes**: BYD Pulse is a standard Android app. It never flashes, codes, or modifies the car's firmware or ECUs.
+- **Direct native DiLink 5 AIDL**: Instead of screen-scraping or slow cloud round-trips, it binds directly to BYD's built-in `CarAdapterService` AIDL interfaces (`ICarBodyService`, `ISettingService`, `IHvacAdapterService`, `ICarAssistAdapterService`, etc.) for instant local reads and writes.
+- **Firmware-safe dynamic lookups**: BYD shifts Binder command numbers between firmware updates, so Pulse reads the car's own `ts-framework.jar` at startup (`Codes` / `DexConsts`) to look up every command by name rather than hardcoding numbers.
+- **Strict in-car safety rules**: Every write is read back from the car and verified; anything that moves hardware (windows, tailgate Open/Close, mirrors, seats) or changes how the car drives (drive mode, regen) is locked to Park + stationary (`Seats.mayMove`), while Tailgate **Stop** always works in any gear; safety systems are never switched off unless explicitly enabled and confirmed by the driver.
+- **Local ADB only where Android requires it**: Optional quality-of-life features that Android restricts (restoring BYD Pulse as Default Home after DiLink reboots, keeping Wi-Fi on with CarPlay/Android Auto, restoring ADB after reboots, and in-car OTA installs) run cleanly over the head unit's own local ADB loopback (`127.0.0.1:5555`).
 
 <p align="center">
   <img src="img/pulse-launcher.png" width="100%" alt="BYD Pulse Split-Cockpit Home Launcher on BYD Sealion 7">
@@ -34,7 +43,7 @@ Designed for BYD's 1920×1080 landscape screen (with automatic portrait support 
   - **Sunshade**: 0–100% slider (5% steps, synced with live telemetry) + dynamic **`Open → Stop → Close`** tile.
   - **In Park**:
     - **Windows** *(Park-only + read-back)*: **Tap** to vent all 4 (`10%`) or close all (`0%`); **Hold** to open all 4 fully (`100%`).
-    - **Tailgate** *(Park-only + read-back)*: Single **`Open → Stop → Close`** tile synced with live luggage door state; locked out whenever not in Park.
+    - **Tailgate** *(Park-only Open/Close + read-back)*: Single **`Open → Stop → Close`** tile synced with live luggage door state; Open/Close are locked out whenever not in Park, while **Stop** is always allowed in any gear.
   - **While Driving**: Windows & Tailgate automatically lock out and swap into **Adaptive Lights (Auto High Beam)** (with full standby/active state detection) and **Hill Descent Control (HDC)** toggles, while Park-only top-bar controls (`Away`, `Tow`, `Drive Mode`) automatically dim.
 - **Session-Only Towing Mode**:
   - Park-only confirmation dialog that switches off **Rear Cross-Traffic Alert & Brake (RCTA / RCTB)** so the car doesn't false-brake in Reverse with a trailer or bike rack attached.
@@ -48,7 +57,7 @@ Designed for BYD's 1920×1080 landscape screen (with automatic portrait support 
 ---
 
 ### 2. Live Monitor, Dash Dials & Floating Mini Window
-Real-time driving gauges (powered by Nag Killer `0.10.19` Live):
+Real-time driving gauges (powered by Nag Killer Live):
 - **Full-Screen Live Dials**: Live speed dial, bidirectional Power / Regen arc (`kW` or `PS`), AWD indicator, live 4-wheel TPMS, top speed / peak power / peak regen figures, and **This drive** vs **By mode** energy breakdown.
 - **Live on the Dash (Per-Driver)**: Performance-overhauled instrument cluster overlay (cached static layers, time-based easing, shared power read, frame stats in Car Report), linked to each driver profile so switching drivers automatically turns Live on the dash ON or OFF. Automatically sets BYD's instrument cluster navigation display to `Full` (with 30 s read-back confirmation), restores your previous setting when switched off, and includes an optional *"Open BYD navigation at start"* toggle (off by default).
 - **Battery Preheating on the Dash**: Displays an amber **"Battery warming"** indicator while the car preheats its battery before fast charging and turns white (**"Battery ready"**) for 2 minutes when done.
