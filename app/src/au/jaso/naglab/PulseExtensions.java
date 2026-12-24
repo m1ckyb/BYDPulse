@@ -17,6 +17,12 @@ import java.util.List;
  */
 final class PulseExtensions {
     static final int TAB_PULSE = 5;
+    static final int TAB_PULSE_TELE = 6;
+    static final int TAB_PULSE_SYS = 7;
+
+    static boolean isPulseTab(int id) {
+        return id == TAB_PULSE || id == TAB_PULSE_TELE || id == TAB_PULSE_SYS;
+    }
 
     interface Tab {
         int id();
@@ -24,6 +30,7 @@ final class PulseExtensions {
         int glyph();
         View view();
         default boolean isLive() { return false; }
+        default void selectSubTab(int idx) {}
         default void onEnter() {}
         default void onRender() {}
     }
@@ -39,10 +46,14 @@ final class PulseExtensions {
         private final MainActivity a;
         private final View root;
         private final ScrollView scroller;
+        private final TextView pageTitle;
         private LinearLayout winRow, tgRow;
         private final TextView[] subTabBtns = new TextView[3];
         private final LinearLayout[] subTabPanes = new LinearLayout[3];
+        private final TextView[] ctrlTabBtns = new TextView[3];
+        private final LinearLayout[] ctrlTabPanes = new LinearLayout[3];
         private int activeSubTab = 0;
+        private int activeCtrlTab = 0;
         private final TextView[] regenSegs = new TextView[DriverKeys.REGEN_WORDS.length];
         private final TextView[] dmSegs = new TextView[DriverKeys.DRIVE_WORDS.length];
         private final TextView flVal, frVal, rlVal, rrVal;
@@ -51,6 +62,9 @@ final class PulseExtensions {
         private final TextView adbStdVal, adbWireVal, adbPermVal, adbDiag, backupStatus;
         private final TextView keyBindVal, keyActionVal, keyStatusVal;
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
+        private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn;
+        private final TextView[] ambAreaBtns = new TextView[3];
+        private final TextView[] ambBrightBtns = new TextView[6];
         private List<Trips.Trip> cachedTrips;
         private int cachedTripsVer = -1;
 
@@ -58,16 +72,14 @@ final class PulseExtensions {
             this.a = a;
             LinearLayout pg = new LinearLayout(a);
             pg.setOrientation(LinearLayout.VERTICAL);
+            pg.setPadding(0, 0, 0, a.dp(28));
 
-            pg.addView(a.eyebrow("BYD PULSE"));
-            TextView h = a.text("Pulse Hub", 32, MainActivity.TEXT, false);
-            h.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-            h.setIncludeFontPadding(false);
-            h.setPadding(0, a.dp(4), 0, a.dp(14));
-            pg.addView(h);
+            pageTitle = a.text("Controls", 32, MainActivity.TEXT, false);
+            pageTitle.setVisibility(View.GONE);
 
-            // Sub-tab bar: Controls | Telemetry | System
+            // Sub-tab bar kept hidden because System/Telemetry/Controls are driven from MainActivity
             LinearLayout subBar = new LinearLayout(a);
+            subBar.setVisibility(View.GONE);
             String[] subLabels = {"Controls", "Telemetry", "System"};
             for (int i = 0; i < subLabels.length; i++) {
                 final int idx = i;
@@ -81,9 +93,7 @@ final class PulseExtensions {
                 subBar.addView(tb, tlp);
                 tb.setOnClickListener(v -> selectSubTab(idx));
             }
-            LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(-1, -2);
-            sblp.bottomMargin = a.dp(16);
-            pg.addView(subBar, sblp);
+            pg.addView(subBar, new LinearLayout.LayoutParams(-1, -2));
 
             // ---- Card 1: Comfort Scenes + Regen at Start ----
             LinearLayout scenes = a.card();
@@ -436,6 +446,43 @@ final class PulseExtensions {
             });
             accRow.addView(accBtn, new LinearLayout.LayoutParams(-2, -2));
             lnCard.addView(accRow, alp);
+
+            // App Mode (Launcher + Nag Killer vs Launcher Only) + Re-run Setup Wizard
+            LinearLayout modeRow = new LinearLayout(a);
+            modeRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+            mlp.topMargin = a.dp(12);
+            LinearLayout modeTxt = new LinearLayout(a);
+            modeTxt.setOrientation(LinearLayout.VERTICAL);
+            modeTxt.addView(a.text("App Mode", 16, MainActivity.TEXT, true));
+            modeTxt.addView(a.text("Switch between Launcher + Nag Killer or Launcher Only (for standalone Nag Killer).", 13, MainActivity.SUB, false));
+            modeRow.addView(modeTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            appModeBtn = a.text(Onboarding.modeLabel(NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL),
+                    14, BrandConfig.ACCENT, true);
+            appModeBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
+            appModeBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+            appModeBtn.setClickable(true);
+            appModeBtn.setOnClickListener(v -> {
+                boolean next = !NagService.isLauncherOnly(a);
+                NagService.setLauncherOnly(a, next);
+                a.applyAppModeUi();
+                onRender();
+                toast("App Mode → " + Onboarding.modeLabel(next ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL));
+            });
+            modeRow.addView(appModeBtn, new LinearLayout.LayoutParams(-2, -2));
+            lnCard.addView(modeRow, mlp);
+
+            LinearLayout wizRow = new LinearLayout(a);
+            LinearLayout.LayoutParams wizLp = new LinearLayout.LayoutParams(-1, -2);
+            wizLp.topMargin = a.dp(10);
+            addActionBtn(wizRow, "Run First-Start Setup Wizard…", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                OnboardingSheet.show(a, () -> {
+                    a.applyAppModeUi();
+                    onRender();
+                });
+            }, false);
+            lnCard.addView(wizRow, wizLp);
+
             LinearLayout lnRow2 = new LinearLayout(a);
             LinearLayout.LayoutParams lrp2 = new LinearLayout.LayoutParams(-1, -2);
             lrp2.topMargin = a.dp(8);
@@ -524,24 +571,17 @@ final class PulseExtensions {
             LinearLayout bkCard = a.card();
             bkCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
             bkCard.addView(a.text("Local Backup & Restore", 21, MainActivity.TEXT, true));
-            TextView bkSub = a.text("Exports or restores settings, driver profiles, launcher dock & trips as a single JSON file on the head unit.",
-                    14, MainActivity.SUB, false);
-            bkSub.setPadding(0, a.dp(3), 0, a.dp(6));
-            bkCard.addView(bkSub);
+            bkCard.addView(a.text("Save and restore settings, dock shortcuts, driver profiles, and trip history locally.",
+                    14, MainActivity.SUB, false));
 
             backupStatus = a.text("", 13, MainActivity.SUB, false);
-            backupStatus.setPadding(0, a.dp(4), 0, a.dp(12));
+            backupStatus.setPadding(0, a.dp(8), 0, a.dp(12));
             bkCard.addView(backupStatus);
             LinearLayout bkRow1 = new LinearLayout(a);
-            addActionBtn(bkRow1, "Export Backup", BrandConfig.ACCENT, BrandConfig.BG, () -> {
-                toast("Exporting backup...");
-                new Thread(() -> {
-                    PulseBackup.Summary res = PulseBackup.backup(a);
-                    a.runOnUiThread(() -> {
-                        refreshBackupStatus();
-                        toast(res.message);
-                    });
-                }, "bydpulse-export").start();
+            addActionBtn(bkRow1, "Backup Now", BrandConfig.ACCENT, BrandConfig.BG, () -> {
+                PulseBackup.Summary res = PulseBackup.backup(a);
+                refreshBackupStatus();
+                toast(res.message);
             }, false);
             addActionBtn(bkRow1, "Restore Local", MainActivity.RAISED, MainActivity.TEXT, () -> {
                 java.io.File src = PulseBackup.findExisting(a);
@@ -576,14 +616,274 @@ final class PulseExtensions {
                     () -> PulseUninstaller.show(a), false);
             unCard.addView(unRow, new LinearLayout.LayoutParams(-1, -2));
 
-            // Group cards into 3 clean sub-tab panes: Controls | Telemetry | System
+            // Group cards into 3 clean sub-tab panes: Controls (3 inner tabs) | Telemetry | System
             LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
             gap.topMargin = a.dp(16);
 
+            // Controls inner tab bar: Comfort & Body | Cabin & Lights | Phone & Smart
             LinearLayout controlsPane = new LinearLayout(a);
             controlsPane.setOrientation(LinearLayout.VERTICAL);
-            controlsPane.addView(scenes, new LinearLayout.LayoutParams(-1, -2));
-            controlsPane.addView(body, gap);
+            LinearLayout ctrlBar = new LinearLayout(a);
+            ctrlBar.setOrientation(LinearLayout.HORIZONTAL);
+            ctrlBar.setPadding(0, 0, 0, a.dp(12));
+            String[] ctrlLabels = {"Comfort & Body", "Cabin & Lights", "Phone & Smart"};
+            for (int i = 0; i < ctrlLabels.length; i++) {
+                final int idx = i;
+                TextView cb = a.text(ctrlLabels[i], 15, MainActivity.TEXT, true);
+                cb.setGravity(Gravity.CENTER);
+                cb.setSingleLine(true);
+                cb.setClickable(true);
+                ctrlTabBtns[i] = cb;
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, a.dp(44), 1f);
+                if (i > 0) clp.leftMargin = a.dp(8);
+                ctrlBar.addView(cb, clp);
+                cb.setOnClickListener(v -> selectControlsTab(idx));
+            }
+            controlsPane.addView(ctrlBar, new LinearLayout.LayoutParams(-1, -2));
+
+            // Controls Tab 0: Comfort & Body
+            LinearLayout ctrlComfortPane = new LinearLayout(a);
+            ctrlComfortPane.setOrientation(LinearLayout.VERTICAL);
+            ctrlComfortPane.addView(scenes, new LinearLayout.LayoutParams(-1, -2));
+            ctrlComfortPane.addView(body, gap);
+
+            // Controls Tab 1: Cabin & Lights
+            LinearLayout extrasCard = a.card();
+            extrasCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            extrasCard.addView(a.text("Cabin & Exterior Lights", 21, MainActivity.TEXT, true));
+            TextView exSub = a.text("Ambient lighting, headlight aim & smart welcome lights.",
+                    14, MainActivity.SUB, false);
+            exSub.setPadding(0, a.dp(3), 0, a.dp(12));
+            extrasCard.addView(exSub);
+
+            TextView ambLbl = a.eyebrow("AMBIENT LIGHTING AREA");
+            ambLbl.setPadding(0, a.dp(4), 0, a.dp(6));
+            extrasCard.addView(ambLbl);
+            LinearLayout ambAreaRow = new LinearLayout(a);
+            final int[] areaIds = {PulseExtras.AMBIENT_AREA_WHOLE, PulseExtras.AMBIENT_AREA_FRONT, PulseExtras.AMBIENT_AREA_REAR};
+            final String[] areaNames = {"Whole", "Front", "Rear"};
+            for (int i = 0; i < 3; i++) {
+                final int areaId = areaIds[i];
+                TextView ab = a.text(areaNames[i], 14, MainActivity.TEXT, true);
+                ab.setGravity(Gravity.CENTER);
+                ab.setClickable(true);
+                ambAreaBtns[i] = ab;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(44), 1f);
+                if (i > 0) lp.leftMargin = a.dp(6);
+                ambAreaRow.addView(ab, lp);
+                ab.setOnClickListener(v -> {
+                    PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                    int col = t != null && t.ambientColor > 0 ? t.ambientColor : 16;
+                    int br = t != null && t.ambientBrightness >= 0 ? t.ambientBrightness : 3;
+                    NagService.pulseSetAmbient(a, areaId, col, br, null, null);
+                    toast("Ambient area -> " + PulseExtras.ambientAreaLabel(areaId));
+                });
+            }
+            extrasCard.addView(ambAreaRow, new LinearLayout.LayoutParams(-1, -2));
+
+            TextView ambBrLbl = a.eyebrow("AMBIENT BRIGHTNESS (0–5)");
+            ambBrLbl.setPadding(0, a.dp(12), 0, a.dp(6));
+            extrasCard.addView(ambBrLbl);
+            LinearLayout ambBrRow = new LinearLayout(a);
+            for (int i = 0; i < 6; i++) {
+                final int step = i;
+                TextView bb = a.text(String.valueOf(step), 14, MainActivity.TEXT, true);
+                bb.setGravity(Gravity.CENTER);
+                bb.setClickable(true);
+                ambBrightBtns[i] = bb;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(42), 1f);
+                if (i > 0) lp.leftMargin = a.dp(5);
+                ambBrRow.addView(bb, lp);
+                bb.setOnClickListener(v -> {
+                    PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                    int area = t != null && t.ambientArea > 0 ? t.ambientArea : PulseExtras.AMBIENT_AREA_WHOLE;
+                    int col = t != null && t.ambientColor > 0 ? t.ambientColor : 16;
+                    NagService.pulseSetAmbient(a, area, col, step, null, null);
+                    toast("Ambient brightness -> " + step);
+                });
+            }
+            extrasCard.addView(ambBrRow, new LinearLayout.LayoutParams(-1, -2));
+
+            TextView ambColLbl = a.eyebrow("AMBIENT COLOUR & EFFECTS");
+            ambColLbl.setPadding(0, a.dp(12), 0, a.dp(6));
+            extrasCard.addView(ambColLbl);
+            LinearLayout ambColRow = new LinearLayout(a);
+            final String[] colNames = {"Ice", "Blue", "Cyan", "Green", "Amber", "Red"};
+            final int[] colIdx = {1, 16, 32, 48, 80, 108};
+            for (int i = 0; i < colNames.length; i++) {
+                final int ci = colIdx[i];
+                final String cn = colNames[i];
+                addActionBtn(ambColRow, cn, MainActivity.RAISED, MainActivity.TEXT, () -> {
+                    PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                    int area = t != null && t.ambientArea > 0 ? t.ambientArea : PulseExtras.AMBIENT_AREA_WHOLE;
+                    int br = t != null && t.ambientBrightness >= 0 ? t.ambientBrightness : 3;
+                    NagService.pulseSetAmbient(a, area, ci, br, null, null);
+                    toast("Ambient colour -> " + cn);
+                }, i > 0);
+            }
+            extrasCard.addView(ambColRow, new LinearLayout.LayoutParams(-1, -2));
+
+            LinearLayout ambFxRow = new LinearLayout(a);
+            LinearLayout.LayoutParams fxLp = new LinearLayout.LayoutParams(-1, -2);
+            fxLp.topMargin = a.dp(8);
+            ambDynBtn = a.text("Dynamic: —", 14, MainActivity.TEXT, true);
+            ambDynBtn.setGravity(Gravity.CENTER);
+            ambDynBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            ambDynBtn.setClickable(true);
+            ambDynBtn.setOnClickListener(v -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                boolean next = !(t != null && t.ambientDynamic == 1);
+                int area = t != null && t.ambientArea > 0 ? t.ambientArea : PulseExtras.AMBIENT_AREA_WHOLE;
+                int col = t != null && t.ambientColor > 0 ? t.ambientColor : 16;
+                int br = t != null && t.ambientBrightness >= 0 ? t.ambientBrightness : 3;
+                NagService.pulseSetAmbient(a, area, col, br, next, null);
+                toast("Dynamic multicolour -> " + (next ? "ON" : "OFF"));
+            });
+            ambFxRow.addView(ambDynBtn, new LinearLayout.LayoutParams(0, a.dp(46), 1f));
+
+            ambRhyBtn = a.text("Rhythm: —", 14, MainActivity.TEXT, true);
+            ambRhyBtn.setGravity(Gravity.CENTER);
+            ambRhyBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            ambRhyBtn.setClickable(true);
+            ambRhyBtn.setOnClickListener(v -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                boolean next = !(t != null && t.ambientRhythm == 1);
+                int area = t != null && t.ambientArea > 0 ? t.ambientArea : PulseExtras.AMBIENT_AREA_WHOLE;
+                int col = t != null && t.ambientColor > 0 ? t.ambientColor : 16;
+                int br = t != null && t.ambientBrightness >= 0 ? t.ambientBrightness : 3;
+                NagService.pulseSetAmbient(a, area, col, br, null, next);
+                toast("Music rhythm -> " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams rhyLp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
+            rhyLp.leftMargin = a.dp(8);
+            ambFxRow.addView(ambRhyBtn, rhyLp);
+            extrasCard.addView(ambFxRow, fxLp);
+
+            TextView ltLbl = a.eyebrow("HEADLIGHT HEIGHT & WELCOME LIGHTS");
+            ltLbl.setPadding(0, a.dp(14), 0, a.dp(6));
+            extrasCard.addView(ltLbl);
+            LinearLayout ltRow = new LinearLayout(a);
+            addActionBtn(ltRow, "−", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = t != null && t.headlightLevel >= 1 ? t.headlightLevel : 1;
+                int next = PulseExtras.clampHeadlightLevel(cur - 1);
+                NagService.pulseSetHeadlightLevel(a, next);
+                toast("Headlight height -> " + PulseExtras.headlightLabel(next));
+            }, false);
+            hlVal = a.text("Level —", 15, MainActivity.TEXT, true);
+            hlVal.setGravity(Gravity.CENTER);
+            hlVal.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            LinearLayout.LayoutParams hlLp = new LinearLayout.LayoutParams(0, a.dp(46), 1.2f);
+            hlLp.leftMargin = a.dp(6);
+            ltRow.addView(hlVal, hlLp);
+            addActionBtn(ltRow, "+", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = t != null && t.headlightLevel >= 1 ? t.headlightLevel : 1;
+                int next = PulseExtras.clampHeadlightLevel(cur + 1);
+                NagService.pulseSetHeadlightLevel(a, next);
+                toast("Headlight height -> " + PulseExtras.headlightLabel(next));
+            }, true);
+            welcomeBtn = a.text("Welcome: —", 14, MainActivity.TEXT, true);
+            welcomeBtn.setGravity(Gravity.CENTER);
+            welcomeBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            welcomeBtn.setClickable(true);
+            welcomeBtn.setOnClickListener(v -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                boolean next = !(t != null && t.welcomeLights == 1);
+                NagService.pulseSetWelcomeLights(a, next);
+                toast("Smart Welcome Lights -> " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams wlLp = new LinearLayout.LayoutParams(0, a.dp(46), 1.6f);
+            wlLp.leftMargin = a.dp(8);
+            ltRow.addView(welcomeBtn, wlLp);
+            extrasCard.addView(ltRow, new LinearLayout.LayoutParams(-1, -2));
+
+            // Controls Tab 2: Phone & Smart Automations
+            LinearLayout phoneSmartCard = a.card();
+            phoneSmartCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            phoneSmartCard.addView(a.text("Phone, Voice & Smart Automations", 21, MainActivity.TEXT, true));
+            TextView psSub = a.text("Bluetooth phone switching, wireless CarPlay / AA follow-up, voice reminders & cabin automations.",
+                    14, MainActivity.SUB, false);
+            psSub.setPadding(0, a.dp(3), 0, a.dp(10));
+            phoneSmartCard.addView(psSub);
+
+            TextView spLbl = a.eyebrow("VOICE REMINDERS & BLUETOOTH PHONE");
+            spLbl.setPadding(0, a.dp(6), 0, a.dp(6));
+            phoneSmartCard.addView(spLbl);
+            LinearLayout spRow = new LinearLayout(a);
+            addActionBtn(spRow, "Spoken Alerts…", MainActivity.RAISED, MainActivity.TEXT,
+                    this::showSpokenAlertsDialog, false);
+            btPhoneBtn = a.text("Bluetooth Phone…", 15, MainActivity.TEXT, true);
+            btPhoneBtn.setGravity(Gravity.CENTER);
+            btPhoneBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(10)));
+            btPhoneBtn.setTextColor(BrandConfig.ACCENT);
+            btPhoneBtn.setClickable(true);
+            btPhoneBtn.setOnClickListener(v -> showBluetoothPhonesDialog());
+            LinearLayout.LayoutParams btLp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
+            btLp.leftMargin = a.dp(8);
+            spRow.addView(btPhoneBtn, btLp);
+            phoneSmartCard.addView(spRow, new LinearLayout.LayoutParams(-1, -2));
+
+            moveProjBtn = a.text("Move CarPlay / AA: —", 14, MainActivity.TEXT, true);
+            moveProjBtn.setGravity(Gravity.CENTER);
+            moveProjBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            moveProjBtn.setClickable(true);
+            moveProjBtn.setOnClickListener(v -> {
+                boolean next = !NagService.isMoveProjection(a);
+                NagService.setMoveProjection(a, next);
+                onRender();
+                toast("Follow phone with Wireless CarPlay / AA -> " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams mpLp = new LinearLayout.LayoutParams(-1, a.dp(44));
+            mpLp.topMargin = a.dp(8);
+            phoneSmartCard.addView(moveProjBtn, mpLp);
+
+            TextView autoLbl = a.eyebrow("SMART CABIN AUTOMATIONS");
+            autoLbl.setPadding(0, a.dp(14), 0, a.dp(6));
+            phoneSmartCard.addView(autoLbl);
+            LinearLayout autoRow = new LinearLayout(a);
+            pm25AutoBtn = a.text("Auto-Recirc (PM2.5): —", 14, MainActivity.TEXT, true);
+            pm25AutoBtn.setGravity(Gravity.CENTER);
+            pm25AutoBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            pm25AutoBtn.setClickable(true);
+            pm25AutoBtn.setOnClickListener(v -> {
+                boolean next = !NagService.isAutoPm25Recirc(a);
+                NagService.setAutoPm25Recirc(a, next);
+                onRender();
+                toast("Auto-Recirc on PM2.5 >= 50 -> " + (next ? "ON" : "OFF"));
+            });
+            autoRow.addView(pm25AutoBtn, new LinearLayout.LayoutParams(0, a.dp(46), 1f));
+
+            hlDimBtn = a.text("Headlight Dim: —", 14, MainActivity.TEXT, true);
+            hlDimBtn.setGravity(Gravity.CENTER);
+            hlDimBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            hlDimBtn.setClickable(true);
+            hlDimBtn.setOnClickListener(v -> {
+                boolean next = !NagService.isHeadlightDim(a);
+                NagService.setHeadlightDim(a, next);
+                onRender();
+                toast("Headlight-linked screen dimming -> " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams hldLp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
+            hldLp.leftMargin = a.dp(8);
+            autoRow.addView(hlDimBtn, hldLp);
+            phoneSmartCard.addView(autoRow, new LinearLayout.LayoutParams(-1, -2));
+
+            LinearLayout ctrlLightsPane = new LinearLayout(a);
+            ctrlLightsPane.setOrientation(LinearLayout.VERTICAL);
+            ctrlLightsPane.addView(extrasCard, new LinearLayout.LayoutParams(-1, -2));
+
+            LinearLayout ctrlPhonePane = new LinearLayout(a);
+            ctrlPhonePane.setOrientation(LinearLayout.VERTICAL);
+            ctrlPhonePane.addView(phoneSmartCard, new LinearLayout.LayoutParams(-1, -2));
+
+            ctrlTabPanes[0] = ctrlComfortPane;
+            ctrlTabPanes[1] = ctrlLightsPane;
+            ctrlTabPanes[2] = ctrlPhonePane;
+            for (LinearLayout cPane : ctrlTabPanes) {
+                controlsPane.addView(cPane, new LinearLayout.LayoutParams(-1, -2));
+            }
+            selectControlsTab(0);
 
             LinearLayout telePane = new LinearLayout(a);
             telePane.setOrientation(LinearLayout.VERTICAL);
@@ -592,7 +892,6 @@ final class PulseExtensions {
             LinearLayout sysPane = new LinearLayout(a);
             sysPane.setOrientation(LinearLayout.VERTICAL);
             sysPane.addView(lnCard, new LinearLayout.LayoutParams(-1, -2));
-            sysPane.addView(keyCard, gap);
             sysPane.addView(bkCard, gap);
             sysPane.addView(adbCard, gap);
             sysPane.addView(unCard, gap);
@@ -612,15 +911,29 @@ final class PulseExtensions {
             selectSubTab(0);
         }
 
-        private void selectSubTab(int idx) {
-            activeSubTab = idx;
-            for (int i = 0; i < subTabBtns.length; i++) {
-                MainActivity.paintPick(subTabBtns[i], i == idx);
-                subTabPanes[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
+        private void selectControlsTab(int idx) {
+            int clamped = Math.max(0, Math.min(2, idx));
+            activeCtrlTab = clamped;
+            for (int i = 0; i < ctrlTabBtns.length; i++) {
+                if (ctrlTabBtns[i] != null) MainActivity.paintPick(ctrlTabBtns[i], i == clamped);
+                if (ctrlTabPanes[i] != null) ctrlTabPanes[i].setVisibility(i == clamped ? View.VISIBLE : View.GONE);
             }
             if (scroller != null) scroller.scrollTo(0, 0);
-            if (idx == 1) NagService.pulseRefreshTelemetry(a);
-            if (idx == 2) refreshBackupStatus();
+        }
+
+        @Override
+        public void selectSubTab(int idx) {
+            int clamped = Math.max(0, Math.min(2, idx));
+            activeSubTab = clamped;
+            String[] titles = {"Controls", "Telemetry", "System"};
+            if (pageTitle != null) pageTitle.setText(titles[clamped]);
+            for (int i = 0; i < subTabBtns.length; i++) {
+                MainActivity.paintPick(subTabBtns[i], i == clamped);
+                subTabPanes[i].setVisibility(i == clamped ? View.VISIBLE : View.GONE);
+            }
+            if (scroller != null) scroller.scrollTo(0, 0);
+            if (clamped == 1) NagService.pulseRefreshTelemetry(a);
+            if (clamped == 2) refreshBackupStatus();
             onRender();
         }
 
@@ -720,6 +1033,36 @@ final class PulseExtensions {
 
             PulseFeatures.Telemetry t = NagService.pulseTelemetry;
             if (t == null) return;
+            int[] areaIds = {PulseExtras.AMBIENT_AREA_WHOLE, PulseExtras.AMBIENT_AREA_FRONT, PulseExtras.AMBIENT_AREA_REAR};
+            for (int i = 0; i < 3; i++) {
+                if (ambAreaBtns[i] != null) MainActivity.paintPick(ambAreaBtns[i], t.ambientArea == areaIds[i]);
+            }
+            for (int i = 0; i < 6; i++) {
+                if (ambBrightBtns[i] != null) MainActivity.paintPick(ambBrightBtns[i], t.ambientBrightness == i);
+            }
+            if (ambDynBtn != null) ambDynBtn.setText("Dynamic: " + (t.ambientDynamic == 1 ? "ON" : t.ambientDynamic == 0 ? "OFF" : "—"));
+            if (ambRhyBtn != null) ambRhyBtn.setText("Rhythm: " + (t.ambientRhythm == 1 ? "ON" : t.ambientRhythm == 0 ? "OFF" : "—"));
+            if (hlVal != null) hlVal.setText("Level " + PulseExtras.headlightLabel(t.headlightLevel));
+            if (welcomeBtn != null) welcomeBtn.setText("Welcome: " + (t.welcomeLights == 1 ? "ON" : t.welcomeLights == 0 ? "OFF" : "—"));
+            if (appModeBtn != null) {
+                appModeBtn.setText(Onboarding.modeLabel(
+                        NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL));
+            }
+            if (moveProjBtn != null) {
+                boolean on = NagService.isMoveProjection(a);
+                moveProjBtn.setText("Move CarPlay / AA: " + (on ? "ON" : "OFF"));
+                MainActivity.paintPick(moveProjBtn, on);
+            }
+            if (pm25AutoBtn != null) {
+                boolean on = NagService.isAutoPm25Recirc(a);
+                pm25AutoBtn.setText("Auto-Recirc (PM2.5): " + (on ? "ON" : "OFF"));
+                MainActivity.paintPick(pm25AutoBtn, on);
+            }
+            if (hlDimBtn != null) {
+                boolean on = NagService.isHeadlightDim(a);
+                hlDimBtn.setText("Headlight Dim: " + (on ? "ON" : "OFF"));
+                MainActivity.paintPick(hlDimBtn, on);
+            }
             flVal.setText(PulseFeatures.tyreText(t.fl));
             frVal.setText(PulseFeatures.tyreText(t.fr));
             rlVal.setText(PulseFeatures.tyreText(t.rl));
@@ -752,6 +1095,84 @@ final class PulseExtensions {
                     ? ("~" + rr.cityKm + " km\n" + PulseFeatures.effText(rr.cityEff)) : "—");
             hwyRangeVal.setText(rr.hwyKm >= 0
                     ? ("~" + rr.hwyKm + " km\n" + PulseFeatures.effText(rr.hwyEff)) : "—");
+        }
+
+        private void showSpokenAlertsDialog() {
+            final PulseExtras.SpokenAlert[] list = PulseExtras.SPOKEN_ALERTS;
+            final String[] items = new String[list.length];
+            for (int i = 0; i < list.length; i++) {
+                int v = NagService.pulseReadSpokenAlert(a, list[i].key);
+                String st = v == 1 ? "ON" : v == 0 ? "OFF" : "—";
+                items[i] = list[i].label + "  [" + st + "]";
+            }
+            new android.app.AlertDialog.Builder(a)
+                    .setTitle("Spoken Alerts (Voice Reminders)")
+                    .setItems(items, (d, which) -> {
+                        final PulseExtras.SpokenAlert al = list[which];
+                        int cur = NagService.pulseReadSpokenAlert(a, al.key);
+                        final boolean next = cur != 1;
+                        if (!next && al.safety) {
+                            new android.app.AlertDialog.Builder(a)
+                                    .setTitle("Turn off " + al.label + "?")
+                                    .setMessage("This is a safety voice reminder. Are you sure you want to switch it off?")
+                                    .setPositiveButton("Turn Off", (d2, w2) -> {
+                                        NagService.pulseSetSpokenAlert(a, al.key, false,
+                                                () -> a.runOnUiThread(() -> toast(al.label + " -> OFF")));
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
+                        } else {
+                            NagService.pulseSetSpokenAlert(a, al.key, next,
+                                    () -> a.runOnUiThread(() -> toast(al.label + " -> " + (next ? "ON" : "OFF"))));
+                        }
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+        }
+
+        private void showBluetoothPhonesDialog() {
+            toast("Reading paired phones from car…");
+            final int drv = Drivers.current(a);
+            final String savedMac = NagService.pulseDriverPhoneMac(a, drv);
+            NagService.pulseListPhonesAsync(a, (phones, err) -> a.runOnUiThread(() -> {
+                if (err != null || phones == null || phones.isEmpty()) {
+                    toast(err != null ? err : "No paired Bluetooth phones found");
+                    return;
+                }
+                final String[] labels = new String[phones.size()];
+                for (int i = 0; i < phones.size(); i++) {
+                    DcmClient.Phone p = phones.get(i);
+                    StringBuilder sb = new StringBuilder(p.label());
+                    if (p.online) sb.append(" · Connected");
+                    if (p.wirelessCarPlay) sb.append(" · CarPlay");
+                    if (p.wirelessAndroidAuto) sb.append(" · AA");
+                    if (p.mac.equalsIgnoreCase(savedMac)) sb.append(" · Driver ").append(drv);
+                    labels[i] = sb.toString();
+                }
+                new android.app.AlertDialog.Builder(a)
+                        .setTitle("Bluetooth Phones (Driver " + drv + ")")
+                        .setItems(labels, (d, which) -> {
+                            final DcmClient.Phone p = phones.get(which);
+                            new android.app.AlertDialog.Builder(a)
+                                    .setTitle(p.label())
+                                    .setMessage("Connect Bluetooth now or save as Driver " + drv + "'s preferred phone?")
+                                    .setPositiveButton("Connect & Save", (d2, w2) -> {
+                                        NagService.pulseSetDriverPhoneMac(a, drv, p.mac);
+                                        NagService.pulseConnectPhoneAsync(a, p.mac, false,
+                                                out -> a.runOnUiThread(() -> toast(out != null ? out.text : "Done")));
+                                        if (NagService.isMoveProjection(a)) NagService.pulseFollowProjection(a, p.mac);
+                                    })
+                                    .setNeutralButton("Connect Only", (d2, w2) -> {
+                                        NagService.pulseConnectPhoneAsync(a, p.mac, false,
+                                                out -> a.runOnUiThread(() -> toast(out != null ? out.text : "Done")));
+                                        if (NagService.isMoveProjection(a)) NagService.pulseFollowProjection(a, p.mac);
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
+                        })
+                        .setNegativeButton("Close", null)
+                        .show();
+            }));
         }
     }
 }

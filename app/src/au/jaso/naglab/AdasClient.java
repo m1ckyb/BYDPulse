@@ -85,6 +85,7 @@ final class AdasClient {
      *  have setCpdStatus at 190, not 185). */
     static final String[][] BUILT_IN = {
             {"getLaneAssistType", "11"}, {"setLaneAssistType", "12"},
+            {"getAlarmType", "13"}, {"setAlarmType", "14"},
             {"getTsrLitSpdChgSwitchState", "64"}, {"setTsrLitSpdChgSwitchState", "65"},
             {"setIntelligentSpeedLimitAlertState", "22"},
             {"getIntelligentSpeedLimitAlert2D5State", "71"}, {"getIntelligentSpeedLimitAlert2B4State", "72"},
@@ -373,21 +374,38 @@ final class AdasClient {
                 + brightness + " (reply " + wb + ", reads " + now[1] + ")");
     }
 
-    /** Front ambient light brightness, getIalBrightnessFront (read 6 on the AU car, BYD's slider
-     *  goes 1-6). Outside 1-6 = no reading. */
+    /** Front ambient light brightness (1..6 on the wire; BYD's slider goes 0..5). Checks
+     *  ISettingService.getIALBrightnessFront first (verified AU Sealion 7), then ICarBodyService. */
     int ambientBrightness() {
+        int sv = settingCall("getIALBrightnessFront", null);
+        if (sv >= 1 && sv <= 6) return sv;
         Codes c = Codes.get();
         return call(body, BODY_DESC, c.code(c.body, "getIalBrightnessFront"), "getIalBrightnessFront", null);
     }
 
-    /** setIalBrightness(area 0, 1-6, 1): the same shape as setIalColor(0, colour, 1), which works
-     *  on the car (the adapter ignores the area and passes the last number on as the area mode).
-     *  NOT yet sent on a car: read back and logged. */
+    /** Set ambient brightness (raw 1..6). Uses ISettingService.setIALBrightness when present
+     *  (verified AU Sealion 7), falling back to ICarBodyService.setIalBrightness. */
     void setAmbientBrightness(int b) {
         if (!DriverKeys.ambientBrightOk(b)) return;
         Codes c = Codes.get();
+        int area = ambientArea();
+        if (area < 1 || area > 3) area = PulseExtras.AMBIENT_AREA_WHOLE;
+        int setCode = c.code(c.setting, "setIALBrightness");
+        if (setCode > 0) {
+            int res = call3(setting, SETTING_DESC, setCode, "setIALBrightness", area, b, 0);
+            if (area == PulseExtras.AMBIENT_AREA_WHOLE) {
+                int col = ambientColour();
+                int infoCode = c.code(c.setting, "setIALInfo");
+                if (infoCode > 0 && col > 0) {
+                    call4(setting, SETTING_DESC, infoCode, "setIALInfo", 3, col, b, 0);
+                }
+            }
+            Log.w(TAG, "ambient: setting.setIALBrightness(" + area + ", " + b + ", 0) reply " + res
+                    + ", reads " + ambientBrightness());
+            return;
+        }
         int res = call3(body, BODY_DESC, c.code(c.body, "setIalBrightness"), "setIalBrightness", 0, b, 1);
-        Log.w(TAG, "ambient: setIalBrightness(0, " + b + ", 1) reply " + res + ", front reads " + ambientBrightness());
+        Log.w(TAG, "ambient: body.setIalBrightness(0, " + b + ", 1) reply " + res + ", front reads " + ambientBrightness());
     }
 
     /** Driver's set temperature, C: hvac setAcTemperatureMain (driver side only; BYD's climate
@@ -528,10 +546,32 @@ final class AdasClient {
         return setAmbientRawIal(ial, "raw");
     }
 
-    /** Set cabin ambient lighting to any raw DiLink 5 IAL colour index (1..127). */
+    /** Set cabin ambient lighting to any raw DiLink 5 IAL colour index (1..127).
+     *  Uses verified Sealion 7 ISettingService.setIALColor / setIALInfo when available,
+     *  with fallback to ICarBodyService.setIalColor. */
     boolean setAmbientRawIal(int ial, String label) {
         int clamped = Math.max(1, Math.min(127, ial));
         Codes c = Codes.get();
+        int setCode = c.code(c.setting, "setIALColor");
+        if (setCode > 0) {
+            int area = ambientArea();
+            if (area < 1 || area > 3) area = PulseExtras.AMBIENT_AREA_WHOLE;
+            int bright = ambientBrightness();
+            if (bright < 1 || bright > 6) bright = 4;
+            int areaCode = c.code(c.setting, "setIALArea");
+            if (areaCode > 0) call2(setting, SETTING_DESC, areaCode, "setIALArea", area, 0);
+            int res = call3(setting, SETTING_DESC, setCode, "setIALColor", area, clamped, 0);
+            if (area == PulseExtras.AMBIENT_AREA_WHOLE) {
+                int infoCode = c.code(c.setting, "setIALInfo");
+                if (infoCode > 0) call4(setting, SETTING_DESC, infoCode, "setIALInfo", 3, clamped, bright, 0);
+            }
+            int now = ambientColour();
+            lastAmbientLog = String.format(java.util.Locale.US,
+                    "%s -> setting.setIALColor(%d,%d,0)=%d, reads=%d",
+                    label == null ? "raw" : label, area, clamped, res, now);
+            Log.w(TAG, "pulse: setAmbientColor " + lastAmbientLog);
+            return res == 0;
+        }
         int code = c.code(c.body, "setIalColor");
         int res = call3(body, BODY_DESC, code, "setIalColor", 0, clamped, 1);
         int now = call(body, BODY_DESC, c.code(c.body, "getIalColorFront"), "getIalColorFront", null);
@@ -542,8 +582,64 @@ final class AdasClient {
         return res == 0;
     }
 
-    /** The front ambient colour the car shows now (getIalColorFront, 1..127), or 0 if unavailable. */
+    /** Ambient lit area (ISettingService.getIALArea: 1=Front, 2=Rear, 3=Whole, -1=unknown). */
+    int ambientArea() {
+        int v = settingCall("getIALArea", null);
+        return (v >= 1 && v <= 3) ? v : -1;
+    }
+
+    /** Dynamic multicolour ambient state (ICarBodyService.getAmbientMulticolorState(0): 1=ON, 0=OFF, -1=unknown). */
+    int ambientDynamic() {
+        Codes c = Codes.get();
+        int v = call(body, BODY_DESC, c.code(c.body, "getAmbientMulticolorState"), "getAmbientMulticolorState", 0);
+        return v == 1 ? 1 : (v == 0 || v == 2) ? 0 : -1;
+    }
+
+    /** Music rhythm ambient state (ISettingService.getAmbientMusicModeState(1): 1=ON, 0=OFF, -1=unknown). */
+    int ambientRhythm() {
+        Codes c = Codes.get();
+        int v = call(setting, SETTING_DESC, c.code(c.setting, "getAmbientMusicModeState"), "getAmbientMusicModeState", 1);
+        return v == 1 ? 1 : (v == 0 || v == 2) ? 0 : -1;
+    }
+
+    /** Full ambient lighting write (verified AU Sealion 7 wire sequence from chrisfriday/build-your-profiles, MIT). */
+    void setAmbientFull(int area, int colorIdx, int brightnessStep, Boolean dynamicOn, Boolean rhythmOn) {
+        Codes c = Codes.get();
+        int a = PulseExtras.clampAmbientArea(area);
+        int col = Math.max(1, Math.min(127, colorIdx > 0 ? colorIdx : Math.max(1, ambientColour())));
+        int rawBright = PulseExtras.ambientBrightnessToWire(brightnessStep >= 0 ? brightnessStep : 3);
+        int areaCode = c.code(c.setting, "setIALArea");
+        if (areaCode > 0) call2(setting, SETTING_DESC, areaCode, "setIALArea", a, 0);
+        int colCode = c.code(c.setting, "setIALColor");
+        if (colCode > 0) {
+            call3(setting, SETTING_DESC, colCode, "setIALColor", a, col, 0);
+        } else {
+            call3(body, BODY_DESC, c.code(c.body, "setIalColor"), "setIalColor", 0, col, 1);
+        }
+        int brCode = c.code(c.setting, "setIALBrightness");
+        if (brCode > 0) call3(setting, SETTING_DESC, brCode, "setIALBrightness", a, rawBright, 0);
+        if (a == PulseExtras.AMBIENT_AREA_WHOLE) {
+            int infoCode = c.code(c.setting, "setIALInfo");
+            if (infoCode > 0) call4(setting, SETTING_DESC, infoCode, "setIALInfo", 3, col, rawBright, 0);
+        }
+        if (dynamicOn != null) {
+            int dc = c.code(c.body, "setAmbientMulticolorState");
+            if (dc > 0) call2(body, BODY_DESC, dc, "setAmbientMulticolorState", 0, dynamicOn ? 1 : 2);
+        }
+        if (rhythmOn != null) {
+            int rc = c.code(c.setting, "setAmbientMusicModeState");
+            if (rc > 0) call2(setting, SETTING_DESC, rc, "setAmbientMusicModeState", 0, rhythmOn ? 1 : 2);
+        }
+        Log.w(TAG, "pulse: setAmbientFull(area=" + a + " col=" + col + " bright=" + rawBright
+                + " dyn=" + dynamicOn + " rhy=" + rhythmOn + ") -> reads area=" + ambientArea()
+                + " col=" + ambientColour() + " bright=" + ambientBrightness()
+                + " dyn=" + ambientDynamic() + " rhy=" + ambientRhythm());
+    }
+
+    /** The front ambient colour the car shows now (ISettingService.getIALColorFront, fallback ICarBodyService, 1..127). */
     int ambientColour() {
+        int sv = settingCall("getIALColorFront", null);
+        if (sv >= 1 && sv <= 127) return sv;
         Codes c = Codes.get();
         int v = call(body, BODY_DESC, c.code(c.body, "getIalColorFront"), "getIalColorFront", null);
         return v >= 1 && v <= 127 ? v : 0;
@@ -560,6 +656,10 @@ final class AdasClient {
 
     /** Drive mode (DriverKeys.DRIVE_WRITE: 1 Normal, 2 Eco, 3 Sport, 4 Snow) on ICarBodyService.setOperationMode. */
     int setOperationMode(int write) {
+        if (!Trips.CAR.setsDriveMode) {
+            Log.w(TAG, "drive mode: not sent on " + Trips.CAR);
+            return Integer.MIN_VALUE;
+        }
         Codes c = Codes.get();
         int w = call(body, BODY_DESC, c.code(c.body, "setOperationMode"), "setOperationMode", write);
         Log.w(TAG, "drive mode: setOperationMode(" + write + ") reply " + w);
@@ -584,6 +684,15 @@ final class AdasClient {
 
     int setLane(int v) {
         return call("setLaneAssistType", v);
+    }
+
+    /** Lane assist Alert Mode (#83): READ 0 Vibration, 1 Audio, 2 Both; WRITE 1 / 2 / 3 (see LaneMode). */
+    int alarm() {
+        return call("getAlarmType", null);
+    }
+
+    int setAlarm(int v) {
+        return call("setAlarmType", v);
     }
 
     int setTone(int v) {
@@ -1290,7 +1399,10 @@ final class AdasClient {
     int setEnergyFeedback(int level) {
         int target = level == PulseFeatures.REGEN_HIGH ? 3 : 2;
         int rs = settingCall("setEnergyFeedback", target);
-        Log.w(TAG, "pulse: setEnergyFeedback(" + target + " " + PulseFeatures.REGEN_WORDS[level == PulseFeatures.REGEN_HIGH ? 2 : 1] + ") setting=" + rs);
+        int now = energyFeedback();
+        Log.w(TAG, "pulse: setEnergyFeedback(" + target + " "
+                + PulseFeatures.REGEN_WORDS[level == PulseFeatures.REGEN_HIGH ? 2 : 1]
+                + ") setting=" + rs + ", reads=" + now);
         return rs;
     }
 
@@ -1368,6 +1480,28 @@ final class AdasClient {
                 "setElecBackDoorControlState", bodyCode);
     }
 
+    /** Four-int-argument binder call returning int, Integer.MIN_VALUE on failure. */
+    private static int call4(IBinder b, String desc, int code, String method, int a, int c, int e, int f) {
+        if (b == null || code <= 0) return Integer.MIN_VALUE;
+        Parcel d = Parcel.obtain(), r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(desc);
+            d.writeInt(a);
+            d.writeInt(c);
+            d.writeInt(e);
+            d.writeInt(f);
+            if (!b.transact(code, d, r, 0)) return Integer.MIN_VALUE;
+            r.readException();
+            return r.readInt();
+        } catch (Exception ex) {
+            Log.w(TAG, "adas call4 " + method + "(" + code + ") failed: " + ex);
+            return Integer.MIN_VALUE;
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
     /** Two-int-argument binder call returning int, Integer.MIN_VALUE on failure. */
     private static int call2(IBinder b, String desc, int code, String method, int a, int c) {
         if (b == null || code <= 0) return Integer.MIN_VALUE;
@@ -1425,7 +1559,7 @@ final class AdasClient {
                 "setWirelessChargingSwitchState", val);
         int frCode = c.code(c.body, "setWirelessChargingFrSwitchState");
         if (frCode > 0) call(body, BODY_DESC, frCode, "setWirelessChargingFrSwitchState", val);
-        Log.w(TAG, "pulse: setWirelessCharging(" + val + ") reply=" + r1);
+        Log.w(TAG, "pulse: setWirelessCharging(" + val + ") reply=" + r1 + ", reads=" + wirelessCharging());
         return r1;
     }
 
@@ -1440,7 +1574,9 @@ final class AdasClient {
     }
 
     int acStop() {
-        return hvacCall("stop", 0);
+        int r = hvacCall("stop", 0);
+        Log.w(TAG, "pulse: acStop reply=" + r + ", acState=" + acStateRaw());
+        return r;
     }
 
     /** Front defrost. Unlike rear, the TS front value is 1 = OFF, 2 = ON: BYD's own
@@ -1454,7 +1590,7 @@ final class AdasClient {
     int setDefrostFront(boolean on) {
         int val = on ? 2 : 1;
         int r = hvacCall("setAcDefrostStateFront", val);
-        Log.w(TAG, "pulse: setAcDefrostStateFront(" + val + ") reply=" + r);
+        Log.w(TAG, "pulse: setAcDefrostStateFront(" + val + ") reply=" + r + ", reads=" + defrostFront());
         return r;
     }
 
@@ -1469,7 +1605,7 @@ final class AdasClient {
     int setDefrostRear(boolean on) {
         int val = on ? 2 : 1;
         int r = hvacCall("setElectricDefrostState", val);
-        Log.w(TAG, "pulse: setElectricDefrostState(" + val + ") reply=" + r);
+        Log.w(TAG, "pulse: setElectricDefrostState(" + val + ") reply=" + r + ", reads=" + defrostRear());
         return r;
     }
 
@@ -1483,7 +1619,7 @@ final class AdasClient {
         Codes c = Codes.get();
         int val = recirc ? 1 : 0;
         int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcCycleMode"), "setAcCycleMode", 0, val);
-        Log.w(TAG, "pulse: setAcCycleMode(0, " + val + ") reply=" + r);
+        Log.w(TAG, "pulse: setAcCycleMode(0, " + val + ") reply=" + r + ", reads=" + acCycleMode());
         return r;
     }
 
@@ -1491,7 +1627,7 @@ final class AdasClient {
         Codes c = Codes.get();
         int lv = Math.max(1, Math.min(7, level));
         int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcWindLevel"), "setAcWindLevel", 0, lv);
-        Log.w(TAG, "pulse: setAcWindLevel(0, " + lv + ") reply=" + r);
+        Log.w(TAG, "pulse: setAcWindLevel(0, " + lv + ") reply=" + r + ", reads=" + windLevel());
         return r;
     }
 
@@ -1504,21 +1640,23 @@ final class AdasClient {
         Codes c = Codes.get();
         int m = Math.max(1, Math.min(5, mode));
         int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcWindMode"), "setAcWindMode", 0, m);
-        Log.w(TAG, "pulse: setAcWindMode(0, " + m + ") reply=" + r);
+        Log.w(TAG, "pulse: setAcWindMode(0, " + m + ") reply=" + r + ", reads=" + acWindMode());
         return r;
     }
 
     int setAcTempMain(int temp) {
         int t = PulseFeatures.clampAcTemp(temp);
         int r = hvacCall("setAcTemperatureMain", t);
-        Log.w(TAG, "pulse: setAcTemperatureMain(" + t + ") reply=" + r);
+        Log.w(TAG, "pulse: setAcTemperatureMain(" + t + ") reply=" + r + ", reads=" + setTempMain());
         return r;
     }
 
     int setAcTempDeputy(int temp) {
         int t = PulseFeatures.clampAcTemp(temp);
         int r = hvacCall("setAcTemperatureDeputy", t);
-        Log.w(TAG, "pulse: setAcTemperatureDeputy(" + t + ") reply=" + r);
+        Codes c = Codes.get();
+        int now = call(hvac, HVAC_DESC, c.code(c.hvac, "getTempratureDeputy"), "getTempratureDeputy", null);
+        Log.w(TAG, "pulse: setAcTemperatureDeputy(" + t + ") reply=" + r + ", reads=" + now);
         return r;
     }
 
@@ -1533,7 +1671,7 @@ final class AdasClient {
         int mode = sync ? 0 : 1;
         int r = call2(hvac, HVAC_DESC, c.code(c.hvac, "setAcTemperatureControlMode"),
                 "setAcTemperatureControlMode", 0, mode);
-        Log.w(TAG, "pulse: setAcTemperatureControlMode(0, " + mode + ") reply=" + r);
+        Log.w(TAG, "pulse: setAcTemperatureControlMode(0, " + mode + ") reply=" + r + ", reads=" + acSyncMode());
         return r;
     }
 
@@ -1550,8 +1688,46 @@ final class AdasClient {
         int val = fold ? 1 : 2;
         int r = call(body, BODY_DESC, c.code(c.body, "setAutoExternalRearMirrorFoldState"),
                 "setAutoExternalRearMirrorFoldState", val);
-        Log.w(TAG, "pulse: setAutoExternalRearMirrorFoldState(" + val + ") reply=" + r);
+        Log.w(TAG, "pulse: setAutoExternalRearMirrorFoldState(" + val + ") reply=" + r
+                + ", reads=" + mirrorsFolded());
         return r;
+    }
+
+    /** Headlight height (ISettingService.getHeadlampLevel: raw 1..11, 0 treated as 1; -1 unknown). */
+    int headlightLevel() {
+        int v = settingCall("getHeadlampLevel", null);
+        if (v == 0) return 1;
+        return (v >= 1 && v <= 11) ? v : -1;
+    }
+
+    int setHeadlightLevel(int level) {
+        int lv = PulseExtras.clampHeadlightLevel(level);
+        int r = settingCall("setHeadlampLevel", lv);
+        Log.w(TAG, "pulse: setHeadlampLevel(" + lv + ") reply=" + r + ", reads=" + headlightLevel());
+        return r;
+    }
+
+    /** Smart Welcome Lights / Intelligent Courtesy Light (ISettingService.getSmartWelcomeLightState: 1=ON, 2=OFF). */
+    int welcomeLights() {
+        int v = settingCall("getSmartWelcomeLightState", null);
+        return v == 1 ? 1 : (v == 2 || v == 0) ? 0 : -1;
+    }
+
+    int setWelcomeLights(boolean on) {
+        int val = on ? 1 : 2;
+        int r = settingCall("setSmartWelcomeLightState", val);
+        Log.w(TAG, "pulse: setSmartWelcomeLightState(" + val + ") reply=" + r + ", reads=" + welcomeLights());
+        return r;
+    }
+
+    /** Front door open state for seat/mirror safety gate: 0 = both front doors closed, 1 = open, -1 = unreadable. */
+    int frontDoorOpenState() {
+        Codes c = Codes.get();
+        int fl = call(body, BODY_DESC, c.code(c.body, "getDoorStateLeftFront"), "getDoorStateLeftFront", null);
+        int fr = call(body, BODY_DESC, c.code(c.body, "getDoorStateRightFront"), "getDoorStateRightFront", null);
+        if (fl == 2 || fr == 2) return 1;
+        if (fl == 1 && fr == 1) return 0;
+        return -1;
     }
 
     /** Door/bonnet/boot bitmask (BYD DiLink 5: 1 = closed, 2 = open). */
@@ -1608,6 +1784,14 @@ final class AdasClient {
         t.doorMask = doorMask(lug);
         t.lampsOn = lampsOn();
         t.mirrorsFolded = mirrorsFolded();
+        t.headlightLevel = headlightLevel();
+        t.welcomeLights = welcomeLights();
+        t.ambientArea = ambientArea();
+        int acCol = ambientColour();
+        t.ambientColor = acCol > 0 ? acCol : -1;
+        t.ambientBrightness = PulseExtras.ambientBrightnessFromWire(ambientBrightness());
+        t.ambientDynamic = ambientDynamic();
+        t.ambientRhythm = ambientRhythm();
         int win = call(body, BODY_DESC, c.code(c.body, "getWindowOpenPercentLeftFront"), "getWindowOpenPercentLeftFront", null);
         t.windowOpenPct = (win >= 0 && win <= 100) ? win : -1;
         t.gear = gear();

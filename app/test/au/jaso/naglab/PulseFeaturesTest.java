@@ -26,10 +26,10 @@ public final class PulseFeaturesTest {
         eq(PulseFeatures.nextDriveMode(3), 0);
         eq(PulseFeatures.nextDriveMode(-1), 0);
 
-        // Park only: all tailgate controls (Open, Stop, Close) wait for Park
+        // Park only: tailgate Open and Close wait for Park; Stop is always allowed in any gear
         eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_OPEN), true);
         eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_CLOSE), true);
-        eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_STOP), true);
+        eq(PulseFeatures.parkOnlyTailgate(PulseFeatures.TAILGATE_STOP), false);
 
         // Read back: what the car reads after a write, against what was asked
         eq(PulseFeatures.windowsTook(10, 10), PulseFeatures.TOOK);

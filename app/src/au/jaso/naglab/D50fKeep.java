@@ -1,0 +1,232 @@
+package au.jaso.naglab;
+
+import android.content.Context;
+import android.os.SystemClock;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Sealion 5 "Keep off at every start" (D63, kosmos5457). Off by default; he turns it on from the
+ * Sealion 5 test page. Rules in D50fKeepPlan. Every switch it keeps off is one Try off once
+ * switched off and read back off on HIS car, with the same values; nothing else is ever written.
+ * Writes only while parked, and reads back each one. Everything it does goes into the test log
+ * (lines start "keep: ", so they never count as a proof themselves).
+ *
+ * Runs on its own thread while the service runs: every 5 s for 3 minutes after the app starts
+ * (BYD stops the app at car off, so a start is a fresh process), the screen comes on or the
+ * head unit wakes, then once a minute.
+ */
+final class D50fKeep {
+    private D50fKeep() {
+    }
+
+    static final String KEY = "d50f_keep_off";
+    /** NagService.PREFS (not referenced, so the D50F tests don't pull the whole service in). */
+    static final String PREFS = "naglab";
+
+    static boolean on(Context c) {
+        return D50fTest.here() && c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false);
+    }
+
+    static void set(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply();
+        D50fTest.log(c, "keep: Keep off at every start " + (on ? "ON" : "OFF"));
+        if (on) start(c);
+    }
+
+    static final String LANE_KEY = "d50f_lane";
+
+    /** The lane assist choice: D50fKeepPlan.LANE_LEAVE (none), LANE_OFF or LANE_WARNING. */
+    static int lane(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(LANE_KEY, D50fKeepPlan.LANE_LEAVE);
+    }
+
+    static void setLane(Context c, int target) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(LANE_KEY, target).apply();
+        D50fTest.log(c, "keep: lane choice " + choiceName(target));
+        kick();
+    }
+
+    static String choiceName(int target) {
+        return target == D50fKeepPlan.LANE_OFF ? "Off" : target == D50fKeepPlan.LANE_WARNING ? "Warning only" : "none";
+    }
+
+    /** What Try once proved for lane assist on this car: choice -> write value. */
+    static Map<Integer, Integer> laneProofs(Context c) {
+        return D50fKeepPlan.laneProofs(D50fTest.read(D50fTest.file(c, D50fTest.LOG)));
+    }
+
+    /** What Try off once proved on this car, from the test log. */
+    static Map<String, D50fKeepPlan.Proof> proofs(Context c) {
+        return D50fKeepPlan.proofs(D50fTest.read(D50fTest.file(c, D50fTest.LOG)));
+    }
+
+    private static Thread thread;
+    private static volatile long kickAt;
+    static volatile String status = "not started";
+
+    /** A start, the screen coming on or a wake: look quickly again for a while. */
+    static void kick() {
+        kickAt = SystemClock.elapsedRealtime();
+        Thread t = thread;
+        if (t != null) t.interrupt();
+    }
+
+    static synchronized void start(Context base) {
+        final Context c = base.getApplicationContext();
+        if (!on(c) || (thread != null && thread.isAlive())) return;
+        kickAt = SystemClock.elapsedRealtime();
+        thread = new Thread(() -> {
+            Map<String, Integer> fails = new HashMap<>();
+            Set<String> said = new HashSet<>();
+            Map<String, Integer> last = new HashMap<>();
+            long started = SystemClock.elapsedRealtime();
+            while (on(c)) {
+                try {
+                    pass(c, fails, said, last, started);
+                } catch (InterruptedException e) {
+                    // kicked in the middle: look again now
+                    continue;
+                } catch (Throwable t) {
+                    status = "stopped once: " + t;
+                    if (said.add("err " + t.getClass().getName())) D50fTest.log(c, "keep: " + t);
+                }
+                try {
+                    Thread.sleep(D50fKeepPlan.delay(SystemClock.elapsedRealtime() - kickAt));
+                } catch (InterruptedException ignored) {
+                    // kicked: look now
+                }
+            }
+            status = "off";
+        }, "d50f-keep");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    static void pass(Context c, Map<String, Integer> fails, Set<String> said, Map<String, Integer> last, long started)
+            throws InterruptedException {
+        Map<String, D50fKeepPlan.Proof> proofs = proofs(c);
+        int target = lane(c);
+        if (proofs.isEmpty() && target == D50fKeepPlan.LANE_LEAVE) {
+            status = "nothing proven yet (run Try off once)";
+            return;
+        }
+        synchronized (D50fTest.class) {
+            if (D50fTest.busy) return;   // a test is running: leave the car to it
+            D50fTest.busy = true;
+        }
+        try {
+            D50fCar car = new D50fCar(c, "app");
+            String motion = D50fPlan.motion(car.gear(), car.speed());
+            long t = (SystemClock.elapsedRealtime() - started) / 1000;
+            StringBuilder st = new StringBuilder();
+            for (D50fPlan.Sw s : D50fPlan.ALL) {
+                D50fKeepPlan.Proof p = proofs.get(s.key);
+                if (p == null || !p.set.equals(s.set)) continue;
+                int now = car.read(s.group, s.status);
+                Integer before = last.put(s.key, now);
+                if (before != null && before == p.off && now == p.on) {
+                    D50fTest.log(c, "keep: " + s.key + ": the car put it back on (reads " + now + "), app up " + t + " s, " + motion);
+                }
+                int f = fails.containsKey(s.key) ? fails.get(s.key) : 0;
+                int a = D50fKeepPlan.action(p, now, motion, f);
+                st.append(s.key).append('=').append(D50fPlan.show(now)).append(' ');
+                if (a == D50fKeepPlan.WAIT) {
+                    if (said.add("wait " + s.key + " " + motion)) {
+                        D50fTest.log(c, "keep: " + s.key + ": on (reads " + now + "), " + motion + ": waiting until parked");
+                    }
+                } else if (a == D50fKeepPlan.UNKNOWN) {
+                    if (said.add("unknown " + s.key + " " + now)) {
+                        D50fTest.log(c, "keep: " + s.key + ": reads " + now + ", not the on (" + p.on + ") or off (" + p.off
+                                + ") this car showed: left alone");
+                    }
+                } else if (a == D50fKeepPlan.GAVE_UP) {
+                    if (said.add("gave up " + s.key)) {
+                        D50fTest.log(c, "keep: " + s.key + ": " + D50fKeepPlan.MAX_FAILS + " writes didn't take, stopped until the next start");
+                    }
+                } else if (a == D50fKeepPlan.WRITE) {
+                    String w = car.write(s.group, s.set, p.write);
+                    int after = D50fPlan.UNREAD;
+                    long until = D50fCar.now() + 6000;
+                    while (D50fCar.now() < until) {
+                        Thread.sleep(500);
+                        after = car.read(s.group, s.status);
+                        if (after == p.off) break;
+                    }
+                    last.put(s.key, after);
+                    boolean ok = after == p.off;
+                    if (!ok) fails.put(s.key, f + 1);
+                    D50fTest.log(c, "keep: " + s.key + ": reads " + now + ", app up " + t + " s, parked, wrote " + s.set + " = " + p.write
+                            + " (" + w + "), reads " + D50fPlan.show(after) + (ok ? ": kept OFF" : ": didn't take"));
+                    Thread.sleep(300);   // BYD's own page spaces writes to one group
+                }
+            }
+            if (target != D50fKeepPlan.LANE_LEAVE) st.append(keepLane(c, car, target, fails, said, last, t));
+            status = "on, last look app up " + t + " s: " + st.toString().trim();
+        } finally {
+            D50fTest.busy = false;
+        }
+    }
+
+    /** The lane assist choice, with the value a Try once on this car proved. Only in P, read back. */
+    private static String keepLane(Context c, D50fCar car, int target, Map<String, Integer> fails, Set<String> said,
+                                   Map<String, Integer> last, long t) throws InterruptedException {
+        int now = car.read("Adas", D50fTest.LANE_STATUS);
+        Integer before = last.put("lane", now);
+        if (before != null && before >= 0 && before <= target && now > target && now <= 3) {
+            D50fTest.log(c, "keep: lane: the car put it back (reads " + now + "), app up " + t + " s");
+        }
+        Integer write = laneProofs(c).get(target);
+        int f = fails.containsKey("lane") ? fails.get("lane") : 0;
+        boolean parked = D50fKeepPlan.laneParked(car.gear(), car.speed());
+        int a = D50fKeepPlan.laneAction(target, write, now, parked, f);
+        if (a == D50fKeepPlan.UNKNOWN) {
+            if (said.add("lane unknown " + target)) {
+                D50fTest.log(c, "keep: lane: no Try once on this car proved " + choiceName(target) + ": left alone");
+            }
+        } else if (a == D50fKeepPlan.WAIT) {
+            if (said.add("lane wait")) D50fTest.log(c, "keep: lane: reads " + now + ", waiting until parked in P");
+        } else if (a == D50fKeepPlan.GAVE_UP) {
+            if (said.add("lane gave up")) {
+                D50fTest.log(c, "keep: lane: " + D50fKeepPlan.MAX_FAILS + " writes didn't take, stopped until the next start");
+            }
+        } else if (a == D50fKeepPlan.WRITE) {
+            String w = car.write("Adas", D50fTest.LANE_SET, write);
+            int after = D50fPlan.UNREAD;
+            long until = D50fCar.now() + 3000;
+            while (D50fCar.now() < until) {
+                Thread.sleep(500);
+                after = car.read("Adas", D50fTest.LANE_STATUS);
+                if (after == target) break;
+            }
+            last.put("lane", after);
+            boolean ok = after == target;
+            if (!ok) fails.put("lane", f + 1);
+            D50fTest.log(c, "keep: lane: reads " + now + ", app up " + t + " s, parked, wrote " + D50fTest.LANE_SET + " = "
+                    + write + " (" + w + "), reads " + D50fPlan.show(after) + (ok ? ": kept " + choiceName(target) : ": didn't take"));
+        }
+        return "lane=" + D50fPlan.show(now);
+    }
+
+    /** Lines for the car report. */
+    static String report(Context c) {
+        StringBuilder sb = new StringBuilder("keep off at every start: ").append(on(c) ? "ON" : "off").append('\n');
+        Map<String, D50fKeepPlan.Proof> p = proofs(c);
+        sb.append("  proven on this car by Try off once: ").append(p.isEmpty() ? "none" : p.values().toString()).append('\n');
+        sb.append("  status: ").append(status).append('\n');
+        String log = D50fTest.read(D50fTest.file(c, D50fTest.LOG));
+        java.util.List<String> tries = D50fKeepPlan.laneTries(log);
+        StringBuilder proven = new StringBuilder();
+        for (Map.Entry<Integer, Integer> e : D50fKeepPlan.laneProofs(log).entrySet()) {
+            if (proven.length() > 0) proven.append(", ");
+            proven.append(choiceName(e.getKey())).append(" = write ").append(e.getValue());
+        }
+        sb.append("lane assist: reads now ").append(D50fPlan.show(new D50fCar(c, "app").read("Adas", D50fTest.LANE_STATUS)))
+                .append(", choice ").append(choiceName(lane(c)))
+                .append(", tried: ").append(tries.isEmpty() ? "none" : tries.toString())
+                .append(", proven: ").append(proven.length() == 0 ? "none" : proven).append('\n');
+        return sb.toString();
+    }
+}

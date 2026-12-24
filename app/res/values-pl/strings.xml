@@ -73,6 +73,20 @@
     <string name="unit_kwh_100km">"kWh/100km"</string>
     <string name="trips_record">"Rejestruj trasy"</string>
     <string name="trips_record_sub">"Dane z licznika podróży samochodu."</string>
+    <string name="trips_sum_start">"Od startu"</string>
+    <string name="trips_sum_charge">"Od ładowania"</string>
+    <string name="trips_sum_life">"Długoterminowo"</string>
+    <string name="trips_sum_reset">"Resetuj"</string>
+    <string name="trips_sum_now">"Ta jazda. Liczy od nowa przy każdym uruchomieniu auta."</string>
+    <string name="trips_sum_charge_from">"Naładowano %1$d%% → %2$d%%, liczone od %3$s %4$s."</string>
+    <string name="trips_sum_charge_none">"Jeszcze nie widać ładowania. Ładowanie pojawi się przy następnej jeździe, z %% baterii."</string>
+    <string name="trips_sum_life_note">"Zapisane trasy od %1$s. Od nowości: karta %2$s."</string>
+    <string name="trips_sum_life_none">"Brak zapisanych tras. Od nowości: karta %1$s."</string>
+    <string name="trips_sum_reset_at">"Liczone od resetu, %1$s %2$s."</string>
+    <string name="trips_sum_reset_title">"Zresetować: %1$s?"</string>
+    <string name="trips_sum_reset_start">"Liczy od nowa od teraz. Zaczyna też sam od nowa przy każdym uruchomieniu auta."</string>
+    <string name="trips_sum_reset_charge">"Liczy od nowa od teraz. Zaczyna też sam od nowa po każdym ładowaniu."</string>
+    <string name="trips_sum_reset_life">"Liczy od nowa od teraz. Ładowanie i uruchomienie auta go nie zerują, tylko ten przycisk."</string>
     <string name="on">"Wł."</string>
     <string name="off">"Wył."</string>
     <string name="period_week">"Tydzień"</string>
@@ -521,6 +535,15 @@
     <string name="main_dms_body">"Co wyłącza „Wyłączaj”. Tylko rozproszenie zostawia ostrzeżenie o zmęczeniu, a na zegarach nie ma kontrolki wyłączonego monitorowania."</string>
     <string name="main_dms_all_btn">"Wszystko"</string>
     <string name="main_dms_distraction_btn">"Tylko rozproszenie"</string>
+    <string name="main_lane_keep_steering">"tylko korekta"</string>
+    <string name="main_lane_all_btn">"Całkowicie"</string>
+    <string name="main_lane_steering_btn">"Tylko korekta toru"</string>
+    <string name="main_lane_alert_btn">"Tryb alertu"</string>
+    <string name="main_lane_alert_title">"Tryb alertu asystenta pasa"</string>
+    <string name="main_lane_alert_leave">"Jak w aucie"</string>
+    <string name="main_lane_alert_audio">"Dźwięk"</string>
+    <string name="main_lane_alert_vibration">"Wibracje"</string>
+    <string name="main_lane_alert_both">"Oba"</string>
     <string name="main_cpd_delay">"Opóźnienie"</string>
     <string name="main_cpd_standard">"Standardowy"</string>
     <string name="main_connecting">"Łączenie"</string>
@@ -671,6 +694,7 @@
     <string name="live_mini_on">"Małe okno wł."</string>
     <string name="live_ps_hint">"Dotknij zegara mocy: kW albo KM"</string>
     <string name="live_dash_after1">"Pojawi się po pierwszym odcinku"</string>
+    <string name="live_dash_motor">"Silnik %1$s"</string>
     <string name="preheat_warming">"Bateria się nagrzewa"</string>
     <string name="preheat_ready">"Bateria gotowa"</string>
     <string name="preheat_btn">"Podgrzej baterię"</string>
@@ -1107,7 +1131,7 @@
     <string name="batt_keep_going">"Kontynuuj"</string>
     <string name="batt_test_result">"Wynik testu akumulatora"</string>
     <!-- first go: needs checking -->
-    <string name="batt_test_result_body">"%1$s: od %2$d%% do 100%% akumulator przyjął %3$s kWh. Pełny akumulator to %4$s kWh, %5$d%% stanu nowego."</string>
+    <string name="batt_test_result_body">"%1$s: od %2$d%% do 100%% akumulator przyjął %3$s kWh. Pełny akumulator to %4$s kWh, %5$s%% stanu nowego."</string>
     <!-- first go: needs checking -->
     <string name="batt_test_result_note">"Jeśli ładowarka pokazała, ile kWh dostarczyła, wpisz tę wartość. Akumulator powinien przyjąć 80 do 95%% tej energii; trafi to do raportu jako niezależne potwierdzenie."</string>
     <string name="batt_charger_kwh">"kWh wskazane przez ładowarkę"</string>
@@ -1142,7 +1166,7 @@
     <!-- first go: needs checking -->
     <string name="batt_report_failed">"Nie udało się zapisać raportu: %1$s"</string>
     <!-- first go: needs checking -->
-    <string name="batt_report_tested">"Test akumulatora: %1$d%% stanu nowego, %2$s."</string>
+    <string name="batt_report_tested">"Test akumulatora: %1$s%% stanu nowego, %2$s."</string>
     <!-- first go: needs checking -->
     <string name="batt_report_untested">"Nie wykonano jeszcze testu akumulatora, więc raport zawiera tylko dane o ładowaniu i trasach. Jeśli raport ma być pokazany kupującemu, najpierw wykonaj test akumulatora."</string>
     <string name="batt_report_open_wifi">"Na telefonie połączonym z tą samą siecią Wi-Fi co samochód otwórz:"</string>
@@ -1156,11 +1180,11 @@
 
     <!-- ===== Health scale (the line from 60 to 100%) ===== -->
     <!-- first go: needs checking -->
-    <string name="batt_scale_spoken">"Kondycja akumulatora %1$d procent. Poziom gwarancyjny BYD to %2$d procent."</string>
+    <string name="batt_scale_spoken">"Kondycja akumulatora %1$s procent. Poziom gwarancyjny BYD to %2$d procent."</string>
     <!-- first go: needs checking -->
     <string name="batt_scale_warranty">"Gwarancja %1$d%%"</string>
     <!-- first go: needs checking -->
-    <string name="batt_scale_yours">"Twój %1$d%%"</string>
+    <string name="batt_scale_yours">"Twój %1$s%%"</string>
 
     <!-- ##################### Floating buttons and the driver card ##################### -->
     <!-- ===== Driver button (floats over other apps) ===== -->
@@ -1322,4 +1346,45 @@
     <string name="live_12v_very_low">"Akumulator 12 V: poniżej 12 V w jeździe, sprawdź go"</string>
     <string name="live_12v_high">"Akumulator 12 V: 15 V lub więcej w jeździe, sprawdź ładowanie"</string>
     <string name="start_background_app_2">"Druga aplikacja w tle"</string>
+    <string name="pure_share_drive">"Test w jeździe"</string>
+    <string name="pure_share_drive_value">"Licznik podróży %1$s kWh wobec spadku wskazania baterii o %2$s kWh, po teście"</string>
+    <string name="batt_drive_waiting">"Test w jeździe: przejechano %1$s z %2$s kWh"</string>
+    <string name="batt_drive_ended">"Test w jeździe: naładowano przed przejechaniem %1$s kWh. Przy następnym teście."</string>
+    <string name="batt_drive_ok">"Test w jeździe zgodny: licznik %1$d%% wskazania baterii (auta %2$d–%3$d%%)"</string>
+    <string name="batt_drive_low">"Test w jeździe: licznik %1$d%% wskazania baterii, mniej niż w autach (%2$d–%3$d%%)"</string>
+    <string name="batt_drive_high">"Test w jeździe: licznik %1$d%% wskazania baterii, więcej niż w autach (%2$d–%3$d%%)"</string>
+    <string name="batt_verify_code">"Kod raportu %1$s: każdy może go sprawdzić online (adres w raporcie baterii)"</string>
+    <string name="batt_checks_two">"✓ Sprawdzone na dwa sposoby: ładowarka i jazda się zgadzają"</string>
+    <string name="batt_checks_one">"✓ Sprawdzone z ładowarką"</string>
+    <string name="batt_checks_drive">"✓ Sprawdzone z jazdą"</string>
+    <string name="batt_checks_disagree">"Jedno sprawdzenie się nie zgadza: zobacz po prawej"</string>
+    <string name="live_dash_long">"Porównuj ze zużyciem długoterminowym"</string>
+    <string name="live_driver_left">"Kierowca siedzi po lewej"</string>
+    <string name="live_dash_vs_long">"W porównaniu z długoterminowym"</string>
+    <string name="live_long">"Zużycie długoterminowe"</string>
+    <string name="batt_hybrid_head">"Nie dla hybryd plug-in"</string>
+    <string name="batt_hybrid_sub">"Test zaczyna się od 10%% lub mniej, a hybryda plug-in trzyma około 20%% w rezerwie, więc nigdy tam nie zejdzie bez wcześniejszego opróżnienia baku. Twoje trasy i ładowania nadal są zapisywane."</string>
+    <string name="start_wifi_saved">"Wi-Fi przy starcie"</string>
+    <string name="start_wifi_saved_off">"Wył."</string>
+    <string name="start_wifi_saved_note">"Minutę po starcie Nag Killer włącza Wi-Fi i prosi auto o połączenie z tą zapisaną siecią. Działa od następnego startu. Android pokazuje aplikacji zapisane sieci tylko z dostępem do lokalizacji, więc wybranie sieci daje Nag Killer ten dostęp. Aplikacja nigdy nie odczytuje Twojej lokalizacji ani haseł."</string>
+    <string name="start_wifi_saved_empty">"Nie znaleziono zapisanych sieci. Połącz się raz z siecią w ustawieniach Wi-Fi auta, sprawdź, czy Wi-Fi jest włączone, i otwórz tę listę ponownie."</string>
+    <string name="start_wifi_saved_denied">"Brak dostępu do zapisanych sieci. Sprawdź, czy pomocnik w tle jest skonfigurowany, i spróbuj ponownie."</string>
+    <!-- #50: phone follows the driver (test build). -->
+    <string name="main_phone">"Telefon"</string>
+    <string name="main_phone_on">"Za kierowcą"</string>
+    <string name="main_phone_off">"Wył."</string>
+    <string name="main_phone_note">"Wersja testowa. Na P Bluetooth auta przechodzi na telefon kierowcy przy zmianie kierowcy i raz przy każdym starcie, a drugi telefon jest rozłączany. Oba telefony muszą być sparowane z autem."</string>
+    <string name="main_phone_switch">"Telefon za kierowcą"</string>
+    <string name="main_phone_switch_sub">"Tylko na P. Rozmowa na drugim telefonie zostanie przerwana."</string>
+    <string name="main_phone_none">"Bez telefonu"</string>
+    <string name="main_phone_unnamed">"Telefon bez nazwy"</string>
+    <string name="main_phone_asking">"Pytam auto o telefony..."</string>
+    <string name="main_phone_pick_title">"Telefon: %1$s"</string>
+    <string name="main_phone_no_answer">"Usługa telefonu w aucie nie odpowiedziała. Spróbuj za chwilę."</string>
+    <string name="main_phone_no_phones">"Auto nie zna żadnego telefonu. Najpierw sparuj telefon w ustawieniach Bluetooth auta."</string>
+    <!-- 0.10.23: anonymous car ID (About) -->
+    <string name="main_car_id_reset">"Anonimowe ID"</string>
+    <string name="car_id_title">"Anonimowe ID auta"</string>
+    <string name="car_id_body">"Raporty auta mają to losowe ID, żeby raporty z tego samego auta liczyły się jako jedno auto. Nie powstaje z numeru VIN ani niczego innego o aucie czy o Tobie. Nowe ID liczy się odtąd jako nowe auto."</string>
+    <string name="car_id_new">"Utwórz nowe ID"</string>
 </resources>

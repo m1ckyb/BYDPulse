@@ -319,6 +319,9 @@ final class BatteryScreen {
     /** Sharing: the baseline line, the "this is shared" line and its two links. */
     private TextView othersLine, shareLine, shareMore, shareStop;
     private View shareBox;
+    /** Trips.driveAfter for the finished test, from the last rebuild; null without one. */
+    private float[] drive;
+    private TextView checkLine, codeLine, hChecked;
     /** The finished test as it would be shared. Rebuilt with the page, not every second. */
     private Share.Result shareResult;
     private View hDot;
@@ -326,6 +329,7 @@ final class BatteryScreen {
     private View tested, untested;
     private TextView uHead, uSub, uBtn, uHint;
     private final TextView[] stepNum = new TextView[3], stepTitle = new TextView[3], stepSub = new TextView[3];
+    private final View[] stepRow = new View[3];
     private BatteryViews.Bar uBar;
     private final TextView[] lifeLines = new TextView[2];
 
@@ -377,6 +381,10 @@ final class BatteryScreen {
         hTested = a.text("", 17, MainActivity.SUB, false);
         hTested.setPadding(0, a.dp(6), 0, 0);
         col.addView(hTested);
+        hChecked = a.text("", 17, MainActivity.TEXT, false);
+        hChecked.setPadding(0, a.dp(14), 0, 0);
+        hChecked.setVisibility(View.GONE);
+        col.addView(hChecked);
 
         if (!a.portrait) col.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1f));
         LinearLayout foot = new LinearLayout(a);
@@ -453,6 +461,13 @@ final class BatteryScreen {
         chgLink.setOnClickListener(x -> testDialog());
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         col.addView(chgLink, cp);
+        checkLine = a.text("", 16, MainActivity.SUB, false);
+        checkLine.setVisibility(View.GONE);
+        col.addView(checkLine);
+        codeLine = a.text("", 15, MainActivity.SUB, false);
+        codeLine.setPadding(0, a.dp(6), 0, 0);
+        codeLine.setVisibility(View.GONE);
+        col.addView(codeLine);
         TextView life = lifeLine(0);
         life.setPadding(0, 0, 0, a.dp(20));
         col.addView(life);
@@ -495,6 +510,7 @@ final class BatteryScreen {
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
             rp.topMargin = a.dp(14);
             col.addView(row, rp);
+            stepRow[i] = row;
         }
         LinearLayout foot = new LinearLayout(a);
         foot.setGravity(Gravity.CENTER_VERTICAL);
@@ -535,8 +551,8 @@ final class BatteryScreen {
         int soc = NagService.live == null ? -1 : NagService.live.soc;
         if (done) {
             float pct = run.fullKwh / Trips.PACK_KWH * 100f;
-            int shown = Trips.pctOfNew(run.fullKwh);
-            hPct.setText(String.valueOf(shown));
+            String shown = Trips.pctShown(run.fullKwh);
+            hPct.setText(shown);
             hVerdict.setText(Trips.verdict(pct));
             hVerdict.setTextColor(pct < Trips.WARRANTY_PCT ? MainActivity.ACCENT_TEXT : MainActivity.TEXT);
             ((android.graphics.drawable.GradientDrawable) hDot.getBackground()).setColor(
@@ -550,12 +566,25 @@ final class BatteryScreen {
             float chg = testCharger(run.endWall);
             chgLink.setText(Float.isNaN(chg) ? Words.t("batt_charger_add")
                     : Words.f("batt_charger_gave", Trips.one(chg), Math.round(run.kwhIn() / chg * 100f)));
+            showChecks(run);
             packLine.setText(packText + "  \u203A");
             packLine.setVisibility(packWarn ? View.VISIBLE : View.GONE);
             showSharing(run);
             return;
         }
         boolean running = run.running(), ready = Trips.TestRun.canStart(NagService.live);
+        // A plug-in hybrid keeps about 20% in reserve, so it never gets down to the test's start
+        // (Shark 6 owners Peter and Grugly84, 21 Dec): say so plainly instead of the steps.
+        boolean noTest = Trips.CAR.hybrid && !running;
+        for (View row : stepRow) row.setVisibility(noTest ? View.GONE : View.VISIBLE);
+        uBtn.setVisibility(noTest ? View.GONE : View.VISIBLE);
+        uHint.setVisibility(noTest ? View.GONE : View.VISIBLE);
+        if (noTest) {
+            uHead.setText(Words.t("batt_hybrid_head"));
+            uSub.setText(Words.t("batt_hybrid_sub"));
+            uSub.setTextColor(MainActivity.SUB);
+            return;
+        }
         int at = running ? 2 : ready ? 1 : 0;
         uHead.setText(Words.t(running ? "batt_test_running" : run.state == Trips.TestRun.FAILED ? "batt_test_stopped" : "batt_not_tested"));
         uSub.setText(run.state == Trips.TestRun.FAILED ? run.reasonShown()
@@ -577,6 +606,45 @@ final class BatteryScreen {
         uBtn.setTextColor(running || ready ? (ready && !running ? MainActivity.BG : MainActivity.TEXT) : MainActivity.SUB);
         uBtn.setBackground(MainActivity.round(ready && !running ? MainActivity.TEXT : MainActivity.RAISED, a.dp(8)));
         uHint.setText(running || ready ? "" : Words.f("batt_ready_at", Trips.TEST_FROM_PCT));
+    }
+
+    /** The driving check and the report code, under the charger line. */
+    private void showChecks(Trips.TestRun run) {
+        String line = null;
+        int colour = MainActivity.SUB;
+        if (drive != null) {
+            int lo = Math.round(Trips.DRIVE_LO * 100f), hi = Math.round(Trips.DRIVE_HI * 100f);
+            if (drive[1] >= Trips.DRIVE_MIN_KWH) {
+                float r = drive[0] / drive[1];
+                int pc = Math.round(r * 100f);
+                line = Words.f(Trips.driveAgrees(r) ? "batt_drive_ok" : r < Trips.DRIVE_LO ? "batt_drive_low" : "batt_drive_high", pc, lo, hi);
+                if (!Trips.driveAgrees(r)) colour = MainActivity.ACCENT_TEXT;
+            } else if (drive[3] > 0) {
+                line = Words.f("batt_drive_ended", Trips.km(Trips.DRIVE_MIN_KWH));
+            } else {
+                line = Words.f("batt_drive_waiting", Trips.one(drive[1]), Trips.km(Trips.DRIVE_MIN_KWH));
+            }
+        }
+        // The verdict on the left: how many of the outside checks there are, and whether they agree.
+        float chg = testCharger(run.endWall);
+        int checks = 0, agree = 0;
+        if (!Float.isNaN(chg) && chg > 0) {
+            checks++;
+            if (Trips.chargerAgrees(run.kwhIn() / chg)) agree++;
+        }
+        if (drive != null && drive[1] >= Trips.DRIVE_MIN_KWH) {
+            checks++;
+            if (Trips.driveAgrees(drive[0] / drive[1])) agree++;
+        }
+        hChecked.setText(checks == 0 ? "" : Words.t(agree < checks ? "batt_checks_disagree" : checks == 2 ? "batt_checks_two" : !Float.isNaN(chg) && chg > 0 ? "batt_checks_one" : "batt_checks_drive"));
+        hChecked.setTextColor(agree < checks ? MainActivity.ACCENT_TEXT : GREEN);
+        hChecked.setVisibility(checks == 0 ? View.GONE : View.VISIBLE);
+        checkLine.setText(line == null ? "" : line);
+        checkLine.setTextColor(colour);
+        checkLine.setVisibility(line == null ? View.GONE : View.VISIBLE);
+        String code = ShareClient.verifyCode(a, run.endWall);
+        codeLine.setText(code == null ? "" : Words.f("batt_verify_code", code));
+        codeLine.setVisibility(code == null ? View.GONE : View.VISIBLE);
     }
 
     private TextView link(String s, final Runnable r) {
@@ -739,6 +807,8 @@ final class BatteryScreen {
         // Health = the battery test. One result, from one full charge; nothing read day to day.
         applyPack();
         shareResult = ShareClient.build(a);
+        Trips.TestRun tr = NagService.testRun(a);
+        drive = tr.state == Trips.TestRun.DONE ? Trips.driveAfter(done, tr.endWall) : null;
 
         // This month, the price, and kWh per month
         float[] m = Trips.months(charges, now, cal, 6);
@@ -818,7 +888,7 @@ final class BatteryScreen {
             html = Trips.report(all, currentTrip(), test, testCharger(test.endWall),
                     NagService.vin, r == null ? Float.NaN : r.odo, r == null ? Float.NaN : r.life,
                     r == null ? Float.NaN : r.life100,
-                    ver, System.currentTimeMillis(), cal);
+                    ver, System.currentTimeMillis(), cal, ShareClient.verifyCode(a, test.endWall));
         } catch (Exception e) {
             new Sheet(a, Words.t("batt_report")).text(Words.f("batt_report_failed", e.getMessage()))
                     .button(Words.t("btn_done"), true, null).show();
@@ -864,7 +934,7 @@ final class BatteryScreen {
             sh.text(Words.f("batt_report_failed", err));
         } else {
             sh.text(test.state == Trips.TestRun.DONE
-                    ? Words.f("batt_report_tested", Trips.pctOfNew(test.fullKwh), Trips.dateShown(test.endWall, cal))
+                    ? Words.f("batt_report_tested", Trips.pctShown(test.fullKwh), Trips.dateShown(test.endWall, cal))
                     : Words.t("batt_report_untested"));
             if (server != null) {
                 sh.text(Words.t("batt_report_open_wifi")).big("http://" + ips.get(0) + ":" + ReportServer.PORT);
@@ -1032,7 +1102,7 @@ final class BatteryScreen {
         } else if (run.state == Trips.TestRun.DONE) {
             Sheet sh = new Sheet(a, Words.t("batt_test_result"))
                     .text(Words.f("batt_test_result_body", Trips.dateShown(run.endWall, cal), run.lowSoc,
-                            Trips.one(run.kwhIn()), Trips.one(run.fullKwh), Trips.pctOfNew(run.fullKwh)))
+                            Trips.one(run.kwhIn()), Trips.one(run.fullKwh), Trips.pctShown(run.fullKwh)))
                     .note(Words.t("batt_test_result_note"));
             float ch = testCharger(run.endWall);
             final android.widget.EditText eK = field(sh.body(), Words.t("batt_charger_kwh"), Words.t("batt_charger_kwh_hint"),

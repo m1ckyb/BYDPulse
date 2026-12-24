@@ -7,6 +7,7 @@ import android.graphics.Rect;
 import android.os.SystemClock;
 import android.text.Layout;
 import android.view.View;
+import android.widget.LinearLayout;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
@@ -77,6 +78,8 @@ public class ScreensTest {
                 .remove(Share.KEY_ON).remove(Share.KEY_SENT).remove(Share.KEY_REPLY).remove(Share.KEY_DUE)
                 .remove(Share.KEY_DUE_FOR).remove(Share.KEY_FORGET).remove(BatteryScreen.KEY_PACK)
                 .remove(Drivers.KEY_COUNT).remove(Drivers.KEY_CURRENT).remove(Drivers.KEY_BUTTON).remove(DmsMode.KEY)
+                .remove(LaneMode.KEY).remove(LaneMode.ALERT_KEY)
+                .remove(TripsScreen.KEY_SUM_TAB).remove(TripsScreen.KEY_RESET_START).remove(TripsScreen.KEY_RESET_CHARGE).remove(TripsScreen.KEY_RESET_LIFE)
                 .remove(Drivers.KEY_NAME + 1).remove(Drivers.KEY_NAME + 2)
                 .remove(Drivers.KEY_COLOUR + 1).remove(Drivers.KEY_COLOUR + 2)
                 // the helper counts as running: the screen must not go looking for the car's adb
@@ -222,7 +225,35 @@ public class ScreensTest {
     public void tripsDrivingLong() throws Exception {
         store(history());
         driving(412f, 618, 101.2f, 100, 4, 12);
-        check("trips-driving-412km", MainActivity.TAB_TRIPS);
+        List<TextView> shown = check("trips-driving-412km", MainActivity.TAB_TRIPS);
+        // the five figures on the summary card keep clear of each other
+        TextView kwh = null;
+        for (TextView t : shown) if (t.getText().toString().equals("101.2")) kwh = t;
+        if (kwh == null) {
+            fail("trips-driving-412km: no kWh figure on the summary card");
+        } else {
+            LinearLayout cells = (LinearLayout) kwh.getParent().getParent();
+            float gap = 10 * app().getResources().getDisplayMetrics().density;
+            for (int i = 0; i < cells.getChildCount(); i++) {
+                TextView v = (TextView) ((LinearLayout) cells.getChildAt(i)).getChildAt(0);
+                float spare = cells.getChildAt(i).getWidth() - v.getPaint().measureText(v.getText().toString());
+                if (spare < gap) fail("trips-driving-412km: \"" + v.getText() + "\" has " + spare + " px to the next figure");
+            }
+        }
+    }
+
+    /** #81: the car has just started and the last drive's counters are still up. The big figures
+     *  say it's the last trip, not this one, and Since start is 0. */
+    @Test
+    public void tripsOldCountersAtCarStart() throws Exception {
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        NagService.tripNow.unseen = true;
+        NagService.live.gear = Trips.GEAR_P;
+        NagService.live.speed = 0;
+        List<TextView> shown = check("trips-old-counters", MainActivity.TAB_TRIPS);
+        if (exactly(shown, "This trip")) fail("trips-old-counters: the last drive is shown as this trip");
+        if (!exactly(shown, "10.8") || !exactly(shown, "0.0")) fail("trips-old-counters: last trip 10.8 km and Since start 0.0 expected");
     }
 
     /** A 61 minute drive that an earlier build stored as two trips (cut at the hour, the second
@@ -265,6 +296,214 @@ public class ScreensTest {
         check("trips-upright-1h35", MainActivity.TAB_TRIPS);
     }
 
+    // ---- #81 Since start | Since charge | Long term
+
+    private static void sumTab(int tab) {
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(TripsScreen.KEY_SUM_TAB, tab).commit();
+    }
+
+    /** Since charge after the 46.5 km trip: since the overnight 52% -> 57%, off the odometer like
+     *  the Battery page: 12,163 now - 12,068.6 at the first drive after it = 94.4 km. */
+    @Test
+    public void tripsSinceCharge() throws Exception {
+        tripsParkedAfter46kmScene();
+        sumTab(TripSums.CHARGE);
+        List<TextView> shown = check("trips-since-charge", MainActivity.TAB_TRIPS);
+        if (!shows(shown, "94.4") || !shows(shown, "52% → 57%")) fail("trips-since-charge: 94.4 km since 52% → 57% isn't shown");
+        // pama84: kWh on all three. Today's six trips: 0.9 + 2.3 + 1.5 + 1.1 + 2.1 + 8.28
+        if (!exactly(shown, "16.2")) fail("trips-since-charge: the 16.2 kWh used since the charge isn't shown");
+    }
+
+    /** Long term (pama84, #81): a trip meter over the recorded trips, with Reset. The 15 trips
+     *  of the 46.5 km scene: 151.4 km, 4 h 54 min, 27.68 kWh, 18.3 kWh/100km. Not the odometer. */
+    private void longTermShown(String name) throws Exception {
+        tripsParkedAfter46kmScene();
+        sumTab(TripSums.LIFE);
+        List<TextView> shown = check(name, MainActivity.TAB_TRIPS);
+        if (!exactly(shown, "151") || !exactly(shown, "4:54") || !exactly(shown, "27.7") || !exactly(shown, "18.3")) {
+            fail(name + ": 151 km, 4:54, 27.7 kWh, 18.3 kWh/100km of the recorded trips aren't all shown");
+        }
+        if (shows(shown, "12,163")) fail(name + ": Long term is the trips, not the odometer");
+        if (!exactly(shown, "Reset")) fail(name + ": Long term resets by hand, so it has Reset");
+        // pama84's order: Since start, Long term, Since charge
+        int s = at(shown, "Since start")[0], l = at(shown, "Long term")[0], c = at(shown, "Since charge")[0];
+        if (!(s < l && l < c)) fail(name + ": tabs not in the order Since start, Long term, Since charge");
+        // Record trips sits under the card (pama84: smaller, at the bottom)
+        if (at(shown, "Record trips")[1] <= at(shown, "4:54")[1]) fail(name + ": Record trips isn't under the summaries");
+    }
+
+    @Test
+    public void tripsLongTerm() throws Exception {
+        longTermShown("trips-long-term");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightLongTerm() throws Exception {
+        longTermShown("trips-upright-long-term");
+    }
+
+    /** pama84: Since start is 0 at every car start. The car's just been started after the
+     *  46.5 km trip: the big figures still show that trip, the card 0. */
+    private void carJustStarted(String name) throws Exception {
+        tripsParkedAfter46kmScene();
+        Trips.Trip t = new Trips.Trip();
+        t.start = System.currentTimeMillis() - 30_000L;
+        t.end = System.currentTimeMillis();
+        t.km = 0;
+        t.min = 0;
+        t.kwh = 0;
+        t.socStart = t.socEnd = 34;
+        t.odoStart = t.odoEnd = 12163f;
+        NagService.tripNow = t;
+        List<TextView> shown = check(name, MainActivity.TAB_TRIPS);
+        if (!exactly(shown, "46.5")) fail(name + ": the big figures should still show the last trip");
+        if (!exactly(shown, "0.0") || !exactly(shown, "0")) fail(name + ": Since start isn't 0 km 0 min at the car start");
+    }
+
+    @Test
+    public void tripsSinceStartAtCarStart() throws Exception {
+        carJustStarted("trips-since-start-car-start");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightSinceStartAtCarStart() throws Exception {
+        carJustStarted("trips-upright-since-start-car-start");
+    }
+
+    /** pama84 (IMG_4576): Record trips hid while driving and the card under it jumped up. The
+     *  same trip stopped at the lights (P) and moving off: the summaries, and upright the week
+     *  card under them, stay where they were. */
+    private void nothingJumps(String name) throws Exception {
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        NagService.live.gear = Trips.GEAR_P;
+        NagService.live.speed = 0;
+        List<TextView> stopped = check(name + "-stopped", MainActivity.TAB_TRIPS);
+        int[] sumStopped = at(stopped, "Since start"), weekStopped = at(stopped, "Week");
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        List<TextView> moving = check(name + "-moving", MainActivity.TAB_TRIPS);
+        int[] sumMoving = at(moving, "Since start"), weekMoving = at(moving, "Week");
+        if (sumStopped[1] != sumMoving[1]) fail(name + ": the summaries move " + (sumStopped[1] - sumMoving[1]) + " px when the car moves off");
+        if (weekStopped[1] != weekMoving[1]) fail(name + ": the week card moves " + (weekStopped[1] - weekMoving[1]) + " px when the car moves off");
+    }
+
+    /** pama84 (#81, IMG_4574, 22 Dec 22:05): Since start counted on while driving and the week
+     *  line beside it stayed put until the tab was opened again. The page left open, the drive
+     *  goes from 10.8 km (2.4 kWh) to 20.8 km (4.4 kWh): the week's 92.2 km and 17.3 kWh of
+     *  history plus the drive = 113 km at 21.7 / 113 = 19.2 kWh/100km. */
+    private void weekLineKeepsUp(String name) throws Exception {
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        if (!exactly(look(a, name + "-10.8km"), "103 km  ·  19.1 kWh/100km")) fail(name + ": week line at 10.8 km isn't 103 km at 19.1");
+        driving(20.8f, 18, 4.4f, 45, 40, 220);
+        ShadowLooper.idleMainLooper(2500, TimeUnit.MILLISECONDS);   // two refreshes
+        List<TextView> shown = look(a, name + "-20.8km");
+        if (!exactly(shown, "113 km  ·  19.2 kWh/100km")) fail(name + ": the week line didn't follow the drive to 113 km at 19.2");
+        if (!exactly(shown, "20.8")) fail(name + ": the big figures didn't follow the drive to 20.8 km");
+    }
+
+    /** pama84 (#81, IMG_4576): Record trips small, at the very bottom, shown while driving too.
+     *  It's a setting, so while moving a tap doesn't change it (it stays On). */
+    private void recordTripsAlwaysThere(String name, boolean atBottom) throws Exception {
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        List<TextView> shown = look(a, name);
+        if (!exactly(shown, "Record trips") || !exactly(shown, "On")) fail(name + ": Record trips (On) isn't shown while driving");
+        TextView rec = null;
+        for (TextView t : shown) if (t.getText().toString().equals("Record trips")) rec = t;
+        View row = (View) rec.getParent().getParent();
+        if (atBottom) {
+            int[] xy = new int[2];
+            row.getLocationInWindow(xy);
+            int bottom = xy[1] + row.getHeight(), screen = a.getWindow().getDecorView().getHeight();
+            int room = Math.round(32 * app().getResources().getDisplayMetrics().density);
+            if (screen - bottom > room) fail(name + ": Record trips ends " + (screen - bottom) + " px above the bottom of the screen");
+        }
+        row.performClick();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        if (!exactly(look(a, name + "-tapped"), "On") || !NagService.tripsOn(app())) fail(name + ": a tap while driving turned Record trips off");
+    }
+
+    @Test
+    public void tripsRecordAtTheBottomWhileDriving() throws Exception {
+        recordTripsAlwaysThere("trips-record-driving", true);
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightRecordWhileDriving() throws Exception {
+        recordTripsAlwaysThere("trips-upright-record-driving", false);
+    }
+
+    /** pama84 (#81, IMG_4574, 22 Dec 22:05): "both Since Start and the view on the far right show
+     *  the mileage, but the value on the right does not update". That's the drive's own row at the
+     *  top of the trip list (its km at the far right). Page left open, the drive goes from 10.8 km
+     *  to 20.8 km: the row says 20.8 km, like Since start beside it. */
+    private void tripRowKeepsUp(String name) throws Exception {
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        if (!exactly(look(a, name + "-10.8km"), "10.8 km")) fail(name + ": the drive's row doesn't show 10.8 km");
+        driving(20.8f, 18, 4.4f, 45, 40, 220);
+        ShadowLooper.idleMainLooper(2500, TimeUnit.MILLISECONDS);   // two refreshes
+        List<TextView> shown = look(a, name + "-20.8km");
+        if (!exactly(shown, "20.8 km")) fail(name + ": the drive's row in the list stayed at 10.8 km while Since start went on to 20.8");
+        if (exactly(shown, "10.8 km")) fail(name + ": the old 10.8 km is still on screen");
+    }
+
+    @Test
+    public void tripsTripRowKeepsUpWhileDriving() throws Exception {
+        tripRowKeepsUp("trips-row-live");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightTripRowKeepsUpWhileDriving() throws Exception {
+        tripRowKeepsUp("trips-upright-row-live");
+    }
+
+    @Test
+    public void tripsWeekLineKeepsUpWhileDriving() throws Exception {
+        weekLineKeepsUp("trips-week-live");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightWeekLineKeepsUpWhileDriving() throws Exception {
+        weekLineKeepsUp("trips-upright-week-live");
+    }
+
+    @Test
+    public void tripsNothingJumpsWhenDriving() throws Exception {
+        nothingJumps("trips-jump");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightNothingJumpsWhenDriving() throws Exception {
+        nothingJumps("trips-upright-jump");
+    }
+
+    /** pama84's language (Ab Start / Ab Laden / Langzeit), the longest words of the lot. */
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void germanTripsSinceCharge() throws Exception {
+        tripsParkedAfter46kmScene();
+        sumTab(TripSums.CHARGE);
+        check("de-trips-since-charge", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchTripsSinceStart() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("fr-trips-since-start", MainActivity.TAB_TRIPS);
+    }
+
     // ---- Health and Charging tabs
 
     /** The battery test file as the service would have left it, and the cached copy dropped. */
@@ -292,9 +531,21 @@ public class ScreensTest {
     public void healthTested() throws Exception {
         testedScene();
         List<TextView> shown = check("health-tested", MainActivity.TAB_HEALTH);
-        if (!shows(shown, "100") || !shows(shown, "Healthy") || !shows(shown, "Tested")) {
+        if (!exactly(shown, "100") || !shows(shown, "Healthy") || !shows(shown, "Tested")) {
             fail("health-tested: the figure, the verdict or the test date isn't on the screen");
         }
+    }
+
+    /** #88: one decimal, on the page and in the result box. 82.2 of 82.56 kWh is 99.6%. */
+    @Test
+    public void healthTestedDecimal() throws Exception {
+        testedScene();
+        long low = at(4, 20, 5), end = at(3, 7, 37);
+        batteryTest(Trips.TestRun.DONE + "\t" + low + "\t" + low + "\t" + end + "\t8\t100\t6.8\t5560.0\t82.4\t82.2\t\t5560.0");
+        List<TextView> shown = check("health-tested-decimal", MainActivity.TAB_HEALTH);
+        if (!exactly(shown, "99.6")) fail("health-tested-decimal: the figure isn't 99.6");
+        List<TextView> box = sheet("health-result-sheet", MainActivity.TAB_HEALTH, "testDialog");
+        if (!shows(box, "99.6% of new")) fail("health-result-sheet: the box doesn't say 99.6% of new");
     }
 
     @Test
@@ -338,16 +589,19 @@ public class ScreensTest {
                 // the fuel side beside the battery, as pvandenh's car gave it (#57, 18 Dec)
                 if (!shows(shown, "Fuel 17% · 231 km in all")) fail(name + ": no fuel line in the menu");
             }
-            // Health isn't built for the Shark yet (no battery kWh from the car, so the battery
-            // test can't start): only that the page draws.
-            check("shark-health", MainActivity.TAB_HEALTH);
+            // A plug-in hybrid keeps about 20% in reserve, so the test can't be reached (Peter,
+            // Grugly84, 21 Dec): the page says so instead of the steps and the start button.
+            List<TextView> health = check("shark-health", MainActivity.TAB_HEALTH);
+            if (!shows(health, "Not on plug-in hybrids")) fail("shark-health: no plug-in hybrid note");
+            if (shows(health, "Start test") || shows(health, "Run the battery down to 10%"))
+                fail("shark-health: the test is still offered on a plug-in hybrid");
             // No seat memory on a Shark: the Start-up page doesn't offer to move the seat.
             List<TextView> start = check("shark-startup", MainActivity.TAB_START);
             if (shows(start, "Move the driver's seat")) fail("shark-startup: seat memory offered on a car without it");
-            // Its drive modes are numbered differently (#57): no drive-mode row to set per driver.
+            // Drive mode per driver on the Shark (Peter tested Normal/Eco/Sport, #57, 16 Dec): the row is back.
             twoDrivers();
             List<TextView> feel = sheet("shark-driving-feel-sheet", MainActivity.TAB_NAGS, "drivingFeelSheet");
-            if (shows(feel, "Drive mode")) fail("shark-driving-feel-sheet: drive mode offered on a Shark");
+            if (!shows(feel, "Drive mode")) fail("shark-driving-feel-sheet: no drive mode row on a Shark");
             if (!shows(feel, "Regen") || !shows(feel, "Brake feel")) fail("shark-driving-feel-sheet: rows missing");
         } finally {
             Trips.setCar(CarModel.SEALION_7);
@@ -564,6 +818,51 @@ public class ScreensTest {
         List<TextView> shown = check("nags-dms-distraction", MainActivity.TAB_NAGS);
         if (!shows(shown, "All set")) fail("nags-dms-distraction: 1/1/0 should count as done");
         if (!shows(shown, "Off: distraction only")) fail("nags-dms-distraction: the row doesn't say what it switches off");
+    }
+
+    /** #83: lane assist kept off as steering only. The car reads 1 (Warning) = done. */
+    @Test
+    public void nagsLaneSteeringOnly() throws Exception {
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(LaneMode.KEY, LaneMode.WARNING).commit();
+        NagService.laneMode = LaneMode.WARNING;
+        keep(NagService.NAG_LANE, NagService.NAG_CPD);
+        carSays(1, 1, 1, 0, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        try {
+            List<TextView> shown = check("nags-lane-steering", MainActivity.TAB_NAGS);
+            if (!shows(shown, "All set")) fail("nags-lane-steering: Warning should count as done");
+            if (!shows(shown, "Off: steering only")) fail("nags-lane-steering: the row doesn't say what it switches off");
+        } finally {
+            NagService.laneMode = LaneMode.OFF;
+        }
+    }
+
+    @Test
+    public void laneSheet() throws Exception {
+        NagService.alarm = 2;
+        try {
+            List<TextView> shown = sheet("lane-sheet", MainActivity.TAB_NAGS, "laneModeSheet");
+            if (!shows(shown, "Completely") || !shows(shown, "Steering only") || !shows(shown, "Alert Mode")) {
+                fail("lane-sheet: a choice is missing");
+            }
+        } finally {
+            NagService.alarm = Integer.MIN_VALUE;
+        }
+    }
+
+    @Test
+    public void laneSheetNoAlertRow() throws Exception {
+        NagService.alarm = Integer.MIN_VALUE;
+        List<TextView> shown = sheet("lane-sheet-no-alert", MainActivity.TAB_NAGS, "laneModeSheet");
+        if (shows(shown, "Alert Mode")) fail("lane-sheet-no-alert: a car without the Alert Mode row must not offer it");
+    }
+
+    @Test
+    public void laneAlertSheet() throws Exception {
+        List<TextView> shown = sheet("lane-alert-sheet", MainActivity.TAB_NAGS, "laneAlertSheet");
+        if (!shows(shown, "Sound") || !shows(shown, "Vibration") || !shows(shown, "As the car has it")) {
+            fail("lane-alert-sheet: a choice is missing");
+        }
     }
 
     @Test
@@ -798,6 +1097,49 @@ public class ScreensTest {
         }
     }
 
+    /** Shared, with the charger figure and a week of driving after the test: both cross-checks
+     *  and the report code under the scale. */
+    @Test
+    public void healthChecked() throws Exception {
+        testedScene();
+        long end = at(3, 7, 37);
+        List<Trips.Trip> l = new ArrayList<>();
+        float bat = 82.4f;
+        int soc = 100;
+        for (int i = 0; i < 9; i++) {
+            Trips.Trip t = new Trips.Trip();
+            t.start = at(2 - i / 3, 8 + (i % 3) * 4, 10);
+            t.end = t.start + 25 * 60_000L;
+            t.km = 17f;
+            t.min = 25;
+            t.kwh = 3.2f;
+            t.batStart = bat;
+            t.batEnd = bat - 3.4f;
+            t.socStart = soc;
+            t.socEnd = soc - 4;
+            t.odoStart = 5560f + i * 17f;
+            t.odoEnd = t.odoStart + 17f;
+            bat -= 3.4f;
+            soc -= 4;
+            l.add(t);
+        }
+        store(l);
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(Share.KEY_ON, true)
+                .putString(Share.KEY_SENT, end + ":81.4:d")
+                .putString(Share.KEY_REPLY, "{\"ok\":true,\"shared\":7,\"min_results\":20,\"band\":{\"pack_kwh\":82.56,"
+                        + "\"from_km\":0,\"to_km\":20000,\"results\":5,\"enough\":false},\"verify\":\"K7QM4RXT\","
+                        + "\"verify_url\":\"https://nag-killer.tbsonline.workers.dev/v/K7QM4RXT\"}")
+                .commit();
+        List<TextView> shown = check("health-checked", MainActivity.TAB_HEALTH);
+        if (!shows(shown, "Driving check agrees: trip counter 94%") || !shows(shown, "Report code K7QM4RXT")) {
+            fail("health-checked: the driving check or the report code is missing");
+        }
+        if (!shows(shown, "Checked two ways")) {
+            fail("health-checked: the two-way verdict is missing");
+        }
+    }
+
     /** Before it goes: the line that says it is shared, and both ways out. */
     @Test
     public void healthAboutToShare() throws Exception {
@@ -836,6 +1178,230 @@ public class ScreensTest {
             fail("share-sheet: the odometer as sent, the never line or Don't share is missing");
         }
         if (shows(shown, "5,560")) fail("share-sheet: shows the exact odometer, which isn't what is sent");
+    }
+
+    /** D63: on a D50F the seat section comes right after the header, far inside the 98,304
+     *  characters the collector keeps (his reports are cut there). */
+    @Test
+    public void carReportPutsTheD50fSeatSectionNearTheTop() throws Exception {
+        String model = android.os.Build.MODEL;
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.class, "MODEL", "D50F_LC");
+        try {
+            String full = CarReport.make(app())[2];
+            int seats = full.indexOf("Seats on this car (D50F");
+            if (seats < 0 || seats > full.indexOf("Command numbers:")) {
+                fail("car report: the seat section isn't near the top (at " + seats + ")");
+            }
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.class, "MODEL", model);
+        }
+    }
+
+    /** 0.10.23: every car report (the daily report is the same text) carries the anonymous car
+     *  ID, the same one each time, until About > Car report > Anonymous ID makes a new one. The box
+     *  shows the ID and says what it is; its buttons are on the screen. */
+    @Test
+    public void carReportCarriesTheAnonymousCarId() throws Exception {
+        Context c = app();
+        String id = carIdIn(CarReport.make(c)[2]);
+        if (!CarId.valid(id)) fail("car report: no anonymous car id line (got " + id + ")");
+        if (!id.equals(carIdIn(CarReport.make(c)[2]))) fail("car report: the car id changed between two reports");
+        if (!id.equals(NagService.carId(c))) fail("car report: not the car's saved id");
+        if (id.equals(c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getString(Share.KEY_ID, null))) {
+            fail("car report: the car id is the battery-sharing id");
+        }
+        // About > Car report has the button (About itself has no room left above the fold)
+        c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(MainActivity.KEY_TAB, MainActivity.TAB_NAGS).commit();
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        java.lang.reflect.Method run = MainActivity.class.getDeclaredMethod("runReport");
+        run.setAccessible(true);
+        run.invoke(act);
+        for (int i = 0; i < 100 && org.robolectric.shadows.ShadowDialog.getLatestDialog() == null; i++) {
+            Thread.sleep(100);
+            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS);
+        }
+        List<TextView> report = drawDialog("car-report-car-id");
+        if (!shows(report, "Anonymous ID")) fail("car report box: no Anonymous ID button on the screen");
+        List<TextView> box = sheet("car-id-sheet", MainActivity.TAB_NAGS, "carIdSheet");
+        if (!shows(box, id) || !shows(box, "Make a new ID") || !shows(box, "Cancel")) {
+            fail("car-id-sheet: the id or a button isn't on the screen");
+        }
+        for (TextView t : box) if ("Make a new ID".contentEquals(t.getText())) t.performClick();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        String fresh = carIdIn(CarReport.make(c)[2]);
+        if (!CarId.valid(fresh) || fresh.equals(id)) fail("car id: Make a new ID left " + fresh + " (was " + id + ")");
+        if (EventLog.tail(c.getFilesDir(), 40).indexOf(id) >= 0) fail("event log: the old id is written in it");
+    }
+
+    private static String carIdIn(String report) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^car id +(\\S+)").matcher(report);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** 0.10.23: a BYD software update (OTA) is logged once, "BYD software changed: OLD -> NEW",
+     *  survives the app being started again with the new one, and the car report shows it near
+     *  the top. A start where the car didn't say its version is not a change. */
+    @Test
+    public void bydSoftwareChangeIsLoggedAndReported() throws Exception {
+        Context c = app();
+        java.io.File dir = c.getFilesDir();
+        new java.io.File(dir, EventLog.FILE).delete();
+        NagService.softwareCheck(c, "51.1.4.2604130.1");   // first start with this app: only remembered
+        NagService.softwareCheck(c, "51.1.4.2604130.1");
+        NagService.softwareCheck(c, "");                   // the car didn't say
+        NagService.softwareCheck(c, "51.1.4.2611200.1");   // after the update
+        NagService.softwareCheck(c, "51.1.4.2611200.1");   // the next start
+        String log = new String(java.nio.file.Files.readAllBytes(new java.io.File(dir, EventLog.FILE).toPath()),
+                java.nio.charset.StandardCharsets.UTF_8);
+        String said = "BYD software changed: 51.1.4.2604130.1 -> 51.1.4.2611200.1";
+        int n = log.split(java.util.regex.Pattern.quote(said), -1).length - 1;
+        if (n != 1) fail("event log: the change is in it " + n + " times, want once: " + log);
+        if (log.contains("BYD software changed: 51.1.4.2604130.1 -> \n") || log.contains("->  ")) fail("event log: a silent car logged as a change");
+        String full = CarReport.make(c)[2];
+        int at = full.indexOf(said);
+        if (at < 0 || at > full.indexOf("Command numbers:")) fail("car report: the software change isn't near the top");
+    }
+
+    /** D63: the Sealion 5 test page and its lane assist page, every button on the screen. */
+    @Test
+    public void sealion5Sheets() throws Exception {
+        String model = android.os.Build.MODEL;
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.class, "MODEL", "D50F_LC");
+        try {
+            List<TextView> main = sheet("d50f-sheet", MainActivity.TAB_NAGS, "d50fSheet");
+            if (!shows(main, "Lane mode") || !shows(main, "Put warnings back") || !shows(main, "Read now")) {
+                fail("d50f-sheet: a button is missing");
+            }
+            List<TextView> lane = sheet("d50f-lane-sheet", MainActivity.TAB_NAGS, "d50fLane");
+            if (!shows(lane, "Try Off once") || !shows(lane, "Keep: Warning only")) {
+                fail("d50f-lane-sheet: a button is missing");
+            }
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build.class, "MODEL", model);
+        }
+    }
+
+    /** #50: the switch log is in the report's phone section, and doesn't push the app events out. */
+    @Test
+    public void carReportListsThePhoneLooksInThePhoneSection() throws Exception {
+        java.io.File dir = app().getFilesDir();
+        long t = System.currentTimeMillis();
+        EventLog.add(dir, t, "app started: SYNC");
+        for (int i = 0; i < 45; i++) EventLog.add(dir, t, "phone look #1 8s: driver 2's phone 2202 connected n " + i);
+        String full = CarReport.make(app())[2];
+        int head = full.indexOf("phone follows the driver (#50)"), looks = full.indexOf("phone look #1 8s:");
+        int after = full.indexOf("DMS keep off switches off"), events = full.indexOf("App events");
+        if (head < 0 || looks < head || looks > after) fail("car report: phone looks aren't in the phone section");
+        if (full.indexOf("app started: SYNC", events) < 0) fail("car report: phone looks pushed the events out");
+        if (full.indexOf("phone look #", events) >= 0) fail("car report: phone looks are listed twice");
+    }
+
+    /**
+     * #50: reports carry no names. A phone switch with "Alex's Pixel" paired, run through the
+     * app's own log path (logcat + event log), plus an exp20 line already in the event log: no
+     * part of the name may be in the car report text or in the log file.
+     */
+    @Test
+    public void phoneNamesNeverReachTheReportOrTheLog() throws Exception {
+        android.content.Context c = app();
+        java.io.File dir = c.getFilesDir();
+        new java.io.File(dir, EventLog.FILE).delete();
+        EventLog.add(dir, System.currentTimeMillis(), "phone log #1 0s: Alex's Pix 3303 connected y favourite y");
+        final String alex = "AA:BB:CC:00:33:03", mine = "AA:BB:CC:00:22:02";
+        final java.util.List<PhonePlan.Phone> before = java.util.Arrays.asList(
+                new PhonePlan.Phone(alex, "Alex's Pixel", true, true), new PhonePlan.Phone(mine, "Phone Two", false, false));
+        final java.util.List<PhonePlan.Phone> after = java.util.Arrays.asList(
+                new PhonePlan.Phone(alex, "Alex's Pixel", true, false), new PhonePlan.Phone(mine, "Phone Two", true, true));
+        PhoneFollow.Car car = new PhoneFollow.Car() {
+            int looks;
+
+            public String missing() {
+                return null;
+            }
+
+            public java.util.List<PhonePlan.Phone> phones() {
+                return looks++ == 0 ? before : after;
+            }
+
+            public boolean onlineKnown() {
+                return true;
+            }
+
+            public boolean knows(PhonePlan.Phone p) {
+                return true;
+            }
+
+            public PhoneFollow.Reply setFavorite(PhonePlan.Phone p) {
+                return new PhoneFollow.Reply(true, "1");
+            }
+
+            public PhoneFollow.Reply connect(PhonePlan.Phone p) {
+                return new PhoneFollow.Reply(false, "threw java.lang.IllegalStateException: Alex's Pixel holds the line");
+            }
+
+            public PhoneFollow.Reply disconnectOthers(PhonePlan.Phone p) {
+                return new PhoneFollow.Reply(false, "threw java.lang.SecurityException: Alex's Pixel");
+            }
+
+            public void disconnect() {
+            }
+        };
+        Drivers.setPhone(c, 2, mine, "Phone Two");
+        try {
+            PhoneFollow.run(car, mine, null, mine, 2, "driver switch", ms -> { }, line -> NagService.phoneLine(c, line), () -> { });
+            String[] report = CarReport.make(c);
+            String log = new String(java.nio.file.Files.readAllBytes(new java.io.File(dir, EventLog.FILE).toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            if (!log.contains("phone look #") || !log.contains("other phone 1 3303")) fail("phone log: the switch wasn't logged: " + log);
+            if (String.join("\n", report).indexOf("other phone 1 3303") < 0) fail("car report: the phone section lost the looks");
+            for (String part : new String[]{"Alex's Pixel", "Alex's", "Alex", "Pixel", "Pix"}) {
+                String p = part.toLowerCase(java.util.Locale.ROOT);
+                if (log.toLowerCase(java.util.Locale.ROOT).contains(p)) fail("phone log file has \"" + part + "\": " + log);
+                for (String r : report) {
+                    if (r != null && r.toLowerCase(java.util.Locale.ROOT).contains(p)) fail("car report has \"" + part + "\"");
+                }
+            }
+        } finally {
+            Drivers.setPhone(c, 2, null, null);
+            new java.io.File(dir, EventLog.FILE).delete();
+        }
+    }
+
+    /** #50: what the phone service sends back is kept as it came. */
+    @Test
+    public void phoneCommandsKeepTheCarsRawAnswer() throws Exception {
+        PhoneClient pc = new PhoneClient(app());
+        PhonePlan.Phone p = new PhonePlan.Phone("AA:BB:CC:00:22:02", "x", false, false);
+        java.util.Map<String, Integer> codes = new java.util.HashMap<>();
+        for (String u : PhoneClient.USED) codes.put(u, 1);
+        org.robolectric.util.ReflectionHelpers.setStaticField(PhoneClient.class, "codes", codes);
+        try {
+            if (!"no service".equals(pc.setFavorite(p).raw)) fail("phone: no service isn't said");
+            phoneAnswers(pc, (reply) -> {
+                reply.writeNoException();
+                reply.writeInt(0);
+            });
+            PhoneFollow.Reply r = pc.connect(p);
+            if (r.ok || !"0".equals(r.raw)) fail("phone: a 0 answer came out as " + r.raw);
+            phoneAnswers(pc, (reply) -> reply.writeException(new SecurityException("no AA:BB:CC:00:22:02")));
+            r = pc.disconnectOthers(p);
+            if (r.ok || !r.raw.startsWith("threw") || !r.raw.contains("SecurityException") || r.raw.contains("00:22")) {
+                fail("phone: a refusal came out as " + r.raw);
+            }
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(PhoneClient.class, "codes", null);
+        }
+    }
+
+    private static void phoneAnswers(PhoneClient pc, java.util.function.Consumer<android.os.Parcel> answer) {
+        org.robolectric.util.ReflectionHelpers.setField(pc, "svc", new android.os.Binder() {
+            @Override
+            protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) {
+                answer.accept(reply);
+                return true;
+            }
+        });
     }
 
     /** About, with the sharing switch in it. */
@@ -937,6 +1503,7 @@ public class ScreensTest {
      *  What's wrong is collected across all of them and reported together. */
     private void everySheet(String p) throws Exception {
         open(p + "about-sheet", MainActivity.TAB_NAGS, "about");
+        open(p + "car-id-sheet", MainActivity.TAB_NAGS, "carIdSheet");
         open(p + "tip-sheet", MainActivity.TAB_NAGS, "tip");
         open(p + "dms-sheet", MainActivity.TAB_NAGS, "dmsModeSheet");
         open(p + "language-sheet", MainActivity.TAB_NAGS, "languages");
@@ -2090,7 +2657,8 @@ public class ScreensTest {
     public void germanHealthTested() throws Exception {
         testedScene();
         List<TextView> shown = check("de-health-tested", MainActivity.TAB_HEALTH);
-        if (!shows(shown, "100") || !shows(shown, "Gesund") || !shows(shown, "Getestet")) {
+        if (!exactly(shown, "SOH")) fail("de-health-tested: the heading isn't SOH (#88)");
+        if (!exactly(shown, "100") || !shows(shown, "Gesund") || !shows(shown, "Getestet")) {
             fail("de-health-tested: the figure, the verdict or the test date isn't on the screen");
         }
         // the date and the grey line under the page were left in English ("8 Dec 2026", "Since new:")
@@ -2480,6 +3048,30 @@ public class ScreensTest {
         Drivers.add(app(), "Jaso", 0, "Jess", 3);
         app().getSharedPreferences(Drivers.STORE + 2, Context.MODE_PRIVATE).edit()
                 .putBoolean("aeb_off", true).putBoolean("elka_off", true).commit();
+    }
+
+    /** #50: the second driver is removed and someone else is added later. The new driver 2 must
+     *  not get the removed driver's phone (the car would connect a stranger's phone for them);
+     *  driver 1's stays. */
+    @Test
+    public void removedDriversPhoneIsForgotten() {
+        Context c = app();
+        try {
+            Drivers.add(c, "Jaso", 0, "Jess", 3);
+            Drivers.setPhone(c, 1, "AA:BB:CC:00:11:01", "Phone One");
+            Drivers.setPhone(c, 2, "AA:BB:CC:00:22:02", "Phone Two");
+            NagService.removeSecondDriver(c);
+            Drivers.add(c, "Jaso", 0, "Sam", 2);
+            if (Drivers.phoneMac(c, 2) != null) fail("the new driver 2 got the removed driver's phone: " + Drivers.phoneMac(c, 2));
+            if (!"".equals(Drivers.phoneName(c, 2))) fail("the new driver 2 got the removed driver's phone name: " + Drivers.phoneName(c, 2));
+            if (!"AA:BB:CC:00:11:01".equals(Drivers.phoneMac(c, 1)) || !"Phone One".equals(Drivers.phoneName(c, 1))) {
+                fail("driver 1's phone was lost with driver 2: " + Drivers.phoneMac(c, 1));
+            }
+        } finally {
+            NagService.removeSecondDriver(c);
+            Drivers.setPhone(c, 1, null, null);
+            Drivers.setPhone(c, 2, null, null);
+        }
     }
 
     @Test
@@ -2924,6 +3516,8 @@ public class ScreensTest {
 
     /** The look dashPicture draws in. */
     private DashStyle look = DashStyle.DEFAULT;
+    /** The car's trip counter the dash pictures get (#89); null = motor only, as before. */
+    private Trips.Trip dashTrip;
 
     /** The Shark 6's own mode numbers (#57): 3 is Normal there, 0 any terrain mode. */
     @Test
@@ -3046,9 +3640,40 @@ public class ScreensTest {
         livePage("live-page-th-upright");
     }
 
+    /** #53 (pama84): on a left-hand drive car the settings button sits bottom left and its box
+     *  opens above it. Nothing may sit under the button, and the box has to fit. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void livePageLeft() throws Exception {
+        livePage("live-page-left", true);
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void livePageDeLeft() throws Exception {
+        livePage("live-page-de-left", true);
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w720dp-h1164dp-port-hdpi")
+    public void livePagePlUprightLeft() throws Exception {
+        livePage("live-page-pl-upright-left", true);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w720dp-h1164dp-port-hdpi")
+    public void livePageThUprightLeft() throws Exception {
+        livePage("live-page-th-upright-left", true);
+    }
+
     private void livePage(String scene) throws Exception {
+        livePage(scene, false);
+    }
+
+    private void livePage(String scene, boolean left) throws Exception {
         app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
-                .putBoolean(NagService.KEY_LIVE_MINI, true).putBoolean(NagService.KEY_MINI_HOME, true).commit();
+                .putBoolean(NagService.KEY_LIVE_MINI, true).putBoolean(NagService.KEY_MINI_HOME, true)
+                .putInt(Live.KEY_DRIVER_SIDE, left ? Live.SIDE_LEFT : Live.SIDE_RIGHT).commit();
         synchronized (Live.drive) {
             Live.drive.reset();
             Live.drive.topSpeed = 168.4f;
@@ -3092,6 +3717,7 @@ public class ScreensTest {
             }
             if (!shows(shown, Words.t("live_top")) || !shows(shown, Words.t("live_peak"))) fail(scene + ": the peak labels are missing");
             textFits(scene, shown);
+            settingsButtonPlace(scene, a, root, shown, left);
             snapshot(root, scene);
 
             // the 12 V check's line, every wording, under the tyres
@@ -3129,7 +3755,7 @@ public class ScreensTest {
             ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
             shown = new ArrayList<>();
             collect(root, shown);
-            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash", "live_dash_nav_wake"}) {
+            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash", "live_dash_nav_wake", "live_driver_left"}) {
                 boolean found = false;
                 for (TextView t : shown) if (t.getText().toString().equalsIgnoreCase(Words.t(w))) found = true;
                 if (!found) fail(scene + ": settings box has no " + w);
@@ -3144,6 +3770,33 @@ public class ScreensTest {
                 Live.drive.reset();
             }
             app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    /** Where Live's settings button is (#53): top right for right-hand drive, bottom left for left,
+     *  inside the screen, and on top of no text. */
+    private void settingsButtonPlace(String scene, LiveActivity a, View root, List<TextView> shown, boolean left) throws Exception {
+        java.lang.reflect.Field bf = LiveActivity.class.getDeclaredField("settingsBtn");
+        bf.setAccessible(true);
+        View b = (View) bf.get(a);
+        if (b == null || !b.isShown()) {
+            problems.add(scene + ": no settings button on screen");
+            return;
+        }
+        int[] at = new int[2];
+        b.getLocationInWindow(at);
+        android.graphics.Rect br = new android.graphics.Rect(at[0], at[1], at[0] + b.getWidth(), at[1] + b.getHeight());
+        int w = root.getWidth(), h = root.getHeight();
+        if (br.left < 0 || br.top < 0 || br.right > w || br.bottom > h) problems.add(scene + ": settings button off the screen " + br);
+        boolean inPlace = left ? br.right < w / 4 && br.top > h * 3 / 4 : br.left > w * 3 / 4 && br.bottom < h / 4;
+        if (!inPlace) problems.add(scene + ": settings button not " + (left ? "bottom left" : "top right") + " " + br + " on " + w + "x" + h);
+        for (TextView t : shown) {
+            if (t.getText().length() == 0 || !t.isShown()) continue;
+            int[] tl = new int[2];
+            t.getLocationInWindow(tl);
+            android.graphics.Rect tr = new android.graphics.Rect(tl[0] + t.getPaddingLeft(), tl[1] + t.getPaddingTop(),
+                    tl[0] + t.getWidth() - t.getPaddingRight(), tl[1] + t.getHeight() - t.getPaddingBottom());
+            if (android.graphics.Rect.intersects(br, tr)) problems.add(scene + ": settings button covers '" + t.getText() + "'");
         }
     }
 
@@ -3374,10 +4027,124 @@ public class ScreensTest {
 
     /** Power in PS on the dash pictures (pama84's setting: the regen scale then runs to -200). */
     private static boolean dashPs;
+    /** Comparing with the long-term average (#53, syonius) on the dash pictures. */
+    private static boolean dashLong;
 
     /** #53 (pama84, IMG_4529): before driving, in PS, Sport, in each language. The "shows after the
      *  first stretch" line ran over the comparison scale in German, and the regen word ran into
      *  the -100 figure. */
+    /** #89 (prochford783, GUDRTJ): the dash leads with the car's trip counter, as the Trips tab,
+     *  and keeps the motor-only figure beside the unit. That line fits in every language, by
+     *  night and day, for his drive and for a long one with a worse motor figure. */
+    @Test
+    public void dashCarTripEveryLanguage() throws Exception {
+        Trips.Trip his = new Trips.Trip();
+        his.km = 5.6f;
+        his.kwh = 1.2f;
+        Trips.Trip longOne = new Trips.Trip();
+        longOne.km = 128.6f;
+        longOne.kwh = 30.1f;
+        try {
+            for (String lang : new String[]{"en", "de", "fr", "es", "pl", "ms", "th"}) {
+                Lang.pick(app(), lang);
+                dashTrip = his;
+                dashPicture("dash-89-" + lang, 0, 2, 42f, 5.9, 1.2, 0.232, 18.5f);
+                dashPicture("dash-89-day-" + lang, 0, 2, 42f, 5.9, 1.2, 0.232, 18.5f, true);
+                dashTrip = longOne;
+                dashPicture("dash-89-long-" + lang, 2, 2, -96f, 126.2, 35.8, 4.1, 18.5f);
+            }
+        } finally {
+            dashTrip = null;
+            Lang.pick(app(), null);
+        }
+    }
+
+    /** Battery % on the dash pictures (#90: under 15 the range moves to the left column). */
+    private static int dashSoc = 72;
+
+    /** #90 (BeanDoge, AU Sealion 7): under 15% BYD's "plug car in on time" warning covers the
+     *  right of the dash, where the range is. Under 15% range and this drive swap columns, in
+     *  every language, by night and day, nothing cut off; above 20% they're back. By day (no
+     *  shading behind the columns) the swapped left column is the usual right one moved over,
+     *  pixel for pixel, and the other way round. */
+    @Test
+    public void dashRangeSideEveryLanguage() throws Exception {
+        try {
+            for (String lang : new String[]{"en", "de", "fr", "es", "pl", "ms", "th"}) {
+                Lang.pick(app(), lang);
+                dashSoc = 12;
+                dashPicture("dash-90-low-" + lang, 0, 2, 42f, 12.6, 3.1, 0.82, 18.5f);
+                Bitmap low = dashPicture("dash-90-low-day-" + lang, 0, 2, 42f, 12.6, 3.1, 0.82, 18.5f, true);
+                dashSoc = 72;
+                Bitmap usual = dashPicture("dash-90-usual-day-" + lang, 0, 2, 42f, 12.6, 3.1, 0.82, 18.5f, true);
+                // the columns: x 110..550 and 1370..1810 (1260 apart), y between the frame's lines
+                int moved = 1260;
+                float a = sameShare(low, 100, usual, 100 + moved), b = sameShare(low, 100 + moved, usual, 100);
+                if (a < 0.995f || b < 0.995f) {
+                    fail("dash-90-" + lang + ": columns not swapped under 15% (range now left: " + a + ", drive now right: " + b + ")");
+                }
+                if (sameShare(low, 100, usual, 100) > 0.98f) fail("dash-90-" + lang + ": the left column didn't change under 15%");
+            }
+        } finally {
+            dashSoc = 72;
+            Lang.pick(app(), null);
+        }
+        // the picture keeps its side between 15 and 20 (hysteresis) and comes back above 20
+        LiveDash.Face f = new LiveDash.Face(app());
+        StringBuilder seen = new StringBuilder();
+        for (int soc : new int[]{30, 14, 18, 20, 21, 17}) {
+            LiveDash.Data d = new LiveDash.Data();
+            d.soc = soc;
+            f.set(d);
+            seen.append(f.rangeLeft() ? 'L' : 'R');
+        }
+        if (!"RLLLRR".contentEquals(seen)) fail("dash-90: sides for 30,14,18,20,21,17% were " + seen + ", want RLLLRR");
+    }
+
+    /** #90 is for the Sealion 7. On the Shark 6 (a plug-in hybrid: its engine holds or charges
+     *  the battery, a low % is everyday and no reason to plug in) range and this drive stay
+     *  where they are at any battery %: the 12% picture has the 72% picture's columns. */
+    @Test
+    public void dashRangeStaysRightOnTheShark() throws Exception {
+        Trips.setCar(CarModel.SHARK_6);
+        try {
+            dashSoc = 12;
+            Bitmap low = dashPicture("dash-90-shark-low-day", 3, 2, 42f, 12.6, 3.1, 0.82, 18.5f, true);
+            dashSoc = 72;
+            Bitmap usual = dashPicture("dash-90-shark-usual-day", 3, 2, 42f, 12.6, 3.1, 0.82, 18.5f, true);
+            float left = sameShare(low, 100, usual, 100), right = sameShare(low, 100 + 1260, usual, 100 + 1260);
+            if (left < 0.995f || right < 0.995f) {
+                fail("dash-90-shark: the columns moved at 12% on a plug-in hybrid (left alike: " + left + ", right alike: " + right + ")");
+            }
+            LiveDash.Face f = new LiveDash.Face(app());
+            StringBuilder seen = new StringBuilder();
+            for (int soc : new int[]{30, 14, 5, 18, 21}) {
+                LiveDash.Data d = new LiveDash.Data();
+                d.soc = soc;
+                f.set(d);
+                seen.append(f.rangeLeft() ? 'L' : 'R');
+            }
+            if (!"RRRRR".contentEquals(seen)) fail("dash-90-shark: sides for 30,14,5,18,21% were " + seen + ", want RRRRR");
+        } finally {
+            dashSoc = 72;
+            Trips.setCar(CarModel.SEALION_7);
+        }
+    }
+
+    /** Share of pixels alike (each colour within 24) in a column-sized box at ax in a and bx in b. */
+    private static float sameShare(Bitmap a, int ax, Bitmap b, int bx) {
+        int same = 0, all = 0;
+        for (int y = 200; y < 586; y++) {
+            for (int x = 0; x < 460; x++) {
+                int p = a.getPixel(ax + x, y), q = b.getPixel(bx + x, y);
+                all++;
+                if (Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) <= 24 && Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) <= 24
+                        && Math.abs((p & 255) - (q & 255)) <= 24) same++;
+            }
+        }
+        return same / (float) all;
+    }
+
     @Test
     public void dashBeforeDriveEveryLanguage() throws Exception {
         dashPs = true;
@@ -3386,12 +4153,16 @@ public class ScreensTest {
                 Lang.pick(app(), lang);
                 dashPicture("dash-before-" + lang, 2, 2, 3f, 0, 0, 0, 18.5f);
                 dashPicture("dash-compare-" + lang, 2, 2, -96f, 12.6, 3.1, 0.82, 18.5f);
+                dashLong = true;
+                dashPicture("dash-long-" + lang, 2, 2, -96f, 12.6, 3.1, 0.82, 18.5f);
+                dashLong = false;
             }
             dashPs = false;
             Lang.pick(app(), "de");
             dashPicture("dash-before-de-kw", 2, 2, 3f, 0, 0, 0, 18.5f);
         } finally {
             dashPs = false;
+            dashLong = false;
             Lang.pick(app(), null);
         }
     }
@@ -3401,7 +4172,7 @@ public class ScreensTest {
         dashPicture(name, mode, regen, kw, km, out, in, per100, false);
     }
 
-    private void dashPicture(String name, int mode, int regen, float kw, double km, double out, double in, float per100,
+    private Bitmap dashPicture(String name, int mode, int regen, float kw, double km, double out, double in, float per100,
             boolean day) throws Exception {
         Lang.apply(app());   // the words in this test's language, not the last one's
         LiveDash.Data d = new LiveDash.Data();
@@ -3418,9 +4189,12 @@ public class ScreensTest {
         d.peakOut = Math.max(0, kw) + 60;
         d.peakIn = 30;
         d.style = look;
-        d.soc = 72;
+        d.soc = dashSoc;
         d.preheat = preheat;
         d.ps = dashPs;
+        d.longTerm = dashLong;
+        d.life100 = 16.9f;   // the owner's car's lifetime average
+        d.trip = dashTrip;
         LiveDash.Face f = new LiveDash.Face(app());
         f.look(day);
         f.set(d);
@@ -3442,15 +4216,25 @@ public class ScreensTest {
         try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) {
             b.compress(Bitmap.CompressFormat.PNG, 100, o);
         }
+        return b;
     }
 
     // ---- Drawing and checking
 
     private List<TextView> check(String name, int tab) throws Exception {
+        return look(openTab(tab), name);
+    }
+
+    private static MainActivity openTab(int tab) {
         app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
                 .putInt(MainActivity.KEY_TAB, tab).commit();
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);   // tab fade, bars, one refresh
+        return a;
+    }
+
+    /** Draws the screen as it is now on an activity that's already open, and checks it. */
+    private List<TextView> look(MainActivity a, String name) throws Exception {
         View decor = a.getWindow().getDecorView();
 
         File out = new File(System.getProperty("screens.out", "build/screens"));
@@ -3486,6 +4270,24 @@ public class ScreensTest {
     private static boolean shows(List<TextView> shown, String text) {
         for (TextView t : shown) if (t.getText().toString().contains(text)) return true;
         return false;
+    }
+
+    /** Some piece of text on the screen is exactly this. */
+    private static boolean exactly(List<TextView> shown, String text) {
+        for (TextView t : shown) if (t.getText().toString().equals(text)) return true;
+        return false;
+    }
+
+    /** Where the first piece of text that is exactly this sits in the window (x, y). */
+    private static int[] at(List<TextView> shown, String text) {
+        for (TextView t : shown) {
+            if (!t.getText().toString().equals(text)) continue;
+            int[] xy = new int[2];
+            t.getLocationInWindow(xy);
+            return xy;
+        }
+        fail("\"" + text + "\" isn't on the screen");
+        return null;
     }
 
     /** Some piece of text on the screen is, as a whole, of this form. */

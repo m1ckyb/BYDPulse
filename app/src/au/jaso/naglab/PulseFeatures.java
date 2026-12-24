@@ -22,9 +22,9 @@ final class PulseFeatures {
     /** Sunshade quick actions. */
     static final int SHADE_OPEN = 1, SHADE_CLOSE = 2, SHADE_HALF = 3, SHADE_STOP = 4;
 
-    /** All tailgate controls (Open, Stop, Close) are locked out whenever the car is not in Park. */
+    /** Tailgate Open and Close wait for Park; Stop is always allowed in any gear. */
     static boolean parkOnlyTailgate(int code) {
-        return true;
+        return code != TAILGATE_STOP;
     }
 
     /** What the car reads after a write, against what was asked. The car's reply to a write
@@ -213,6 +213,13 @@ final class PulseFeatures {
         int doorMask = 0;         // bit 0=FL, 1=FR, 2=RL, 3=RR, 4=Hood, 5=Tailgate
         boolean lampsOn = false;  // low beam / high beam / side lamps active
         int mirrorsFolded = -1;   // 1=folded, 0=unfolded, -1=unknown
+        int headlightLevel = -1;  // 1..11 (0..5 in 0.5 steps), -1=unknown
+        int welcomeLights = -1;   // 1=on, 0=off, -1=unknown
+        int ambientArea = -1;     // 1=front, 2=rear, 3=whole, -1=unknown
+        int ambientColor = -1;    // 1..127 palette index, -1=unknown
+        int ambientBrightness = -1; // 0..5 UI step, -1=unknown
+        int ambientDynamic = -1;  // 1=on, 0=off, -1=unknown
+        int ambientRhythm = -1;   // 1=on, 0=off, -1=unknown
         float outsideTemp = Float.NaN;
         float livePowerKw = Float.NaN;
         int mainTemp = -1, deputyTemp = -1;

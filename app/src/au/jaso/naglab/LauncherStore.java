@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -15,8 +16,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Persistence and PackageManager helpers for the BYD Pulse custom launcher:
@@ -60,8 +63,11 @@ final class LauncherStore {
         }
     }
 
+    static final HomeGuard homeGuard = new HomeGuard();
     private static volatile List<AppEntry> cachedApps;
     private static volatile Map<String, AppEntry> cachedByPkg;
+    private static volatile Set<String> cachedOemHomes;
+    private static volatile boolean retryInFlight;
 
     private LauncherStore() {
     }
@@ -177,8 +183,53 @@ final class LauncherStore {
         }
     }
 
+    /** All installed CATEGORY_HOME launcher packages other than BYD Pulse (e.g. com.android.launcher3). */
+    static Set<String> oemHomePackages(Context ctx) {
+        Set<String> c = cachedOemHomes;
+        if (c != null && !c.isEmpty()) return c;
+        Set<String> out = new HashSet<>();
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            List<ResolveInfo> homes = pm.queryIntentActivities(home, 0);
+            String myPkg = ctx.getPackageName();
+            if (homes != null) {
+                for (ResolveInfo ri : homes) {
+                    if (ri.activityInfo == null) continue;
+                    String p = ri.activityInfo.packageName;
+                    if (p != null && !p.isEmpty() && !myPkg.equals(p)) {
+                        out.add(p);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!out.isEmpty()) cachedOemHomes = Collections.unmodifiableSet(out);
+        return out;
+    }
+
+    /** Bring BYD Pulse's LauncherActivity directly to the foreground (works even when ADB is off). */
+    static boolean launchPulseHome(Context ctx, String why) {
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.addCategory(Intent.CATEGORY_HOME);
+            i.setComponent(new ComponentName(ctx.getPackageName(), LauncherActivity.class.getName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            ctx.getApplicationContext().startActivity(i);
+            Log.w(DmsClient.TAG, "launcher: brought BYD Pulse Home to front (" + why + ")");
+            return true;
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "launcher: launchPulseHome(" + why + ") failed: " + t.getMessage());
+            return false;
+        }
+    }
+
     /** Launch the OEM BYD Home screen (any other CATEGORY_HOME activity that isn't BYD Pulse). */
     static boolean launchOemHome(Context ctx) {
+        homeGuard.allowOemHome(SystemClock.elapsedRealtime());
         PackageManager pm = ctx.getPackageManager();
         Intent home = new Intent(Intent.ACTION_MAIN);
         home.addCategory(Intent.CATEGORY_HOME);
@@ -232,8 +283,14 @@ final class LauncherStore {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_KEEP_HOME, keep).apply();
     }
 
-    /** Re-assert BYD Pulse as the system default Home launcher via local ADB (survives DiLink reboots). */
+    /** Re-assert BYD Pulse as the system default Home launcher via local ADB (interactive toggle). */
     static void applyDefaultHomeViaLocalAdb(final Context ctx, final boolean openHome, final long delayMs, final Runnable onDone) {
+        applyDefaultHomeViaLocalAdb(ctx, openHome, delayMs, true, onDone);
+    }
+
+    /** Re-assert BYD Pulse as the system default Home launcher via local ADB (survives DiLink reboots). */
+    static void applyDefaultHomeViaLocalAdb(final Context ctx, final boolean openHome, final long delayMs,
+                                            final boolean offerKey, final Runnable onDone) {
         final Context app = ctx.getApplicationContext();
         new Thread(() -> {
             if (delayMs > 0) {
@@ -243,38 +300,80 @@ final class LauncherStore {
                     Thread.currentThread().interrupt();
                 }
             }
-            AdbLocal adb = null;
-            try {
-                adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7",
-                        3000, true, 15_000, null);
-                String comp = app.getPackageName() + "/" + LauncherActivity.class.getName();
-                String cmd = "cmd package set-home-activity " + HelperScript.quote(comp) + " 2>&1";
-                if (openHome) {
-                    cmd += "; am start -a android.intent.action.MAIN -c android.intent.category.HOME -n "
-                            + HelperScript.quote(comp) + " 2>&1";
-                }
-                String res = adb.shell(cmd);
-                Log.w(DmsClient.TAG, "launcher: set-home-activity via local ADB -> " + (res == null ? "" : res.trim()));
-            } catch (Throwable t) {
-                Log.w(DmsClient.TAG, "launcher: set-home-activity via local ADB failed: " + t.getMessage());
-            } finally {
-                if (adb != null) adb.close();
-                if (onDone != null) onDone.run();
+            boolean ok = setDefaultHomeSync(app, openHome, offerKey);
+            if (!ok && openHome) {
+                launchPulseHome(app, "adb-fallback");
             }
+            if (onDone != null) onDone.run();
         }, "bydpulse-home-restore").start();
     }
 
-    /** Called on boot: if the user enabled Keep as Default Home, re-apply via local ADB after boot settles. */
+    private static boolean setDefaultHomeSync(Context app, boolean openHome, boolean offerKey) {
+        AdbLocal adb = null;
+        try {
+            adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7",
+                    3000, offerKey, 15_000, null);
+            String comp = app.getPackageName() + "/" + LauncherActivity.class.getName();
+            String cmd = "cmd package set-home-activity " + HelperScript.quote(comp) + " 2>&1";
+            if (openHome) {
+                cmd += "; am start -a android.intent.action.MAIN -c android.intent.category.HOME -n "
+                        + HelperScript.quote(comp) + " 2>&1";
+            }
+            String res = adb.shell(cmd);
+            boolean isDef = isDefaultLauncher(app);
+            Log.w(DmsClient.TAG, "launcher: set-home-activity via local ADB -> "
+                    + (res == null ? "" : res.trim()) + " (isDefault=" + isDef + ")");
+            return isDef;
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "launcher: set-home-activity via local ADB failed: " + t.getMessage());
+            return false;
+        } finally {
+            if (adb != null) adb.close();
+        }
+    }
+
+    /**
+     * Background retry loop for DiLink cold boots / wakes: if BYD reset the default launcher,
+     * retries cmd package set-home-activity over local ADB (offerKey=false, never prompts) at
+     * 3 s, 9 s, and 18 s until PackageManager confirms Pulse is the default Home app.
+     */
+    static void ensureDefaultHomeWithRetry(final Context ctx, final String why) {
+        final Context app = ctx.getApplicationContext();
+        if (!isKeepDefaultHome(app) || isDefaultLauncher(app)) return;
+        if (retryInFlight) return;
+        retryInFlight = true;
+        new Thread(() -> {
+            long[] waits = {3_000L, 6_000L, 9_000L};
+            try {
+                for (int i = 0; i < waits.length; i++) {
+                    if (!isKeepDefaultHome(app) || isDefaultLauncher(app)) break;
+                    try {
+                        Thread.sleep(waits[i]);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    if (!isKeepDefaultHome(app) || isDefaultLauncher(app)) break;
+                    Log.w(DmsClient.TAG, "launcher: default Home retry #" + (i + 1) + " (" + why + ")");
+                    if (setDefaultHomeSync(app, false, false)) break;
+                }
+            } finally {
+                retryInFlight = false;
+            }
+        }, "bydpulse-home-retry").start();
+    }
+
+    /** Called on boot: if the user enabled Keep as Default Home, restore default Home with retries. */
     static void onBoot(Context ctx) {
         if (!isKeepDefaultHome(ctx)) return;
         Log.w(DmsClient.TAG, "launcher: boot -> scheduling default Home restore");
-        applyDefaultHomeViaLocalAdb(ctx, true, 3500, null);
+        ensureDefaultHomeWithRetry(ctx, "boot");
     }
 
     /** If Keep as Default Home is enabled and BYD reset it, silently restore via local ADB. */
     static void ensureDefaultHomeIfKept(Context ctx) {
         if (isKeepDefaultHome(ctx) && !isDefaultLauncher(ctx)) {
-            applyDefaultHomeViaLocalAdb(ctx, false, 0, null);
+            ensureDefaultHomeWithRetry(ctx, "service");
         }
     }
 
@@ -288,5 +387,26 @@ final class LauncherStore {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    /** Customizable quick-action tiles on the home screen (3 slots x Park / Driving). */
+    static String getHomeTile(Context ctx, int slot, boolean driving) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String saved = sp.getString(HomeTiles.prefKey(slot, driving), null);
+        return HomeTiles.resolve(slot, driving, saved);
+    }
+
+    static void setHomeTile(Context ctx, int slot, boolean driving, String id) {
+        String resolved = HomeTiles.resolve(slot, driving, id);
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(HomeTiles.prefKey(slot, driving), resolved).apply();
+    }
+
+    static void resetHomeTiles(Context ctx, boolean driving) {
+        SharedPreferences.Editor ed = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        for (int i = 0; i < HomeTiles.SLOT_COUNT; i++) {
+            ed.remove(HomeTiles.prefKey(i, driving));
+        }
+        ed.apply();
     }
 }

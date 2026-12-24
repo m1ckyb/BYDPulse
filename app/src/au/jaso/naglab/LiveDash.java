@@ -132,6 +132,7 @@ final class LiveDash {
                 boolean dayNow = carDay();
                 Face f = new Face(c);
                 f.look(dayNow);
+                f.startLeft(rangeLeft);   // #90: a picture put back up between 15 and 20% keeps its side
                 w.addView(f, params(type));
                 wm = w;
                 how = (way == Live.DASH_WINDOW ? "window context " : way == Live.DASH_DISPLAY ? "display context " : "overlay ") + type;
@@ -187,7 +188,11 @@ final class LiveDash {
             f.look(day);
         }
         f.set(d);
+        rangeLeft = f.rangeLeft();
     }
+
+    /** #90: where the range was last (left = low battery), for the next picture put up. */
+    private boolean rangeLeft;
 
     /** What the dash shows, read by the service. NaN / -1 / MIN_VALUE = the car didn't give it. */
     static final class Data {
@@ -199,8 +204,16 @@ final class LiveDash {
         boolean ps;
         int mode = Integer.MIN_VALUE, regen = Integer.MIN_VALUE, soc = -1, real = -1, back = -1;
         float per100 = Float.NaN;
+        /** The car's own lifetime average (kWh/100 km), and whether the dash compares this drive
+         *  with it instead of recent use (#53, syonius: Live.KEY_DASH_LONG). */
+        float life100 = Float.NaN;
+        boolean longTerm;
+        /** The app's own motor-only count for this drive (Live.drive). */
         double km;
         double outKwh, inKwh;
+        /** The car's trip counter for this drive (NagService.tripNow, a copy): the figure the
+         *  dash leads with when it's usable (#89, Live.driveUse). Null = motor only. */
+        Trips.Trip trip;
         /** The owner's layout, colours and side panels (DashStyle). */
         DashStyle style = DashStyle.DEFAULT;
         /** Battery preheating (Preheat.NONE / WARMING / READY): shown in the hub (#69). */
@@ -303,9 +316,28 @@ final class LiveDash {
                 sweepAt = SystemClock.uptimeMillis() + SWEEP_DELAY_MS;   // a light runs round the band once, after BYD's card
             }
             if (n.mode != Integer.MIN_VALUE) lastMode = n.mode;
+            boolean side = RangeSide.left(rangeLeft, n.soc, Trips.CAR.hybrid);   // #90: the Sealion 7 only, not a plug-in hybrid
+            if (side != rangeLeft) {
+                Log.w(DmsClient.TAG, "dash: range to the " + (side ? "left" : "right") + " (battery " + n.soc + "%, #90)");
+            }
+            rangeLeft = side;
             d = n;
             invalidate();
         }
+
+        /** #90: range and this drive have swapped columns (low battery: BYD's warning covers
+         *  the right). Kept between pictures by LiveDash (startLeft). */
+        boolean rangeLeft() {
+            return rangeLeft;
+        }
+
+        void startLeft(boolean left) {
+            rangeLeft = left;
+        }
+
+        private boolean rangeLeft;
+        /** How far the columns move when they swap: they sit mirror-wise, RX0 - LX0 apart. */
+        private static final float SWAP = 1260;
 
         /** A drive's peak (kW, > 0) as a mark on the band, unless the needle is on it. */
         private void peakMark(Canvas c, float peak, boolean rg, float driveMax, float regenMax, float frac, boolean regenNow) {
@@ -367,11 +399,11 @@ final class LiveDash {
 
             String key = System.identityHashCode(k) + ":" + driveMax + "/" + regenMax + "/" + v.ps + "/"
                     + (Live.modeKey(v.mode) == null ? "x" : Live.modeKey(v.mode)) + "/" + Words.locale()
-                    + "/" + (v.preheat != Preheat.NONE);
+                    + "/" + (v.preheat != Preheat.NONE) + "/" + v.longTerm + "/" + rangeLeft;
             if (still == null || !key.equals(stillKey)) {
                 if (still == null) still = android.graphics.Bitmap.createBitmap(1920, 720, android.graphics.Bitmap.Config.ARGB_8888);
                 still.eraseColor(0);
-                drawStill(new Canvas(still), k, v.mode, driveMax, regenMax, f, v.preheat != Preheat.NONE);
+                drawStill(new Canvas(still), k, v.mode, driveMax, regenMax, f, v.preheat != Preheat.NONE, v.longTerm);
                 stillKey = key;
             }
             c.drawBitmap(still, 0, 0, null);
@@ -496,10 +528,24 @@ final class LiveDash {
 
         /** This drive on the left, range on the right: label, a rule, the main figure, the rest. */
         private void drawSides(Canvas c, Live.DashLook k, Data v, int acc) {
-            boolean recentOk = Live.consumptionOk(v.per100);
-            float mine = Live.per100(v.km, v.outKwh, v.inKwh);
+            // what this drive is compared with: recent use, or the car's lifetime average (#53)
+            float ref = v.longTerm ? v.life100 : v.per100;
+            boolean recentOk = Live.consumptionOk(ref);
+            // the car's trip counter, as the Trips tab; the motor-only figure beside the unit (#89)
+            Live.DriveUse use = Live.driveUse(v.trip, v.km, v.outKwh, v.inKwh);
+            float mine = use.per100;
+            String unit = "kWh/100 km";
+            if (use.motor100 >= 0) unit += "  \u00B7  " + Words.f("live_dash_motor", one(use.motor100));
+            small.setTypeface(regular);
+            small.setTextSize(24);
+            float uw = small.measureText(unit);
+            if (uw > LX1 - LX0) over.add("unit line " + unit + " needs " + Math.round(uw));
             int regenText = k.day ? 0xFFC8580A : REGEN_COL;
             int better = k.day ? 0xFF0B7552 : 0xFF4FD6A0, worse = k.day ? 0xFFB5470C : 0xFFE8B45A;
+            // #90: under 15% this drive goes right and range left (moved across, not redrawn)
+            c.save();
+            if (rangeLeft) c.translate(SWAP, 0);
+            unitC(c, unit, LX, 368, k.sub);
             // left: the drive's figure, big
             figureC(c, mine >= 0 ? one(mine) : "–", LX, 334, 104, k.text);
             // compared with recent: a signed difference, and a marker on the scale beside it
@@ -507,7 +553,7 @@ final class LiveDash {
                 // shrunk to end before the comparison scale (#53: German ran over it)
                 rowText(c, mine < 0 ? Words.t("live_dash_after1") : "–", LX0, 458, k.sub, SCALE0 - 14 - LX0);
             } else {
-                float diff = mine - v.per100;
+                float diff = mine - ref;
                 boolean same = Math.abs(diff) < 0.5f;
                 String dv = same ? "±0.0" : (diff < 0 ? "−" : "+") + one(Math.abs(diff));
                 small.setTypeface(medium);
@@ -532,16 +578,20 @@ final class LiveDash {
                 c.drawLine(mx, SCALE_Y - 11, mx, SCALE_Y + 11, line);
                 line.setStrokeCap(Paint.Cap.BUTT);
             }
-            rowValue(c, kmText(v.km) + " km", LX1, 508, k.text);
+            rowValue(c, kmText(use.km) + " km", LX1, 508, k.text);
             if (v.back >= 0) {
                 rowValue(c, v.back + " %", LX1 - 30, 560, k.text);
                 bolt(c, LX1 - 9, 551, 22, regenText);
             } else {
                 rowValue(c, "–", LX1, 560, k.sub);
             }
+            c.restore();
             // right: range big, recent use under it
+            c.save();
+            if (rangeLeft) c.translate(-SWAP, 0);
             figureC(c, v.real >= 0 ? "~" + v.real : "–", RX, 334, 104, k.text);
-            figureC(c, recentOk ? one(v.per100) : "–", RX, 540, 64, k.text);
+            figureC(c, recentOk ? one(ref) : "–", RX, 540, 64, k.text);
+            c.restore();
         }
 
         private void figureC(Canvas c, String s, float x, float y, float size, int color) {
@@ -580,7 +630,8 @@ final class LiveDash {
         }
 
         /** Everything that doesn't move, once per look, scale, mode and language. */
-        private void drawStill(Canvas c, Live.DashLook k, int mode, float driveMax, float regenMax, float f, boolean preheat) {
+        private void drawStill(Canvas c, Live.DashLook k, int mode, float driveMax, float regenMax, float f, boolean preheat,
+                boolean longTerm) {
             int acc = accent(mode);
             boolean sp = sport(mode);
             // a soft stage light behind the instrument (night only: by day it would be a smudge)
@@ -757,11 +808,13 @@ final class LiveDash {
             int text = k.text, sub = k.sub, rule = k.day ? 0xFFB4B9BF : 0xFF2A2C31;
             wing(c, k, false, acc);
             wing(c, k, true, acc);
-            // left: this drive
+            // left: this drive (right under 15%, #90: the frames stay, the columns swap)
+            c.save();
+            if (rangeLeft) c.translate(SWAP, 0);
             header(c, Words.t("live_tab_drive"), LX, 224, LX0, LX1, acc, text);
-            unitC(c, "kWh/100 km", LX, 368, sub);
+            // its unit line is drawn with the figures (drawSides): it carries the motor figure (#89)
             hair(c, LX0, LX1, 394, rule);
-            rowLabel(c, Words.t("live_dash_vs"), LX0, 424, sub);
+            rowLabel(c, Words.t(longTerm ? "live_dash_vs_long" : "live_dash_vs"), LX0, 424, sub);
             hair(c, LX0, LX1, 474, rule);
             rowLabel(c, Words.t("live_look_distance"), LX0, 508, sub);
             hair(c, LX0, LX1, 526, rule);
@@ -775,11 +828,15 @@ final class LiveDash {
             c.drawLine(SCALE0, SCALE_Y, SCALE1, SCALE_Y, line);
             line.setShader(null);
             line.setStrokeCap(Paint.Cap.BUTT);
-            // right: range, then recent use
+            c.restore();
+            // right: range, then recent use (left under 15%)
+            c.save();
+            if (rangeLeft) c.translate(-SWAP, 0);
             header(c, Words.t("live_your_range"), RX, 224, RX0, RX1, acc, text);
             unitC(c, "km", RX, 368, sub);
-            header(c, Words.t("live_recent"), RX, 446, RX0, RX1, rule, text);
+            header(c, Words.t(longTerm ? "live_long" : "live_recent"), RX, 446, RX0, RX1, rule, text);
             unitC(c, "kWh/100 km", RX, 572, sub);
+            c.restore();
         }
 
         /** The side columns: centre and edges. */

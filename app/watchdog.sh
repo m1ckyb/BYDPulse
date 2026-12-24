@@ -44,7 +44,97 @@ ping_app() { am broadcast -n "$PKG/au.jaso.naglab.HelperPing" -f 0x20 >/dev/null
 
 # Start (or poke) NagService; harmless if it is already running (re-opens its fast-poll
 # window, which is what we want right after a power-on).
-start_app() { am start-foreground-service -n "$PKG/au.jaso.naglab.NagService" --es why watchdog >/dev/null 2>&1; }
+# On the Sealion 5 (D63, report DAPBEX) `am start-foreground-service` from the shell fails every
+# time. Then: log why (once per different error), and ask the app to start its own service
+# through the HelperPing receiver instead (it can: its boot receiver does the same after an
+# update). Fails only when both fail.
+AM_ERR_SEEN=
+start_app() {
+  out=$(am start-foreground-service -n "$PKG/au.jaso.naglab.NagService" --es why watchdog 2>&1)
+  rc=$?
+  case "$out" in *Error*|*Exception*|*rror:*) [ "$rc" -eq 0 ] && rc=1 ;; esac
+  [ "$rc" -eq 0 ] && return 0
+  first=$(printf '%s\n' "$out" | grep -v '^$' | grep -iE 'error|exception|denied|not allowed' | head -n 1)
+  [ -n "$first" ] || first=$(printf '%s\n' "$out" | grep -v '^$' | head -n 1)
+  if [ "$first" != "$AM_ERR_SEEN" ]; then
+    AM_ERR_SEEN=$first
+    echo "[$(date)] am start-foreground-service failed (rc $rc): ${first:-no output}" >> "$LOG"
+  fi
+  out=$(am broadcast -n "$PKG/au.jaso.naglab.HelperPing" -f 0x20 --ez start true 2>&1)
+  why_snapshot "$first" "$out"
+  bc_ok=1
+  case "$out" in *Error*|*Exception*) bc_ok=0 ;; esac
+  # D63 (FDMBYZ): BYD's quickboot force-stops the app at car off, and then neither of the above
+  # brings it up. Opening an app always works there, so open its invisible wake screen (a launch
+  # like a tap), at most once every WAKE_EVERY s so a car that refuses that too isn't hammered.
+  sleep 2
+  pidof "$PKG" >/dev/null 2>&1 && return 0
+  now=$(date +%s)
+  if [ $((now - WAKE_LAST)) -ge "$WAKE_EVERY" ]; then
+    WAKE_LAST=$now
+    out=$(am start -n "$PKG/au.jaso.naglab.WakeActivity" 2>&1)
+    res=ok
+    case "$out" in *Error*|*Exception*|*rror:*) res=$(printf '%s\n' "$out" | grep -iE 'error|exception' | head -n 1) ;; esac
+    if [ "$res" != "$WAKE_SEEN" ]; then
+      WAKE_SEEN=$res
+      echo "[$(date)] app still not up: opened its wake screen: $res" >> "$LOG"
+    fi
+    [ "$res" = ok ] && return 0
+  fi
+  [ "$bc_ok" = 1 ] && return 0
+  return 1
+}
+WAKE_LAST=0
+WAKE_SEEN=
+WAKE_EVERY=${NAGLAB_WD_WAKE_EVERY:-60}
+
+# Sealion 5 (D63, EGT3XC): after a full head-unit reboot this watchdog is gone and the car never
+# brought the app up (no boot broadcast, the notification listener not bound for 20+ min). Android
+# binds an enabled accessibility service at boot, so the app has one that does nothing but start
+# it (NagAccess). BYD's force-stop at every car off takes it out of Android's list, so put it back
+# after each revive. Only where the app asked for it (marker file, written by the helper setup on
+# the Sealion 5); other services in the list are kept as they are.
+A11Y_WANT=$DIR/naglab_a11y.want
+A11Y_OURS=$PKG/au.jaso.naglab.NagAccess
+a11y_keep() {
+  [ -f "$A11Y_WANT" ] || return 0
+  # A read that fails is not an empty list: writing then would take everyone else's service
+  # (BYD's voice, Overdrive) out of it. Leave it all alone; the next pass asks again.
+  cur=$(settings get secure enabled_accessibility_services 2>/dev/null) || return 0
+  case ":$cur:" in
+    *":$A11Y_OURS:"*|*":$PKG/.NagAccess:"*) ;;
+    *)
+      case "$cur" in ""|null) new=$A11Y_OURS ;; *) new=$cur:$A11Y_OURS ;; esac
+      settings put secure enabled_accessibility_services "$new" >/dev/null 2>&1
+      ;;
+  esac
+  [ "$(settings get secure accessibility_enabled 2>/dev/null)" = 1 ] \
+    || settings put secure accessibility_enabled 1 >/dev/null 2>&1
+  return 0
+}
+
+# D63 (AJFRTS): on the Sealion 5 the car answers "Not found; no service started" and the
+# broadcast doesn't bring the app up either. Once per watchdog run, a few seconds after the first
+# refused start, write down what the car itself says (read only) for the car report.
+WHY=$DIR/naglab_watchdog_why.log
+WHY_DONE=
+why_snapshot() {
+  [ -z "$WHY_DONE" ] || return 0
+  WHY_DONE=1
+  (
+    sleep 3
+    {
+      echo "[$(date)] start refused: ${1:-?}"
+      echo "broadcast said: $(printf '%s' "$2" | tr '\n' ' ' | cut -c1-160)"
+      echo "app process 3 s later: $(pidof "$PKG" || echo none)"
+      echo "package: $(dumpsys package "$PKG" 2>/dev/null | grep -oE '(stopped|enabled|suspended|hidden|installed|notLaunched)=[a-z0-9]+' | sort -u | tr '\n' ' ')"
+      echo "appops: $(cmd appops get "$PKG" 2>/dev/null | grep -iE 'BACKGROUND|FOREGROUND|START' | tr '\n' ';' | cut -c1-200)"
+      echo "standby bucket: $(am get-standby-bucket "$PKG" 2>/dev/null)"
+      echo "car logcat (naglab / app start):"
+      logcat -d -t 600 2>/dev/null | grep -iE 'naglab|appstart|startmanag' | grep -v ' NagLab ' | tail -n 15
+    } > "$WHY" 2>&1
+  ) &
+}
 
 wake_overdrive() {
   [ -f "$OD_MARKER" ] || return 0
@@ -106,6 +196,11 @@ HOLD_UNTIL=0
 # away for a moment, and must not end us.
 GONE_CHECKS=60
 GONE=0
+# Service check while the process is up: every SVC_EVERY checks (~10 s on the car).
+SVC_EVERY=${NAGLAB_WD_SVC_EVERY:-2}
+SVC_TRIED=0
+# Both start routes failed: wait this long before the next try (the tests shorten it).
+FAIL_WAIT=${NAGLAB_WD_FAIL_WAIT:-30}
 
 stop_all() {   # $1 = why
   echo "[$(date)] $1, exiting" >> "$LOG"
@@ -116,7 +211,9 @@ stop_all() {   # $1 = why
 
 while true; do
   TICK=$((TICK + 1))
-  if [ $((TICK % 24)) -eq 0 ]; then ping_app; fi   # every ~2 min (app treats >6 min as dead)
+  # every ~2 min (app treats >6 min as dead); the accessibility hook too, for a force-stop the
+  # watchdog didn't see (the listener got the app back first) or an app already up at our start
+  if [ $((TICK % 24)) -eq 0 ]; then ping_app; a11y_keep; fi
   if [ -f "$OFF" ]; then
     stop_all "disabled marker found"
   fi
@@ -147,17 +244,45 @@ while true; do
       sleep "$STEP"
       continue
     fi
-    LAST_START=$NOW
     if start_app; then
+      LAST_START=$NOW
       echo "[$(date)] app was not running (BYD force-stop?) -> NagService started" >> "$LOG"
       sleep 2
       ping_app
-    elif [ "$FAILED" != 1 ]; then
-      echo "[$(date)] could not start NagService (am failed)" >> "$LOG"
-      FAILED=1
+      a11y_keep
+    else
+      # A start that never happened is not a crash (D63: it was counted as one, so the
+      # watchdog sat in "crash loop" holds all day). Try again in FAIL_WAIT s.
+      LAST_START=0
+      QUICK_DEATHS=0
+      HOLD_UNTIL=$((NOW + FAIL_WAIT))
+      if [ "$FAILED" != 1 ]; then
+        echo "[$(date)] could not start NagService (am failed, broadcast too)" >> "$LOG"
+        FAILED=1
+      fi
     fi
   else
     FAILED=0
+    # The process can be up with NagService gone (suspected on the Sealion 5, D63: there the app
+    # only came back when the owner opened it, never by the watchdog). Then pidof alone never
+    # starts it. Every SVC_EVERY checks,
+    # ask the system whether the service is there; if it isn't, start it. A service with nothing
+    # to do stops itself again, so after one start we wait until we've seen it running before
+    # we'd start it again (no loop). Unknown dumpsys output (no header) = do nothing.
+    if [ $((TICK % SVC_EVERY)) -eq 0 ]; then
+      OUT=$(dumpsys activity services "$PKG/au.jaso.naglab.NagService" 2>/dev/null)
+      case "$OUT" in
+        *ServiceRecord*) SVC_TRIED=0 ;;
+        *"ACTIVITY MANAGER SERVICES"*)
+          if [ "$SVC_TRIED" = 0 ]; then
+            SVC_TRIED=1
+            if start_app; then
+              echo "[$(date)] app process up but NagService not running -> started" >> "$LOG"
+            fi
+          fi
+          ;;
+      esac
+    fi
   fi
   # keep the log small
   if [ "$(wc -c < "$LOG" 2>/dev/null)" -gt 65536 ] 2>/dev/null; then

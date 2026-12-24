@@ -78,8 +78,9 @@ public class LauncherActivity extends Activity {
     private int seatModeOverride;
 
     // Dynamic body controls
-    private TextView shadePctLbl;
-    private IconTile shadeDynBtn, winDynBtn, tgDynBtn;
+    private TextView shadePctLbl, alertBannerTv;
+    private IconTile shadeDynBtn;
+    private final IconTile[] homeTileBtns = new IconTile[HomeTiles.SLOT_COUNT];
     private SeekBar shadeSlider;
     private boolean shadeDragging;
     private long shadeMovingUntil, tgMovingUntil;
@@ -165,6 +166,7 @@ public class LauncherActivity extends Activity {
             }
             return;
         }
+        LauncherStore.homeGuard.onPulseHomeResumed();
         NagService.pulseVisible = true;
         NagService.pulseRefreshTelemetry(this);
         MediaWidgetHelper.bind(this);
@@ -205,6 +207,15 @@ public class LauncherActivity extends Activity {
 
         // 1. Top Minimal Status Bar
         root.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, -2));
+
+        // 1b. Transient TPMS Alert / Arrival Trip Summary Pill Banner
+        alertBannerTv = txt("", 14, BrandConfig.TEXT, true);
+        alertBannerTv.setGravity(Gravity.CENTER);
+        alertBannerTv.setPadding(dp(16), dp(7), dp(16), dp(7));
+        alertBannerTv.setVisibility(View.GONE);
+        LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(-1, -2);
+        banLp.topMargin = dp(6);
+        root.addView(alertBannerTv, banLp);
 
         // 2. Main Cockpit (Landscape: 2-column split | Portrait: vertical stack)
         if (portrait) {
@@ -811,33 +822,212 @@ public class LauncherActivity extends Activity {
         });
         sliderBox.addView(shadeSlider, new LinearLayout.LayoutParams(0, -2, 1f));
         shRow.addView(sliderBox, new LinearLayout.LayoutParams(-1, -1, 1f));
-        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(-1, 0, 0.75f);
+        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(-1, 0, 0.55f);
         c.addView(shRow, shLp);
 
-        // One row of body icons: sunshade, windows and tailgate each show their own state and the
-        // arrow in the corner is the action a tap will take.
+        // Sunshade (tall left tile) + 2x3 grid of 6 customizable quick-action tiles on the right.
         LinearLayout bodyRow = new LinearLayout(this);
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-1, 0, 1.25f);
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-1, 0, 1.45f);
         bLp.topMargin = dp(8);
         shadeDynBtn = new IconTile(R.drawable.ic_sunshade_closed, "Sunshade", "Sunshade", this::onShadeDynTap);
-        winDynBtn = new IconTile(R.drawable.ic_window_closed, "Windows", "Windows", this::onWinDynTap);
-        winDynBtn.setOnLongClickListener(v -> {
-            onWinDynHold();
-            return true;
-        });
-        tgDynBtn = new IconTile(R.drawable.ic_tailgate_closed, "Tailgate", "Tailgate", this::onTgDynTap);
-        shadeDynBtn.setIconSize(48);
-        winDynBtn.setIconSize(48);
-        tgDynBtn.setIconSize(48);
+        shadeDynBtn.setIconSize(42);
         bodyRow.addView(shadeDynBtn, new LinearLayout.LayoutParams(0, -1, 1f));
-        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(0, -1, 1f);
-        wLp.leftMargin = dp(8);
-        bodyRow.addView(winDynBtn, wLp);
-        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, -1, 1f);
-        tLp.leftMargin = dp(8);
-        bodyRow.addView(tgDynBtn, tLp);
+
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams gridLp = new LinearLayout.LayoutParams(0, -1, 3f);
+        gridLp.leftMargin = dp(6);
+
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int col = 0; col < 3; col++) {
+                final int slot = r * 3 + col;
+                IconTile tile = new IconTile(R.drawable.ic_window_closed, "", "", () -> onHomeTileTap(slot));
+                tile.setIconSize(26);
+                tile.setOnLongClickListener(v -> {
+                    showHomeTilePicker(slot);
+                    return true;
+                });
+                homeTileBtns[slot] = tile;
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (col > 0) tlp.leftMargin = dp(6);
+                row.addView(tile, tlp);
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, 0, 1f);
+            if (r > 0) rlp.topMargin = dp(6);
+            grid.addView(row, rlp);
+        }
+        bodyRow.addView(grid, gridLp);
         c.addView(bodyRow, bLp);
         return c;
+    }
+
+    private void onHomeTileTap(int slot) {
+        boolean parkOk = isParkControlReady();
+        String id = LauncherStore.getHomeTile(this, slot, !parkOk);
+        executeHomeTile(id, parkOk);
+    }
+
+    private void executeHomeTile(String id, boolean parkOk) {
+        PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+        // Double-check Park-only safety invariant at runtime
+        if (!parkOk && !HomeTiles.isAllowedWhileDriving(id)) {
+            toast("Available in Park only");
+            return;
+        }
+        switch (id) {
+            case HomeTiles.WINDOWS:
+                onWinDynTap();
+                return;
+            case HomeTiles.MIRRORS:
+                onMirrorDynTap();
+                return;
+            case HomeTiles.TAILGATE:
+                onTgDynTap();
+                return;
+            case HomeTiles.CAR_WASH: {
+                Intent i = new Intent(this, ModeScreenActivity.class);
+                i.putExtra(ModeScreenActivity.EXTRA_MODE, PulseModes.MODE_CAR_WASH);
+                startActivity(i);
+                return;
+            }
+            case HomeTiles.PET_MODE: {
+                Intent i = new Intent(this, PetModeActivity.class);
+                startActivity(i);
+                return;
+            }
+            case HomeTiles.VALET_MODE: {
+                Intent i = new Intent(this, ModeScreenActivity.class);
+                i.putExtra(ModeScreenActivity.EXTRA_MODE, PulseModes.MODE_VALET);
+                startActivity(i);
+                return;
+            }
+            case HomeTiles.SCREEN_CLEAN: {
+                Intent i = new Intent(this, ModeScreenActivity.class);
+                i.putExtra(ModeScreenActivity.EXTRA_MODE, PulseModes.MODE_SCREEN_CLEAN);
+                startActivity(i);
+                return;
+            }
+            case HomeTiles.ADAPTIVE: {
+                boolean curOn = t != null && t.adaptiveLights == 1;
+                boolean next = !curOn;
+                NagService.pulseSetAdaptiveLights(this, next);
+                if (t != null) t.adaptiveLights = next ? 1 : 0;
+                toast("Adaptive Lights → " + (next ? "ON" : "OFF"));
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.REAR_DEF: {
+                boolean cur = t != null && t.defrostRear == 1;
+                boolean next = !cur;
+                NagService.pulseSetDefrostRear(this, next);
+                if (t != null) t.defrostRear = next ? 1 : 0;
+                toast("Rear & Mirror Defrost → " + (next ? "ON" : "OFF"));
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.HILL_CTRL: {
+                boolean curOn = t != null && t.hillControl == 1;
+                boolean next = !curOn;
+                NagService.pulseSetHillControl(this, next);
+                if (t != null) t.hillControl = next ? 1 : 0;
+                toast("Hill Control → " + (next ? "ON" : "OFF"));
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.FRONT_DEF: {
+                boolean cur = t != null && t.defrostFront == 1;
+                boolean next = !cur;
+                NagService.pulseSetDefrostFront(this, next);
+                if (t != null) t.defrostFront = next ? 1 : 0;
+                toast("Front Defrost → " + (next ? "ON" : "OFF"));
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.RECIRC: {
+                boolean cur = t != null && t.acCycleMode == 1;
+                boolean next = !cur;
+                NagService.pulseSetAcCycle(this, next);
+                if (t != null) t.acCycleMode = next ? 1 : 0;
+                toast(next ? "Air: Recirculate" : "Air: Fresh");
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.AC_POWER: {
+                boolean cur = t != null && t.acOn == 1;
+                boolean next = !cur;
+                NagService.pulseToggleAc(this, next);
+                if (t != null) t.acOn = next ? 1 : 0;
+                toast("A/C → " + (next ? "ON" : "OFF"));
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.NIGHT_DIM: {
+                int nowPct = NagService.pulseScreenBrightnessPct(this);
+                int target = NagService.cabinSmart.toggleManualNightDim(nowPct);
+                NagService.pulseSetScreenBrightness(this, target);
+                toast(NagService.cabinSmart.isManualNightDim() ? "Night Dim → 5%" : ("Brightness → " + target + "%"));
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.WHEEL_HEAT:
+                onExtraSeatTap();
+                return;
+            case HomeTiles.LIVE_DASH:
+                startActivity(new Intent(this, LiveActivity.class));
+                return;
+            default:
+                break;
+        }
+    }
+
+    private void showHomeTilePicker(final int slot) {
+        final boolean driving = !isParkControlReady();
+        final String curId = LauncherStore.getHomeTile(this, slot, driving);
+        final java.util.List<HomeTiles.Item> opts = HomeTiles.optionsFor(driving);
+        final String[] labels = new String[opts.size()];
+        for (int i = 0; i < opts.size(); i++) {
+            HomeTiles.Item it = opts.get(i);
+            labels[i] = it.pickerLabel + (it.id.equals(curId) ? "  ✓" : "");
+        }
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
+                .setTitle("Pin Quick Tile " + (slot + 1) + (driving ? " (While Driving)" : " (In Park)"))
+                .setItems(labels, (d, which) -> {
+                    HomeTiles.Item picked = opts.get(which);
+                    LauncherStore.setHomeTile(this, slot, driving, picked.id);
+                    renderDynamicControls();
+                    toast("Slot " + (slot + 1) + (driving ? " (Driving)" : " (Park)") + " → " + picked.shortLabel);
+                })
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset Defaults", (d, w) -> {
+                    LauncherStore.resetHomeTiles(this, driving);
+                    renderDynamicControls();
+                    toast("Reset " + (driving ? "Driving" : "Park") + " tiles to defaults");
+                });
+        if (!driving && HomeTiles.WINDOWS.equals(curId)) {
+            b.setNeutralButton("Open Windows 100%", (d, w) -> onWinDynHold());
+        }
+        b.show();
+    }
+
+    private void onMirrorDynTap() {
+        PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+        if (!isParkControlReady()) {
+            boolean cur = t != null && t.defrostRear == 1;
+            boolean next = !cur;
+            NagService.pulseSetDefrostRear(this, next);
+            if (t != null) t.defrostRear = next ? 1 : 0;
+            renderDynamicControls();
+            toast("Rear & Mirror Defrost → " + (next ? "ON" : "OFF"));
+            return;
+        }
+        boolean folded = t != null && t.mirrorsFolded == 1;
+        boolean next = !folded;
+        NagService.pulseSetMirrorsFolded(this, next);
+        if (t != null) t.mirrorsFolded = next ? 1 : 0;
+        renderDynamicControls();
+        toast(next ? "Folding mirrors" : "Unfolding mirrors");
     }
 
     private boolean isShadeOpen() {
@@ -1664,6 +1854,23 @@ public class LauncherActivity extends Activity {
     private void renderDynamicControls() {
         long now = SystemClock.elapsedRealtime();
 
+        // 0. Transient TPMS Alert / Arrival Trip Summary Banner
+        if (alertBannerTv != null) {
+            if (NagService.pulseTpmsAlertBanner != null && now < NagService.pulseTpmsAlertUntilMs) {
+                alertBannerTv.setText("⚠ " + NagService.pulseTpmsAlertBanner);
+                alertBannerTv.setTextColor(0xFFFFFFFF);
+                alertBannerTv.setBackground(pillBg(0xFF991B1B, dp(10), 0xFFEF4444, dp(1)));
+                alertBannerTv.setVisibility(View.VISIBLE);
+            } else if (NagService.pulseArrivalSummary != null && now < NagService.pulseArrivalUntilMs) {
+                alertBannerTv.setText(NagService.pulseArrivalSummary);
+                alertBannerTv.setTextColor(BrandConfig.ACCENT);
+                alertBannerTv.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(10), BrandConfig.ACCENT, dp(1)));
+                alertBannerTv.setVisibility(View.VISIBLE);
+            } else {
+                alertBannerTv.setVisibility(View.GONE);
+            }
+        }
+
         // 1. Dynamic Seat Controls (Ventilation when warm/hot, Heating when cold)
         boolean heat = isSeatHeatMode();
         if (seatModeChip != null) {
@@ -1715,57 +1922,127 @@ public class LauncherActivity extends Activity {
         }
 
         boolean parkOk = isParkControlReady();
+        for (int i = 0; i < HomeTiles.SLOT_COUNT; i++) {
+            renderHomeTileSlot(i, homeTileBtns[i], parkOk, now, st);
+        }
+    }
 
-        // 3. Slot 2: Windows (in Park) <-> Adaptive Lights (while driving)
-        if (winDynBtn != null) {
-            winDynBtn.setEnabled(true);
-            winDynBtn.setClickable(true);
-            if (parkOk) {
-                winDynBtn.setCaption("Windows");
+    private void renderHomeTileSlot(int slot, IconTile btn, boolean parkOk, long now, PulseFeatures.Telemetry st) {
+        if (btn == null) return;
+        btn.setEnabled(true);
+        btn.setClickable(true);
+        btn.setDimmed(false);
+        String id = LauncherStore.getHomeTile(this, slot, !parkOk);
+        switch (id) {
+            case HomeTiles.WINDOWS: {
+                btn.setCaption("Windows");
                 boolean open = isWinOpen();
-                winDynBtn.set(open ? R.drawable.ic_window_open : R.drawable.ic_window_closed,
+                btn.set(open ? R.drawable.ic_window_open : R.drawable.ic_window_closed,
                         open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
                         0, 0, BrandConfig.ACCENT, open,
-                        open ? "Windows open, tap to close (hold for 100%)"
-                                : "Windows closed, tap to vent 10% (hold to open all)");
-                winDynBtn.setDimmed(false);
-            } else {
-                winDynBtn.setCaption("Adaptive");
-                boolean on = st != null && st.adaptiveLights == 1;
-                winDynBtn.set(R.drawable.ic_adaptive_lights, 0, 0, 0,
-                        BrandConfig.ACCENT, on,
-                        "Adaptive Lights " + (on ? "ON" : "OFF") + ", tap to toggle");
-                winDynBtn.setDimmed(false);
+                        open ? "Windows open, tap to close (hold to customize or 100%)"
+                                : "Windows closed, tap to vent 10% (hold to customize or 100%)");
+                return;
             }
-        }
-
-        // 4. Slot 3: Tailgate (in Park) <-> Hill Control / HDC (while driving)
-        if (tgDynBtn != null) {
-            tgDynBtn.setEnabled(true);
-            tgDynBtn.setClickable(true);
-            if (parkOk) {
-                tgDynBtn.setCaption("Tailgate");
+            case HomeTiles.MIRRORS: {
+                boolean folded = st != null && st.mirrorsFolded == 1;
+                btn.setCaption(folded ? "Unfold" : "Mirrors");
+                btn.set(R.drawable.ic_mirror, 0, 0, 0, BrandConfig.ACCENT, folded,
+                        folded ? "Mirrors folded, tap to unfold" : "Mirrors unfolded, tap to fold");
+                return;
+            }
+            case HomeTiles.TAILGATE: {
+                btn.setCaption("Tailgate");
                 if (now < tgMovingUntil) {
-                    tgDynBtn.set(R.drawable.ic_stop, 0, 0, 0,
-                            BrandConfig.WARN, true, "Stop tailgate");
-                    tgDynBtn.setDimmed(false);
+                    btn.set(R.drawable.ic_stop, 0, 0, 0, BrandConfig.WARN, true, "Stop tailgate");
                 } else {
                     boolean open = isTgOpen();
-                    tgDynBtn.set(open ? R.drawable.ic_tailgate_open : R.drawable.ic_tailgate_closed,
+                    btn.set(open ? R.drawable.ic_tailgate_open : R.drawable.ic_tailgate_closed,
                             open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
                             0, 0, BrandConfig.ACCENT, open,
                             open ? "Tailgate open, tap to close" : "Tailgate closed, tap to open");
-                    tgDynBtn.setDimmed(false);
                 }
-            } else {
-                tgMovingUntil = 0;
-                tgDynBtn.setCaption("Hill Ctrl");
-                boolean on = st != null && st.hillControl == 1;
-                tgDynBtn.set(R.drawable.ic_hill_control, 0, 0, 0,
-                        BrandConfig.ACCENT, on,
-                        "Hill Control " + (on ? "ON" : "OFF") + ", tap to toggle");
-                tgDynBtn.setDimmed(false);
+                return;
             }
+            case HomeTiles.CAR_WASH:
+                btn.setCaption("Car Wash");
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.ACCENT, false, "Car Wash Mode");
+                return;
+            case HomeTiles.PET_MODE:
+                btn.setCaption("Pet Mode");
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.GREEN, false, "Pet / Away Mode");
+                return;
+            case HomeTiles.VALET_MODE:
+                btn.setCaption("Valet");
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.WARN, false, "Valet Mode");
+                return;
+            case HomeTiles.SCREEN_CLEAN:
+                btn.setCaption("Clean");
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.ACCENT, false, "Screen Clean Mode");
+                return;
+            case HomeTiles.ADAPTIVE: {
+                boolean on = st != null && st.adaptiveLights == 1;
+                btn.setCaption("Adaptive");
+                btn.set(R.drawable.ic_adaptive_lights, 0, 0, 0, BrandConfig.ACCENT, on,
+                        "Adaptive Lights " + (on ? "ON" : "OFF"));
+                return;
+            }
+            case HomeTiles.REAR_DEF: {
+                boolean on = st != null && st.defrostRear == 1;
+                btn.setCaption("Rear Def");
+                btn.set(R.drawable.ic_defrost_rear, 0, 0, 0, BrandConfig.WARN, on,
+                        "Rear & Mirror Defrost " + (on ? "ON" : "OFF"));
+                return;
+            }
+            case HomeTiles.HILL_CTRL: {
+                tgMovingUntil = 0;
+                boolean on = st != null && st.hillControl == 1;
+                btn.setCaption("Hill Ctrl");
+                btn.set(R.drawable.ic_hill_control, 0, 0, 0, BrandConfig.ACCENT, on,
+                        "Hill Control " + (on ? "ON" : "OFF"));
+                return;
+            }
+            case HomeTiles.FRONT_DEF: {
+                boolean on = st != null && st.defrostFront == 1;
+                btn.setCaption("Front Def");
+                btn.set(R.drawable.ic_defrost_rear, 0, 0, 0, BrandConfig.WARN, on,
+                        "Front Defrost " + (on ? "ON" : "OFF"));
+                return;
+            }
+            case HomeTiles.RECIRC: {
+                boolean on = st != null && st.acCycleMode == 1;
+                btn.setCaption(on ? "Recirc" : "Fresh");
+                btn.set(R.drawable.ic_cool, 0, 0, 0, BrandConfig.ACCENT, on,
+                        on ? "Air Recirculate ON" : "Fresh Air ON");
+                return;
+            }
+            case HomeTiles.AC_POWER: {
+                boolean on = st != null && st.acOn == 1;
+                btn.setCaption("A/C");
+                btn.set(R.drawable.ic_power, 0, 0, 0, BrandConfig.GREEN, on,
+                        "Climate A/C " + (on ? "ON" : "OFF"));
+                return;
+            }
+            case HomeTiles.NIGHT_DIM: {
+                boolean on = NagService.cabinSmart.isManualNightDim();
+                btn.setCaption(on ? "Restore" : "Night 5%");
+                btn.set(R.drawable.ic_adaptive_lights, 0, 0, 0, BrandConfig.WARN, on,
+                        on ? "Restore screen brightness" : "Dim screen to 5%");
+                return;
+            }
+            case HomeTiles.WHEEL_HEAT: {
+                int w = NagService.wheelHeat;
+                boolean on = w == Seats.WHEEL_LOW || w == Seats.WHEEL_MED || w == Seats.WHEEL_HIGH;
+                btn.setCaption("Wheel");
+                btn.set(R.drawable.ic_steering, 0, 0, 0, BrandConfig.WARN, on,
+                        "Steering wheel heat " + (on ? "ON" : "OFF"));
+                return;
+            }
+            case HomeTiles.LIVE_DASH:
+            default:
+                btn.setCaption("Live");
+                btn.set(R.drawable.ic_hill_control, 0, 0, 0, BrandConfig.ACCENT, false, "Live Monitor / Dash");
+                return;
         }
     }
 
@@ -1922,7 +2199,7 @@ public class LauncherActivity extends Activity {
         LinearLayout hdr = new LinearLayout(this);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.addView(txt("Quick Climate & Wireless Pad", 19, BrandConfig.TEXT, true),
+        hdr.addView(txt("Quick Controls", 19, BrandConfig.TEXT, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         final TextView pmTv = txt("PM2.5 —", 13, BrandConfig.ACCENT_TEXT, true);
         hdr.addView(pmTv);
@@ -2014,6 +2291,56 @@ public class LauncherActivity extends Activity {
 
         final TextView btnPad = dlgChip("Wireless Charger Pad: —");
         box.addView(btnPad, new LinearLayout.LayoutParams(-1, -2));
+
+        // Row 5: Centre Screen Brightness (5%..100%)
+        TextView scHdr = txt("SCREEN BRIGHTNESS", 11, BrandConfig.SUB, true);
+        scHdr.setLetterSpacing(0.08f);
+        scHdr.setPadding(0, dp(14), 0, dp(6));
+        box.addView(scHdr);
+
+        LinearLayout brRow = new LinearLayout(this);
+        brRow.setOrientation(LinearLayout.HORIZONTAL);
+        brRow.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView brLbl = txt("Screen —", 13, BrandConfig.TEXT, true);
+        brRow.addView(brLbl, new LinearLayout.LayoutParams(dp(110), -2));
+        final SeekBar brSeek = new SeekBar(this);
+        brSeek.setMax(95); // 5..100%
+        int curBr = NagService.pulseScreenBrightnessPct(this);
+        if (curBr >= 5) {
+            brSeek.setProgress(curBr - 5);
+            brLbl.setText("Screen " + curBr + "%");
+        }
+        brSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                brLbl.setText("Screen " + (progress + 5) + "%");
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {
+                int p = sb.getProgress() + 5;
+                NagService.pulseSetScreenBrightness(LauncherActivity.this, p);
+            }
+        });
+        brRow.addView(brSeek, new LinearLayout.LayoutParams(0, -2, 1f));
+        final TextView nightDimBtn = dlgChip(NagService.cabinSmart.isManualNightDim()
+                ? ("Restore " + NagService.cabinSmart.priorManualPct() + "%")
+                : "Night 5%");
+        styleDlgChip(nightDimBtn, nightDimBtn.getText().toString(),
+                NagService.cabinSmart.isManualNightDim(), BrandConfig.WARN);
+        nightDimBtn.setOnClickListener(v -> {
+            int nowPct = brSeek.getProgress() + 5;
+            int target = NagService.cabinSmart.toggleManualNightDim(nowPct);
+            NagService.pulseSetScreenBrightness(LauncherActivity.this, target);
+            brSeek.setProgress(Math.max(0, Math.min(95, target - 5)));
+            brLbl.setText("Screen " + target + "%");
+            boolean dimmed = NagService.cabinSmart.isManualNightDim();
+            styleDlgChip(nightDimBtn,
+                    dimmed ? ("Restore " + NagService.cabinSmart.priorManualPct() + "%") : "Night 5%",
+                    dimmed, BrandConfig.WARN);
+        });
+        LinearLayout.LayoutParams ndLp = new LinearLayout.LayoutParams(-2, -2);
+        ndLp.leftMargin = dp(8);
+        brRow.addView(nightDimBtn, ndLp);
+        box.addView(brRow, new LinearLayout.LayoutParams(-1, -2));
 
         final Runnable syncDlg = () -> {
             PulseFeatures.Telemetry t = NagService.pulseTelemetry;

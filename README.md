@@ -2,13 +2,16 @@
 
 # BYD Pulse — A No-Frills Home Launcher & Cockpit Hub for BYD DiLink 5
 
-**BYD Pulse** (`au.m1ckyb.bydpulse`) is a **no-frills, driver-first home launcher** and in-car automation hub for BYD DiLink 5 head units (developed and road-tested on an Australian 2025 BYD Sealion 7, Android 11).
+**BYD Pulse** (`au.m1ckyb.bydpulse`) is a **no-frills, driver-first home launcher** and in-car automation hub for BYD DiLink 5 head units.
+
+> [!WARNING]
+> **Vehicle Compatibility — User Beware**: BYD Pulse has **only been tested on an Australian 2025 BYD Sealion 7** (DiLink 5, Android 11). It should work on other Sealion 7 models and regions, though minor differences may exist. **For any other BYD model, use at your own risk** — some controls or telemetry may not match or respond as expected. If you try it on another car, please attach an **About → Car Report** to an issue!
 
 ### What it does
 BYD's stock homescreen leaves a lot to be desired — too many taps to reach everyday controls, wasted screen space, and almost no live driving data at a glance. **BYD Pulse** replaces it with a single, clean, high-contrast dark cockpit screen that puts the things you actually use front and centre:
 - **Glanceable live car status**: Battery SoC %, live charging kW/ETA, BYD dash range alongside your **real-world range** calculated from your own trips, live power/regen meter, 4-wheel tyre pressures (TPMS), cabin/outside temps, and live PM2.5 air quality.
-- **One-tap everyday controls**: Seat cooling/heating & 3-level steering wheel heat, Quick Climate + 50W wireless charger modal, sunshade slider, context-aware Park-only controls (windows, tailgate, drive mode, mirrors, Towing Mode, Away Mode) that automatically swap to driving controls (Adaptive Lights, Hill Descent Control) once you shift out of Park, plus a customizable app dock and unified Android Auto / MediaSession / FM & DAB Radio player.
-- **Everything from [Nag Killer](https://github.com/jasoisjaso/byd-nag-killer) built in**: Automatic nag silencing on startup, 2-driver profiles, start-up seat/wheel/sunshade/regen/drive-mode automation, Live Monitor & instrument cluster dash dials, floating Mini Window, trip & charging logs, battery health calibration, and local backup/restore.
+- **One-tap everyday controls**: Seat cooling/heating & 3-level steering wheel heat, **Quick Controls** modal (A/C, defrost, 50W wireless charger & screen brightness), sunshade slider, context-aware Park-only controls (windows, tailgate, drive mode, mirrors, Towing Mode, Away Mode) that automatically swap to driving controls (Adaptive Lights, Hill Descent Control) once you shift out of Park, plus a customizable app dock and unified Android Auto / MediaSession / FM & DAB Radio player.
+- **Everything from [Nag Killer](https://github.com/jasoisjaso/byd-nag-killer) built in**: Automatic nag silencing on startup, 2-driver profiles, start-up seat/wheel/sunshade/regen/drive-mode automation, Live Monitor & instrument cluster dash dials, floating Mini Window, trip & charging logs, and battery health calibration.
 
 ### How it does it
 - **Zero root & zero `/system` changes**: BYD Pulse is a standard Android app. It never flashes, codes, or modifies the car's firmware or ECUs.
@@ -32,9 +35,9 @@ Designed for BYD's 1920×1080 landscape screen (with automatic portrait support 
 - **Top Status Bar**: Live clock/date (**24-hour time** by default, toggleable to 12-hour in Pulse Hub), **Away Mode** (Park-only), **Towing Mode** (Park-only), interactive **Drive Mode** pill (`Normal / Eco / Sport / Snow`, Park-only), **Regen** toggle (`Standard / High`), **12V** battery health, outside temperature, and **Driver Profile** switcher.
 - **Hero Telemetry, Real-World Range & Live PM2.5**:
   - Live SoC %, battery bar (or live charging banner with kW & ETA while plugged in), BYD dash range alongside your calculated **Real-World Range** (`434 km (~370 km)`), recent `kWh/100km` efficiency, `100%` full-charge estimate, speed/parked indicator, bidirectional power/regen meter, and top-down car 4-wheel TPMS (PSI).
-  - **Climate & Wireless Pad Tile**: Shows cabin L/R setpoints plus live **PM2.5 Air Quality** (`PM2.5 In X · Out Y`). Tap to open the **Quick Climate & Wireless Pad** modal.
-- **Quick Climate & 50W Wireless Phone Charger Modal**:
-  - One-tap toggles for **A/C On/Off**, **Front Defrost**, **Rear Defrost**, **Recirculate / Fresh Air**, **Fan Speed (`1–7`)**, **Airflow Direction** (`Face`, `F+Ft`, `Foot`, `Ft+D`, `Defrost`), and the **50W Wireless Phone Charger Pad (`ON / OFF`)** — plus a shortcut to BYD's full A/C screen.
+  - **Climate & Quick Controls Tile**: Shows cabin L/R setpoints plus live **PM2.5 Air Quality** (`PM2.5 In X · Out Y`). Tap to open the **Quick Controls** modal.
+- **Quick Controls Modal**:
+  - One-tap toggles for **A/C On/Off**, **Front Defrost**, **Rear Defrost**, **Recirculate / Fresh Air**, **Fan Speed (`1–7`)**, **Airflow Direction** (`Face`, `F+Ft`, `Foot`, `Ft+D`, `Defrost`), the **50W Wireless Phone Charger Pad (`ON / OFF`)**, and **Centre Screen Brightness (`5%–100%`)** — plus a shortcut to BYD's full A/C screen.
 - **Unified Multi-Source Media & BYD Radio Widget**:
   - Binds directly to BYD's `AndroidAutoService` (`car.permission.ANDROIDAUTO_APP`) for live **Android Auto** track title, artist, album art, and Play/Pause/Prev/Next controls.
   - Cycles through all active Android `MediaSession`s (Spotify, YouTube Music, Amazon Music, Bluetooth Audio, etc.) and connects to BYD's native `BydLocalMedia` (`MusicWidgetProvider` + `ProtocolService`) for **FM / AM / DAB Radio** display and controls.
@@ -54,6 +57,12 @@ Designed for BYD's 1920×1080 landscape screen (with automatic portrait support 
 - **Customizable App Dock & Drawer**: 6 pinnable dock slots (long-press any slot to assign an app) + searchable full-screen App Drawer + optional **"Who's Driving?"** shortcut.
 - **Survives DiLink Reboots**: Optional **Keep as Default Home on reboot** automatically re-applies BYD Pulse as the default Home launcher via local ADB (`cmd package set-home-activity`).
 
+<p align="center">
+  <img src="img/preview-launcher-v2.png" width="100%" alt="BYD Pulse Launcher v2 with Top-Down Car TPMS & Live Monitor Tile">
+  <br>
+  <em>Cockpit layout with top-down Vehicle & Tyre Pressure visualizer and Live Monitor tile</em>
+</p>
+
 ---
 
 ### 2. Live Monitor, Dash Dials & Floating Mini Window
@@ -62,6 +71,12 @@ Real-time driving gauges (powered by Nag Killer Live):
 - **Live on the Dash (Per-Driver)**: Performance-overhauled instrument cluster overlay (cached static layers, time-based easing, shared power read, frame stats in Car Report), linked to each driver profile so switching drivers automatically turns Live on the dash ON or OFF. Automatically sets BYD's instrument cluster navigation display to `Full` (with 30 s read-back confirmation), restores your previous setting when switched off, and includes an optional *"Open BYD navigation at start"* toggle (off by default).
 - **Battery Preheating on the Dash**: Displays an amber **"Battery warming"** indicator while the car preheats its battery before fast charging and turns white (**"Battery ready"**) for 2 minutes when done.
 - **Floating Mini Window**: Compact draggable overlay showing key live figures with adjustable transparency, "Home screen only" mode, automatic viewport clamping on screen rotation, and automatic hiding whenever you pull down BYD's top control panel (Wi-Fi / Bluetooth / brightness).
+
+<p align="center">
+  <img src="img/preview-live-screen.png" width="100%" alt="BYD Pulse Live Monitor Gauges">
+  <br>
+  <em>Full-screen Live Monitor with Speed, Power/Regen dials, AWD/TPMS readout, and drive energy breakdown</em>
+</p>
 
 ---
 
@@ -77,7 +92,7 @@ Real-time driving gauges (powered by Nag Killer Live):
 
 ### 4. Automated Start-Up Comfort, Nag Silencing & Driver Profiles
 - **Nag Silencing**: Automatically switches off selected nuisance alerts at each car start (Driver Monitoring / DMS — full or distraction-only, Lane Assist, Speed Limit Chime, Child Presence Detection, plus opt-in safety systems with explicit confirmation) and includes a floating Quick Button overlay.
-- **Driver Profiles**: Supports 2 drivers with per-driver seat/wheel/mode/Live-dash preferences, configurable startup picker timeout (`10 / 20 / 30 / 60 s`), and a dedicated **"Who's Driving?"** dock shortcut.
+- **Driver Profiles**: Supports 2 drivers with per-driver seat/wheel/mode preferences, configurable startup picker timeout (`10 / 20 / 30 / 60 s`), and a dedicated **"Who's Driving?"** dock shortcut.
 - **Auto Front/Rear Seats & Steering Wheel**: Off / Fan Low / Fan High / Heat Low / Heat High / **Auto** (by outside temperature), plus 3-level heated steering wheel and rear seat heaters where fitted.
 - **Dynamic Seatbelt / Occupancy Guard**: Optional **"Only when buckled"** toggle — skips empty passenger/rear seats at start, turns them **ON** when someone buckles in, and turns them **OFF** when they unbuckle.
 - **Sunshade Auto-Open & Open at Start**: Automatically opens the electric sunshade to your chosen `%` on startup (or below a temperature threshold), plus automatic single or side-by-side split-screen app launch and up to **two per-driver background apps** on startup.
@@ -108,11 +123,17 @@ Real-time driving gauges (powered by Nag Killer Live):
 ---
 
 ### 6. Pulse Hub: System, ADB Rescue, Local Backup & OTA
-Available in **Pulse → System**:
-- **Custom Home Launcher, 24-Hour Time & Steering-Wheel Key Mapping**: Toggle default-home persistence, switch between 24-hour (default) and 12-hour time across the app, and map steering-wheel buttons (short or long press) to BYD Pulse actions.
+Available in **System**:
+- **Custom Home Launcher & 24-Hour Time**: Toggle default-home persistence, switch between 24-hour (default) and 12-hour time across the app, choose dynamic Launcher Accent, switch between *Launcher + Nag Killer* and *Launcher Only* mode, or re-run the First-Start Setup Wizard.
 - **ADB Rescue & Keep Wi-Fi ON**: Integrates [BYD-ADB-Unlock](https://github.com/DottoreTozzi/BYD-ADB-Unlock) (MIT) to restore both standard (`adb_enabled`) and wireless ADB after reboots, plus **Keep Wi-Fi ON with CarPlay / Android Auto** via local ADB.
-- **Local Backup & Restore**: Saves all settings, dock pins, and trip/battery history locally (`bydpulse-backup.json`), plus full service-visit settings backup/restore (`SettingsBackup`).
+- **Local Backup & Restore**: Saves all settings, dock pins, driver profiles, and trip/battery history locally (`bydpulse-backup.json`) for easy restore after reinstalls, plus full service-visit settings backup/restore (`SettingsBackup`).
 - **In-Car OTA Updates**: Automatically checks [GitHub Releases](https://github.com/m1ckyb/BYDPulse/releases) and installs updates seamlessly via local ADB.
+
+<p align="center">
+  <img src="img/pulse-hub-system.png" width="100%" alt="BYD Pulse Hub — System Tab">
+  <br>
+  <em>Pulse Hub → System tab showing Custom Home Launcher, Steering-Wheel Key Mapping, Backup, and ADB Rescue</em>
+</p>
 
 ---
 

@@ -91,6 +91,24 @@
     <string name="unit_kwh_100km">"kWh/100km"</string>
     <string name="trips_record">"Record trips"</string>
     <string name="trips_record_sub">"From the car's own trip counter."</string>
+    <!-- #81 the three summaries under Record trips. reset_at: %1$s = day, %2$s = time; charge: %1$d %2$d = battery %% before/after, %3$s %4$s = day, time -->
+    <string name="trips_sum_start">"Since start"</string>
+    <string name="trips_sum_charge">"Since charge"</string>
+    <string name="trips_sum_life">"Long term"</string>
+    <string name="trips_sum_reset">"Reset"</string>
+    <string name="trips_sum_now">"This drive. Starts again at every car start."</string>
+    <string name="trips_sum_charge_from">"Charged %1$d%% → %2$d%%, counted from %3$s %4$s."</string>
+    <string name="trips_sum_charge_none">"No charge seen yet. A charge shows up from the battery %% at the next drive."</string>
+    <string name="trips_sum_life_note">"Recorded trips since %1$s. Since new: %2$s tab."</string>
+    <string name="trips_sum_life_none">"No trips recorded yet. Since new: %1$s tab."</string>
+    <string name="trips_sum_reset_at">"Counting since you reset it, %1$s %2$s."</string>
+    <string name="trips_sum_reset_title">"Reset %1$s?"</string>
+    <string name="trips_sum_reset_start">"Counts again from now. It also starts again by itself at every car start."</string>
+    <string name="trips_sum_reset_charge">"Counts again from now. It also starts again by itself after every charge."</string>
+    <string name="trips_sum_reset_life">"Counts again from now. Charges and car starts don\'t reset it, only this button."</string>
+    <string name="unit_kmh">"km/h"</string>
+    <!-- unit_mph: speed when the car shows miles (km/h would come out as "mi/h") -->
+    <string name="unit_mph">"mph"</string>
     <string name="on">"On"</string>
     <string name="off">"Off"</string>
     <string name="period_week">"Week"</string>
@@ -500,6 +518,17 @@
     <string name="main_dms_body">"What Keep off switches off. Distraction only leaves the tiredness warning on, and the dash shows no monitoring-off light."</string>
     <string name="main_dms_all_btn">"Everything"</string>
     <string name="main_dms_distraction_btn">"Distraction only"</string>
+    <string name="main_lane_keep_steering">"steering only"</string>
+    <string name="main_lane_body">"What Keep off switches off. Steering only sets the car's Assist Mode to Warning: you still get the lane warnings, but the car doesn't steer you back. The car goes back to Both at every start, so the app sets it again each time."</string>
+    <string name="main_lane_all_btn">"Completely"</string>
+    <string name="main_lane_steering_btn">"Steering only"</string>
+    <string name="main_lane_alert_btn">"Alert Mode"</string>
+    <string name="main_lane_alert_title">"Lane assist Alert Mode"</string>
+    <string name="main_lane_alert_body">"How the lane warning comes. The car keeps this after a restart, so the app only puts it back if it changes."</string>
+    <string name="main_lane_alert_leave">"As the car has it"</string>
+    <string name="main_lane_alert_audio">"Sound"</string>
+    <string name="main_lane_alert_vibration">"Vibration"</string>
+    <string name="main_lane_alert_both">"Both"</string>
     <!-- Child presence detection modes, as the car names them. -->
     <string name="main_cpd_delay">"Delay"</string>
     <string name="main_cpd_standard">"Standard"</string>
@@ -634,6 +663,7 @@
     <string name="live_mini_on">"Mini on"</string>
     <string name="live_ps_hint">"Tap the power dial for kW or PS"</string>
     <string name="live_dash_after1">"Shows after the first stretch"</string>
+    <string name="live_dash_motor">"Motor %1$s"</string>
     <string name="preheat_warming">"Battery warming"</string>
     <string name="preheat_ready">"Battery ready"</string>
     <string name="preheat_btn">"Preheat battery"</string>
@@ -1039,8 +1069,8 @@
     <string name="batt_keep_going">"Keep going"</string>
     <string name="batt_test_result">"Battery test result"</string>
     <!-- %1$s = date, %2$d = battery percent it started from, %3$s = kWh that went in,
-    %4$s = kWh a full battery holds, %5$d = percent of new -->
-    <string name="batt_test_result_body">"%1$s: from %2$d%% to 100%% the battery took %3$s kWh. A full battery is %4$s kWh, %5$d%% of new."</string>
+    %4$s = kWh a full battery holds, %5$s = percent of new, one decimal -->
+    <string name="batt_test_result_body">"%1$s: from %2$d%% to 100%% the battery took %3$s kWh. A full battery is %4$s kWh, %5$s%% of new."</string>
     <string name="batt_test_result_note">"If the charger showed how many kWh it delivered, type it in. The battery should have taken 80 to 95%% of it, and that goes on the report as an outside check."</string>
     <string name="batt_charger_kwh">"kWh the charger showed"</string>
     <!-- Grey hint inside the empty box. -->
@@ -1071,8 +1101,8 @@
     <!-- ===== Battery report box ===== -->
     <!-- %1$s = the error -->
     <string name="batt_report_failed">"Couldn't write the report: %1$s"</string>
-    <!-- %1$d = percent of new, %2$s = date -->
-    <string name="batt_report_tested">"Battery tested at %1$d%% of new on %2$s."</string>
+    <!-- %1$s = percent of new (one decimal), %2$s = date -->
+    <string name="batt_report_tested">"Battery tested at %1$s%% of new on %2$s."</string>
     <string name="batt_report_untested">"No battery test yet, so it only has your charging and trips. For a report worth showing a buyer, run the battery test first."</string>
     <!-- A web address follows each of these two lines. -->
     <string name="batt_report_open_wifi">"On a phone on the same Wi-Fi as the car, open:"</string>
@@ -1083,12 +1113,12 @@
     <string name="batt_report_saved">"Saved on the car as %1$s"</string>
 
     <!-- ===== Health scale (the line from 60 to 100%) ===== -->
-    <!-- Spoken by the screen reader. %1$d = this battery's health, %2$d = the warranty level -->
-    <string name="batt_scale_spoken">"Battery health %1$d percent. BYD's warranty level is %2$d percent."</string>
+    <!-- Spoken by the screen reader. %1$s = this battery's health (one decimal), %2$d = the warranty level -->
+    <string name="batt_scale_spoken">"Battery health %1$s percent. BYD's warranty level is %2$d percent."</string>
     <!-- Drawn under the warranty mark. Must stay short. %1$d = percent -->
     <string name="batt_scale_warranty">"Warranty %1$d%%"</string>
-    <!-- Drawn over this battery's spot on the line. Must stay short. %1$d = percent -->
-    <string name="batt_scale_yours">"Yours %1$d%%"</string>
+    <!-- Drawn over this battery's spot on the line. Must stay short. %1$s = percent, one decimal -->
+    <string name="batt_scale_yours">"Yours %1$s%%"</string>
 
     <!-- ##################### Floating buttons and the driver card ##################### -->
     <!-- ===== Driver button (floats over other apps) ===== -->
@@ -1171,6 +1201,8 @@
     <string name="pulse_park_windows">"Windows only move in Park"</string>
     <string name="pulse_park_tailgate">"The tailgate only moves in Park"</string>
     <string name="pulse_park_mode">"Drive mode only changes in Park"</string>
+    <string name="pulse_park_mirrors">"Mirrors only fold in Park"</string>
+    <string name="pulse_park_regen">"Regen only changes in Park"</string>
 
     <!-- ===== Background helper box (Start button) ===== -->
     <string name="svc_helper_installing">"Connected. Installing the background helper..."</string>
@@ -1243,4 +1275,47 @@
     <string name="live_12v_low">"12 V battery: low too often while driving, have it checked"</string>
     <string name="live_12v_very_low">"12 V battery: under 12 V while driving, have it checked"</string>
     <string name="live_12v_high">"12 V battery: 15 V or more while driving, have the charging checked"</string>
+    <string name="pure_share_drive">"Driving check"</string>
+    <string name="pure_share_drive_value">"Trip counter %1$s kWh against the battery figure going down %2$s kWh, after the test"</string>
+    <string name="batt_drive_waiting">"Driving check: %1$s of %2$s kWh driven so far"</string>
+    <string name="batt_drive_ended">"Driving check: charged before %1$s kWh were driven. Next test."</string>
+    <string name="batt_drive_ok">"Driving check agrees: trip counter %1$d%% of the battery figure (cars %2$d–%3$d%%)"</string>
+    <string name="batt_drive_low">"Driving check: trip counter %1$d%% of the battery figure, lower than cars (%2$d–%3$d%%)"</string>
+    <string name="batt_drive_high">"Driving check: trip counter %1$d%% of the battery figure, higher than cars (%2$d–%3$d%%)"</string>
+    <string name="batt_verify_code">"Report code %1$s: anyone can check it online (address in Battery report)"</string>
+    <string name="batt_checks_two">"✓ Checked two ways: the charger and the driving agree"</string>
+    <string name="batt_checks_one">"✓ Cross-checked against the charger"</string>
+    <string name="batt_checks_drive">"✓ Cross-checked against the driving"</string>
+    <string name="batt_checks_disagree">"A cross-check disagrees: see the right"</string>
+    <string name="live_dash_long">"Compare with long-term use"</string>
+    <string name="live_driver_left">"Driver sits on the left"</string>
+    <string name="live_dash_vs_long">"Compared with long-term"</string>
+    <string name="live_long">"Long-term use"</string>
+    <string name="batt_hybrid_head">"Not on plug-in hybrids"</string>
+    <string name="batt_hybrid_sub">"The test starts from 10%% or less, and a plug-in hybrid keeps about 20%% in reserve, so it never gets there without running out of fuel first. Your trips and charges are still logged."</string>
+    <string name="start_wifi_saved">"Join this Wi-Fi at start"</string>
+    <string name="start_wifi_saved_off">"Off"</string>
+    <string name="start_wifi_saved_note">"One minute after the car starts, Nag Killer switches Wi-Fi on and asks the car to join this saved network. It starts from the next car start. Android only shows an app the saved networks if it has location access, so picking one gives Nag Killer that. It never reads where you are or any password."</string>
+    <string name="start_wifi_saved_empty">"No saved networks found. Join the network once in the car's Wi-Fi settings, check Wi-Fi is on, then open this list again."</string>
+    <string name="start_wifi_saved_denied">"Couldn't get access to the saved networks. Check the background helper is set up, then try again."</string>
+    <!-- #50: phone follows the driver (test build). -->
+    <string name="main_phone">"Phone"</string>
+    <string name="main_phone_on">"Follows the driver"</string>
+    <string name="main_phone_off">"Off"</string>
+    <string name="main_phone_note">"Test build. In Park, the car's Bluetooth moves to the driver's phone when you switch driver and once at each start, and the other phone is disconnected. Both phones must be paired with the car."</string>
+    <string name="main_phone_switch">"Phone follows the driver"</string>
+    <string name="main_phone_switch_sub">"Only in Park. Calls on the other phone are cut."</string>
+    <string name="main_phone_none">"No phone"</string>
+    <string name="main_phone_unnamed">"Phone with no name"</string>
+    <string name="main_phone_asking">"Asking the car for its phones..."</string>
+    <string name="main_phone_pick_title">"%1$s's phone"</string>
+    <string name="main_phone_no_answer">"The car's phone service didn't answer. Try again in a moment."</string>
+    <string name="main_phone_no_phones">"The car doesn't list any phones. Pair the phone in the car's Bluetooth settings first."</string>
+    <!-- Sealion 5 boot hook (NagAccess), shown in Android's accessibility list -->
+    <string name="access_desc">"Starts Nag Killer after the screen restarts. Reads nothing on the screen."</string>
+    <!-- 0.10.23: anonymous car ID (About) -->
+    <string name="main_car_id_reset">"Anonymous ID"</string>
+    <string name="car_id_title">"Anonymous car ID"</string>
+    <string name="car_id_body">"Car reports carry this random ID, so reports from the same car count as one car. It isn't made from your VIN or anything else about the car or you. A new ID counts as a new car from then on."</string>
+    <string name="car_id_new">"Make a new ID"</string>
 </resources>

@@ -31,6 +31,25 @@ final class HelperScript {
     }
 
     /**
+     * Sealion 5 (D63, EGT3XC): the marker that tells the watchdog to keep the app's accessibility
+     * hook (NagAccess) in Android's list. Android binds it at boot, so it brings the app back after
+     * a full head-unit reboot that the watchdog itself doesn't live through. The watchdog does
+     * the list itself (BYD's force-stop removes it at every car off); this only says yes or no.
+     */
+    static String a11yWant(String dir, boolean on) {
+        String f = quote(dir + "/naglab_a11y.want");
+        return on ? ": > " + f : "rm -f " + f;
+    }
+
+    /** Android 11 gates saved-network names and selection behind location permission.
+     * No GPS API is used. Only run when the owner opens the saved-network picker (#74, Mitch's
+     * patch granted it at every helper setup; most owners never use it). */
+    static String savedWifiGrants(String pkg) {
+        return "pm grant " + quote(pkg) + " android.permission.ACCESS_FINE_LOCATION >/dev/null 2>&1; "
+                + "pm grant " + quote(pkg) + " android.permission.ACCESS_BACKGROUND_LOCATION >/dev/null 2>&1";
+    }
+
+    /**
      * Where the shell may write: /data/local/tmp on most cars, but on the Shark 6's SOC_260811_S
      * software SELinux refuses every write there, even from a PC (#22). Shared storage is the
      * fallback (the shell user is in sdcard_rw). Tried in order; prints the first folder a test

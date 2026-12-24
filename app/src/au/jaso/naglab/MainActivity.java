@@ -144,6 +144,7 @@ public class MainActivity extends Activity {
         Lang.apply(this);   // the words, in the car's language or the one picked in About
         NagService.loadDmsMode(this);
         Trips.use24Hour = NagService.isTime24h(this);
+        NagService.loadLaneMode(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
 
@@ -169,26 +170,47 @@ public class MainActivity extends Activity {
         for (PulseExtensions.Tab et : extraTabs) {
             content.addView(et.view(), new FrameLayout.LayoutParams(-1, -1));
         }
+        contentBox = content;
+        attachScrollArrowsRecursively(content);
+
+        LinearLayout rightWrap = new LinearLayout(this);
+        rightWrap.setOrientation(LinearLayout.VERTICAL);
+        sysSubBar = buildSystemSubBar();
+        rightWrap.addView(sysSubBar, new LinearLayout.LayoutParams(-1, -2));
+        rightWrap.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         LinearLayout outer = new LinearLayout(this);
         outer.setBackgroundColor(BG);
         if (portrait) {
             outer.setOrientation(LinearLayout.VERTICAL);
             outer.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, dp(68)));
-            content.setPadding(dp(24), dp(8), dp(24), dp(8));
-            outer.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+            rightWrap.setPadding(dp(24), dp(8), dp(24), dp(8));
+            outer.addView(rightWrap, new LinearLayout.LayoutParams(-1, 0, 1f));
             outer.addView(buildBottomBar(), new LinearLayout.LayoutParams(-1, dp(80)));
         } else {
             outer.setOrientation(LinearLayout.HORIZONTAL);
             outer.addView(buildMenu(), new LinearLayout.LayoutParams(dp(MENU_W), -1));
-            content.setPadding(dp(37), dp(24), dp(43), dp(8));
-            outer.addView(content, new LinearLayout.LayoutParams(0, -1, 1f));
+            rightWrap.setPadding(dp(37), dp(20), dp(43), dp(8));
+            outer.addView(rightWrap, new LinearLayout.LayoutParams(0, -1, 1f));
         }
         setContentView(outer);
-        showTab(getSharedPreferences(NagService.PREFS, MODE_PRIVATE).getInt(KEY_TAB, TAB_NAGS));
+        boolean showOnboarding = Onboarding.shouldAutoShow(
+                NagService.isOnboardingDone(this), NagService.hasExistingUserSetup(this));
+        if (!showOnboarding && !NagService.isOnboardingDone(this)) {
+            NagService.setOnboardingDone(this, true);
+        }
+        applyAppModeUi();
+        int startTab = getSharedPreferences(NagService.PREFS, MODE_PRIVATE).getInt(KEY_TAB, PulseExtensions.TAB_PULSE);
+        if (NagService.isLauncherOnly(this) && !PulseExtensions.isPulseTab(startTab)) {
+            startTab = PulseExtensions.TAB_PULSE;
+        }
+        showTab(startTab);
         boolean fromNotif = getIntent() != null && getIntent().getBooleanExtra(Updater.EXTRA_UPDATE_PROMPT, false);
         handle(getIntent());
         if (!fromNotif) checkUpdateOnStart();
+        if (showOnboarding) {
+            ui.post(() -> OnboardingSheet.show(MainActivity.this, this::applyAppModeUi));
+        }
     }
 
     // ---- The menu: Nags, Start-up, Trips, Charging, Health. Down the left with the car and the
@@ -204,6 +226,128 @@ public class MainActivity extends Activity {
     private LinearLayout[] entries;
     private Glyph[] glyphs;
     private TextView[] entryNames;
+
+    // Unified BYD Pulse main menu (6 items): Nags, Start-up, System (+ Telemetry & Battery Health
+    // sub-tabs), Controls (+ Comfort & Body, Cabin & Lights, Phone & Smart tabs), Trips, Charging.
+    private static final int[] PULSE_MENU_IDS = {
+            TAB_NAGS,
+            TAB_START,
+            PulseExtensions.TAB_PULSE_SYS,
+            PulseExtensions.TAB_PULSE,
+            TAB_TRIPS,
+            TAB_BATTERY
+    };
+    private static final int[] PULSE_MENU_GLYPHS = {
+            Glyph.NAGS, Glyph.START, Glyph.HEALTH, Glyph.START, Glyph.TRIPS, Glyph.CHARGING
+    };
+    private FrameLayout contentBox;
+    private LinearLayout pulseMenuBox, sysSubBar;
+    private TextView sysTabSystemBtn, sysTabTeleBtn, sysTabHealthBtn;
+    private ScrollView menuScroll;
+    private TextView menuArrowUp, menuArrowDown;
+    private final LinearLayout[] pulseEntries = new LinearLayout[PULSE_MENU_IDS.length];
+    private final Glyph[] pulseGlyphs = new Glyph[PULSE_MENU_IDS.length];
+    private final TextView[] pulseEntryNames = new TextView[PULSE_MENU_IDS.length];
+
+    private String pulseMenuLabel(int idx) {
+        if (idx == 0) return Words.t("main_tab_nags");
+        if (idx == 1) return Words.t("main_tab_startup");
+        if (idx == 2) return "System";
+        if (idx == 3) return "Controls";
+        if (idx == 4) return Words.t("main_tab_trips");
+        return Words.t("main_tab_charging");
+    }
+
+    private LinearLayout buildSystemSubBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(0, 0, 0, dp(12));
+        bar.setVisibility(View.GONE);
+        sysTabSystemBtn = text("System", 15, TEXT, true);
+        sysTabSystemBtn.setGravity(Gravity.CENTER);
+        sysTabSystemBtn.setSingleLine(true);
+        sysTabSystemBtn.setClickable(true);
+        sysTabSystemBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_SYS));
+        bar.addView(sysTabSystemBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        sysTabTeleBtn = text("Telemetry", 15, TEXT, true);
+        sysTabTeleBtn.setGravity(Gravity.CENTER);
+        sysTabTeleBtn.setSingleLine(true);
+        sysTabTeleBtn.setClickable(true);
+        sysTabTeleBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_TELE));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        tlp.leftMargin = dp(8);
+        bar.addView(sysTabTeleBtn, tlp);
+
+        sysTabHealthBtn = text("Battery Health", 15, TEXT, true);
+        sysTabHealthBtn.setGravity(Gravity.CENTER);
+        sysTabHealthBtn.setSingleLine(true);
+        sysTabHealthBtn.setClickable(true);
+        sysTabHealthBtn.setOnClickListener(v -> showTab(TAB_HEALTH));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        hlp.leftMargin = dp(8);
+        bar.addView(sysTabHealthBtn, hlp);
+        return bar;
+    }
+
+    /** Wraps every ScrollView inside a view hierarchy with auto-hiding Up / Down scroll arrows. */
+    private void attachScrollArrowsRecursively(android.view.View root) {
+        if (!(root instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup vg = (android.view.ViewGroup) root;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            android.view.View child = vg.getChildAt(i);
+            if (child instanceof ScrollView) {
+                ScrollView sv = (ScrollView) child;
+                android.view.ViewGroup.LayoutParams lp = sv.getLayoutParams();
+                vg.removeViewAt(i);
+                FrameLayout wrapped = wrapWithScrollArrows(sv);
+                vg.addView(wrapped, i, lp);
+            } else if (child instanceof android.view.ViewGroup) {
+                attachScrollArrowsRecursively(child);
+            }
+        }
+    }
+
+    private FrameLayout wrapWithScrollArrows(final ScrollView sv) {
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        final TextView up = makeScrollArrowPill("▲", () -> sv.smoothScrollBy(0, -dp(220)));
+        final TextView dn = makeScrollArrowPill("▼", () -> sv.smoothScrollBy(0, dp(220)));
+        FrameLayout.LayoutParams upLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        upLp.topMargin = dp(2);
+        wrap.addView(up, upLp);
+        FrameLayout.LayoutParams dnLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        dnLp.bottomMargin = dp(2);
+        wrap.addView(dn, dnLp);
+        final Runnable sync = () -> {
+            up.setVisibility(sv.canScrollVertically(-1) ? View.VISIBLE : View.GONE);
+            dn.setVisibility(sv.canScrollVertically(1) ? View.VISIBLE : View.GONE);
+        };
+        sv.setOnScrollChangeListener((v, sx, sy, ox, oy) -> sync.run());
+        sv.getViewTreeObserver().addOnGlobalLayoutListener(sync::run);
+        sv.post(sync);
+        return wrap;
+    }
+
+    private TextView makeScrollArrowPill(String symbol, final Runnable onTap) {
+        TextView arrow = text(symbol, 14, ACCENT, true);
+        arrow.setGravity(Gravity.CENTER);
+        GradientDrawable bg = round(0xE6141923, dp(12));
+        bg.setStroke(dp(1), BrandConfig.ACCENT_PRIMARY);
+        arrow.setBackground(bg);
+        arrow.setPadding(dp(20), dp(2), dp(20), dp(2));
+        arrow.setClickable(true);
+        arrow.setVisibility(View.GONE);
+        arrow.setOnClickListener(v -> onTap.run());
+        return arrow;
+    }
+
+    private View tabContainerView(View v) {
+        if (v != null && contentBox != null && v.getParent() instanceof View && v.getParent().getParent() == contentBox) {
+            return (View) v.getParent();
+        }
+        return v;
+    }
 
     private void initMenuModel() {
         int n = BASE_MENU.length + extraTabs.size();
@@ -225,6 +369,7 @@ public class MainActivity extends Activity {
     }
 
     private PulseExtensions.Tab extraTabById(int id) {
+        if (PulseExtensions.isPulseTab(id) && !extraTabs.isEmpty()) return extraTabs.get(0);
         for (PulseExtensions.Tab et : extraTabs) {
             if (et.id() == id) return et;
         }
@@ -237,14 +382,14 @@ public class MainActivity extends Activity {
             return new String[]{Words.t("main_tab_nags"), Words.t("main_tab_startup"), Words.t("main_tab_trips"),
                     Words.t("main_tab_charging"), Words.t("main_tab_health")}[i];
         }
-        return extraTabs.get(i - BASE_MENU.length).label();
+        return "← Back to Pulse";
     }
     private static final int MENU_W = 252;
     private BatteryScreen battery;
     private TripsScreen trips;
     private StartupScreen startup;
     private View nagsView, startView;
-    private int tab = TAB_NAGS;
+    private int tab = PulseExtensions.TAB_PULSE;
     /** The screen is upright (taller than wide). */
     boolean portrait;
 
@@ -621,7 +766,7 @@ public class MainActivity extends Activity {
 
     /** FEEL_ALL less drive mode on a car whose modes are numbered differently (CarModel.driveModes). */
     private static String[] feelKeys() {
-        return Trips.CAR.driveModes ? FEEL_ALL : java.util.Arrays.copyOfRange(FEEL_ALL, 1, FEEL_ALL.length);
+        return Trips.CAR.setsDriveMode ? FEEL_ALL : java.util.Arrays.copyOfRange(FEEL_ALL, 1, FEEL_ALL.length);
     }
 
     private static String[] feelWords(String key) {
@@ -659,6 +804,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(-1, -2);
         lp3.topMargin = dp(14);
         sh.body().addView(aboutSwitch(Words.t("main_temp"), Words.t("main_temp_sub"), temp[0], on -> temp[0] = on), lp3);
+        // #50: its own sheet (a phone per driver needs a picker each)
+        LinearLayout.LayoutParams lp4 = new LinearLayout.LayoutParams(-1, -2);
+        lp4.topMargin = dp(6);
+        sh.body().addView(linkRow(Words.t("main_phone"), text(Words.t(Drivers.phoneSync(this) ? "main_phone_on" : "main_phone_off"),
+                15, SUB, false), () -> {
+            sh.dismiss();
+            phoneSheet();
+        }), lp4);
         sh.button(Words.t("btn_cancel"), false, null);
         sh.button(Words.t("btn_save"), true, () -> {
             int colour = Drivers.colourIndex(this, Drivers.current(this));
@@ -667,6 +820,92 @@ public class MainActivity extends Activity {
             if (follow[0] != Drivers.ambientSync(this)) NagService.ambientFollow(this, follow[0], colour);
         });
         sh.show();
+    }
+
+    /** #50: the car's Bluetooth follows the driver. One switch, and each driver's phone picked
+     *  from the phones the car knows. Kept until Save. */
+    void phoneSheet() {
+        final Sheet sh = new Sheet(this, Words.t("main_phone"));
+        sh.note(Words.t("main_phone_note"));
+        final boolean[] on = {Drivers.phoneSync(this)};
+        final String[][] pick = new String[3][];   // [n] = {mac, name}, null = none
+        for (int n = 1; n <= 2; n++) {
+            String mac = Drivers.phoneMac(this, n);
+            pick[n] = mac == null ? null : new String[]{mac, Drivers.phoneName(this, n)};
+        }
+        sh.body().addView(aboutSwitch(Words.t("main_phone_switch"), Words.t("main_phone_switch_sub"), on[0],
+                v -> on[0] = v), new LinearLayout.LayoutParams(-1, -2));
+        for (int n = 1; n <= 2; n++) {
+            final int driverNum = n;
+            final TextView val = text(phoneWord(pick[n]), 15, SUB, false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(8);
+            sh.body().addView(linkRow(Drivers.name(this, n), val, () -> pickPhone(driverNum, pick, val)), lp);
+        }
+        sh.button(Words.t("btn_cancel"), false, null);
+        sh.button(Words.t("btn_save"), true, () -> {
+            for (int n = 1; n <= 2; n++) {
+                String was = Drivers.phoneMac(this, n), now = pick[n] == null ? null : pick[n][0];
+                if (was == null ? now == null : was.equals(now)) continue;
+                Drivers.setPhone(this, n, now, pick[n] == null ? null : pick[n][1]);
+                if (on[0] && Drivers.phoneSync(this)) NagService.phonePicked(this, n);
+            }
+            if (on[0] != Drivers.phoneSync(this)) NagService.phoneFollow(this, on[0]);
+        }).show();
+    }
+
+    private static String phoneWord(String[] p) {
+        if (p == null) return Words.t("main_phone_none");
+        return p[1] == null || p[1].isEmpty() ? Words.t("main_phone_unnamed") : p[1];
+    }
+
+    /** Asks the car which phones it knows (a few seconds), then offers them. */
+    private void pickPhone(final int n, final String[][] pick, final TextView val) {
+        android.widget.Toast.makeText(this, Words.t("main_phone_asking"), android.widget.Toast.LENGTH_SHORT).show();
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            PhoneClient pc = new PhoneClient(app);
+            final List<PhonePlan.Phone> phones;
+            try {
+                phones = pc.phones();
+            } finally {
+                pc.disconnect();
+            }
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                Sheet p = new Sheet(this, Words.f("main_phone_pick_title", Drivers.name(this, n)));
+                if (phones == null || phones.isEmpty()) {
+                    p.note(Words.t(phones == null ? "main_phone_no_answer" : "main_phone_no_phones"));
+                }
+                final List<String[]> opts = new ArrayList<>();
+                opts.add(null);
+                if (phones != null) for (PhonePlan.Phone ph : phones) opts.add(new String[]{ph.mac, ph.name});
+                // the saved phone stays on the list even if the car doesn't list it now
+                if (pick[n] != null) {
+                    boolean listed = false;
+                    for (String[] o : opts) if (o != null && PhonePlan.sameMac(o[0], pick[n][0])) listed = true;
+                    if (!listed) opts.add(pick[n]);
+                }
+                for (final String[] o : opts) {
+                    boolean chosen = o == null ? pick[n] == null : pick[n] != null && PhonePlan.sameMac(o[0], pick[n][0]);
+                    TextView t = text(phoneWord(o), 17, TEXT, true);
+                    t.setSingleLine(true);
+                    t.setGravity(Gravity.CENTER_VERTICAL);
+                    t.setPadding(dp(14), 0, dp(14), 0);
+                    t.setClickable(true);
+                    paintPick(t, chosen);
+                    t.setOnClickListener(v -> {
+                        pick[n] = o;
+                        val.setText(phoneWord(o));
+                        p.dismiss();
+                    });
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
+                    lp.topMargin = dp(6);
+                    p.body().addView(t, lp);
+                }
+                p.button(Words.t("btn_cancel"), false, null).show();
+            });
+        }, "phone-list").start();
     }
 
     void drivingFeelSheet() {
@@ -776,12 +1015,95 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    /** Landscape: brand, the car, the battery, the five pages, and About at the bottom. */
+    private LinearLayout pulseMenuEntry(final int idx, boolean stacked) {
+        LinearLayout e = new LinearLayout(this);
+        e.setGravity(stacked ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        e.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        if (!stacked) e.setPadding(dp(15), 0, dp(8), 0);
+        pulseGlyphs[idx] = new Glyph(this, PULSE_MENU_GLYPHS[idx]);
+        e.addView(pulseGlyphs[idx], new LinearLayout.LayoutParams(dp(24), dp(24)));
+        pulseEntryNames[idx] = text(pulseMenuLabel(idx), stacked ? 12 : 20, SUB, false);
+        pulseEntryNames[idx].setSingleLine(true);
+        pulseEntryNames[idx].setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (stacked) {
+            pulseEntryNames[idx].setPadding(dp(2), dp(5), dp(2), 0);
+            pulseEntryNames[idx].setGravity(Gravity.CENTER);
+        } else {
+            pulseEntryNames[idx].setPadding(dp(13), 0, 0, 0);
+        }
+        e.addView(pulseEntryNames[idx]);
+        e.setClickable(true);
+        e.setOnClickListener(v -> showTab(PULSE_MENU_IDS[idx]));
+        pulseEntries[idx] = e;
+        return e;
+    }
+
+    /** Hides or shows Nag Killer menu entries based on Launcher Only vs Launcher + Nag Killer mode. */
+    void applyAppModeUi() {
+        boolean launcherOnly = NagService.isLauncherOnly(this);
+        for (int i = 0; i < PULSE_MENU_IDS.length; i++) {
+            boolean nagItem = !PulseExtensions.isPulseTab(PULSE_MENU_IDS[i]);
+            if (pulseEntries[i] != null) {
+                pulseEntries[i].setVisibility(launcherOnly && nagItem ? View.GONE : View.VISIBLE);
+            }
+        }
+        if (launcherOnly && !PulseExtensions.isPulseTab(tab)) {
+            showTab(PulseExtensions.TAB_PULSE_SYS);
+        } else {
+            updateSystemSubBar();
+        }
+        if (menuScroll != null) menuScroll.post(this::updateMenuScrollArrows);
+    }
+
+    private void updateSystemSubBar() {
+        if (sysSubBar == null) return;
+        boolean launcherOnly = NagService.isLauncherOnly(this);
+        boolean inSysGroup = tab == PulseExtensions.TAB_PULSE_SYS
+                || tab == PulseExtensions.TAB_PULSE_TELE
+                || (!launcherOnly && tab == TAB_HEALTH);
+        sysSubBar.setVisibility(inSysGroup ? View.VISIBLE : View.GONE);
+        if (inSysGroup) {
+            paintPick(sysTabSystemBtn, tab == PulseExtensions.TAB_PULSE_SYS);
+            paintPick(sysTabTeleBtn, tab == PulseExtensions.TAB_PULSE_TELE);
+            if (sysTabHealthBtn != null) {
+                sysTabHealthBtn.setVisibility(launcherOnly ? View.GONE : View.VISIBLE);
+                paintPick(sysTabHealthBtn, tab == TAB_HEALTH);
+            }
+        }
+    }
+
+    private void updateMenuScrollArrows() {
+        if (menuScroll == null || menuArrowUp == null || menuArrowDown == null) return;
+        boolean canUp = menuScroll.canScrollVertically(-1);
+        boolean canDown = menuScroll.canScrollVertically(1);
+        menuArrowUp.setVisibility(canUp ? View.VISIBLE : View.GONE);
+        menuArrowDown.setVisibility(canDown ? View.VISIBLE : View.GONE);
+    }
+
+    private TextView buildScrollArrow(String symbol, final int deltaDp) {
+        TextView arrow = text(symbol, 14, ACCENT, true);
+        arrow.setGravity(Gravity.CENTER);
+        GradientDrawable bg = round(0xE6141923, dp(12));
+        bg.setStroke(dp(1), BrandConfig.ACCENT_PRIMARY);
+        arrow.setBackground(bg);
+        arrow.setPadding(dp(18), dp(2), dp(18), dp(2));
+        arrow.setClickable(true);
+        arrow.setVisibility(View.GONE);
+        arrow.setOnClickListener(v -> {
+            if (menuScroll != null) {
+                menuScroll.smoothScrollBy(0, dp(deltaDp));
+                menuScroll.postDelayed(this::updateMenuScrollArrows, 220);
+            }
+        });
+        return arrow;
+    }
+
+    /** Landscape: brand, the car, the battery, scrollable unified menu with Up/Down arrows, and About footer. */
     private View buildMenu() {
-        LinearLayout m = new LinearLayout(this);
-        m.setOrientation(LinearLayout.VERTICAL);
-        m.setPadding(dp(18), dp(18), dp(14), 0);
-        m.addView(brand(), new LinearLayout.LayoutParams(-1, dp(40)));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding(dp(18), dp(18), dp(14), dp(4));
+        head.addView(brand(), new LinearLayout.LayoutParams(-1, dp(40)));
 
         // The picture is a Sealion 7: on any other model (the Shark 6, discussion #57) there's
         // no car picture at all rather than the wrong car, and the battery moves up.
@@ -796,7 +1118,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(192), -2);
             cp.topMargin = dp(6);
             cp.gravity = Gravity.CENTER_HORIZONTAL;
-            m.addView(car, cp);
+            head.addView(car, cp);
         }
 
         // The battery now: the one thing worth seeing from every page. Tap = the Charging page.
@@ -827,19 +1149,37 @@ public class MainActivity extends Activity {
         bat.addView(menuBar, bp);
         bat.setClickable(true);
         bat.setOnClickListener(v -> showTab(TAB_BATTERY));
-        m.addView(bat, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(bat, new LinearLayout.LayoutParams(-1, -2));
 
-        for (int i = 0; i < menuIds.length; i++) {
-            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, dp(50));
-            if (i == 0) ep.topMargin = dp(10);
-            m.addView(entry(i, false), ep);
+        // Unified scrollable menu (Settings at top, then Controls, Telemetry, Nags, Start-up, Trips, Charging, Health)
+        pulseMenuBox = new LinearLayout(this);
+        pulseMenuBox.setOrientation(LinearLayout.VERTICAL);
+        pulseMenuBox.setPadding(dp(18), dp(6), dp(14), dp(26));
+        for (int i = 0; i < PULSE_MENU_IDS.length; i++) {
+            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, dp(48));
+            if (i > 0) ep.topMargin = dp(2);
+            pulseMenuBox.addView(pulseMenuEntry(i, false), ep);
         }
-        m.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
-        // #73: the warning, the coffee line and About used to sit at the end of the same column,
-        // so with the three-line "Debugging is off" showing on a 604 dp screen About went off
-        // the bottom and couldn't be reached (the column didn't scroll). Now they are a footer
-        // that is always there, and the part above scrolls if it ever runs out of room.
+        menuScroll = new ScrollView(this);
+        menuScroll.setVerticalScrollBarEnabled(false);
+        menuScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        menuScroll.addView(pulseMenuBox, new FrameLayout.LayoutParams(-1, -2));
+        menuScroll.setOnScrollChangeListener((v, scrollX, scrollY, oldX, oldY) -> updateMenuScrollArrows());
+        menuScroll.getViewTreeObserver().addOnGlobalLayoutListener(this::updateMenuScrollArrows);
+
+        FrameLayout menuWrap = new FrameLayout(this);
+        menuWrap.addView(menuScroll, new FrameLayout.LayoutParams(-1, -1));
+        menuArrowUp = buildScrollArrow("▲", -150);
+        FrameLayout.LayoutParams upLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        upLp.topMargin = dp(2);
+        menuWrap.addView(menuArrowUp, upLp);
+        menuArrowDown = buildScrollArrow("▼", 150);
+        FrameLayout.LayoutParams dnLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        dnLp.bottomMargin = dp(2);
+        menuWrap.addView(menuArrowDown, dnLp);
+
+        // #73: footer stays anchored at the bottom so About is always reachable.
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.VERTICAL);
         foot.setPadding(dp(18), 0, dp(14), dp(10));
@@ -853,14 +1193,10 @@ public class MainActivity extends Activity {
         foot.addView(ab, new LinearLayout.LayoutParams(-1, dp(40)));
         menuAbout = ab;
 
-        ScrollView top = new ScrollView(this);
-        top.setFillViewport(true);   // the spacer still pushes the footer down when there's room
-        top.setVerticalScrollBarEnabled(false);
-        top.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        top.addView(m, new FrameLayout.LayoutParams(-1, -2));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(top, new LinearLayout.LayoutParams(-1, 0, 1f));
+        col.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(menuWrap, new LinearLayout.LayoutParams(-1, 0, 1f));
         col.addView(foot, new LinearLayout.LayoutParams(-1, -2));
         return col;
     }
@@ -891,12 +1227,18 @@ public class MainActivity extends Activity {
     }
 
     private View buildBottomBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(dp(6), dp(4), dp(6), dp(8));
-        for (int i = 0; i < menuIds.length; i++) {
-            bar.addView(entry(i, true), new LinearLayout.LayoutParams(0, -1, 1f));
+        android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setFillViewport(true);
+        pulseMenuBox = new LinearLayout(this);
+        pulseMenuBox.setOrientation(LinearLayout.HORIZONTAL);
+        pulseMenuBox.setPadding(dp(6), dp(4), dp(6), dp(8));
+        for (int i = 0; i < PULSE_MENU_IDS.length; i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(86), -1);
+            pulseMenuBox.addView(pulseMenuEntry(i, true), lp);
         }
-        return bar;
+        hsv.addView(pulseMenuBox, new FrameLayout.LayoutParams(-2, -1));
+        return hsv;
     }
 
     private View tabView(int t) {
@@ -916,12 +1258,26 @@ public class MainActivity extends Activity {
     private void showTab(int which) {
         int before = tab;
         tab = which == TAB_TRIPS || which == TAB_BATTERY || which == TAB_HEALTH || which == TAB_START
-                || extraTabById(which) != null
-                ? which : TAB_NAGS;
+                || which == TAB_NAGS || PulseExtensions.isPulseTab(which) || extraTabById(which) != null
+                ? which : PulseExtensions.TAB_PULSE;
+        boolean inPulse = PulseExtensions.isPulseTab(tab);
+
         getSharedPreferences(NagService.PREFS, MODE_PRIVATE).edit().putInt(KEY_TAB, tab).apply();
-        for (int t : menuIds) tabView(t).setVisibility(t == tab ? View.VISIBLE : View.GONE);
+        View activeView = tabContainerView(tabView(tab));
+        for (int t : menuIds) {
+            View v = tabContainerView(tabView(t));
+            v.setVisibility(v == activeView ? View.VISIBLE : View.GONE);
+        }
+        if (inPulse) {
+            PulseExtensions.Tab et = extraTabById(tab);
+            if (et != null) {
+                int subIdx = tab == PulseExtensions.TAB_PULSE_TELE ? 1
+                        : tab == PulseExtensions.TAB_PULSE_SYS ? 2 : 0;
+                et.selectSubTab(subIdx);
+            }
+        }
         if (before != tab) {   // the new page settles in: a short rise and fade, never a hard cut
-            View in = tabView(tab);
+            View in = activeView;
             in.animate().cancel();
             in.setAlpha(0f);
             in.setTranslationY(dp(14));
@@ -932,18 +1288,25 @@ public class MainActivity extends Activity {
             PulseExtensions.Tab et = extraTabById(tab);
             if (et != null) et.onEnter();
         }
-        for (int i = 0; i < menuIds.length; i++) {
-            boolean on = menuIds[i] == tab;
-            entryNames[i].setTextColor(on ? ACCENT : SUB);
-            entryNames[i].setTypeface(Typeface.create(on ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
-            glyphs[i].setColor(on ? ACCENT : SUB);
-            GradientDrawable pill = on ? round(ACCENT_DEEP, dp(9)) : null;
-            if (pill != null) pill.setStroke(dp(1), BrandConfig.ACCENT_PRIMARY);
-            entries[i].setBackground(pill);
-            entries[i].setSelected(on);
-            entries[i].setContentDescription(on ? Words.f("main_tab_selected", menuName(i)) : menuName(i));
+        for (int i = 0; i < PULSE_MENU_IDS.length; i++) {
+            boolean on = PULSE_MENU_IDS[i] == tab
+                    || ((tab == TAB_HEALTH || tab == PulseExtensions.TAB_PULSE_TELE)
+                    && PULSE_MENU_IDS[i] == PulseExtensions.TAB_PULSE_SYS);
+            if (pulseEntryNames[i] != null) {
+                pulseEntryNames[i].setTextColor(on ? ACCENT : SUB);
+                pulseEntryNames[i].setTypeface(Typeface.create(on ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+            }
+            if (pulseGlyphs[i] != null) pulseGlyphs[i].setColor(on ? ACCENT : SUB);
+            if (pulseEntries[i] != null) {
+                GradientDrawable pill = on ? round(ACCENT_DEEP, dp(9)) : null;
+                if (pill != null) pill.setStroke(dp(1), BrandConfig.ACCENT_PRIMARY);
+                pulseEntries[i].setBackground(pill);
+                pulseEntries[i].setSelected(on);
+                pulseEntries[i].setContentDescription(on ? Words.f("main_tab_selected", pulseMenuLabel(i)) : pulseMenuLabel(i));
+            }
         }
-        NagService.pulseVisible = (tab == PulseExtensions.TAB_PULSE);
+        updateSystemSubBar();
+        NagService.pulseVisible = inPulse;
         boolean was = NagService.tripsVisible;
         NagService.tripsVisible = liveTab() && resumed;
         if (was != NagService.tripsVisible) NagService.sync(this);
@@ -992,6 +1355,56 @@ public class MainActivity extends Activity {
                     render();
                 })
                 .show();
+    }
+
+    /** The lane row's second line: the car's mode, then what Keep off does (#83). */
+    static String laneSub() {
+        int ln = NagService.lane;
+        String mode = ln == 1 ? Words.t("main_lane_warning") : ln == 2 ? Words.t("main_lane_prevent")
+                : ln == 3 ? Words.t("main_lane_both") : null;
+        String base = Nag.get(Nag.LANE).sub();
+        // Steering only: say so (the car's mode then reads Warning anyway). Completely: the line
+        // as before plus the arrow, so the longer languages still fit the upright screen.
+        if (NagService.laneMode == LaneMode.WARNING) return Words.f("main_dms_sub", base, Words.t("main_lane_keep_steering"));
+        return (mode != null ? Words.f("main_sub_mode", base, mode) : base) + " ›";
+    }
+
+    /** #83: switch lane assist off completely, or only its steering (Assist Mode Warning). */
+    private void laneModeSheet() {
+        int now = NagService.laneMode;
+        Runnable done = () -> {
+            subs.get(NagService.NAG_LANE).setText(laneSub());
+            render();
+        };
+        Sheet sh = new Sheet(this, NagService.label(NagService.NAG_LANE))
+                .text(Words.t("main_lane_body"))
+                .button(Words.t("main_lane_all_btn"), now == LaneMode.OFF, () -> {
+                    NagService.setLaneMode(this, LaneMode.OFF);
+                    done.run();
+                })
+                .button(Words.t("main_lane_steering_btn"), now == LaneMode.WARNING, () -> {
+                    NagService.setLaneMode(this, LaneMode.WARNING);
+                    done.run();
+                });
+        int a = NagService.alarm;
+        if (a >= 0 && a <= 2) {   // only cars that show the Alert Mode row answer this
+            sh.button(Words.t("main_lane_alert_btn"), false, this::laneAlertSheet);
+        }
+        sh.show();
+    }
+
+    /** #83: the Alert Mode under lane assist. The car keeps it after a restart; the app only
+     *  puts it back when it changes. */
+    private void laneAlertSheet() {
+        int want = NagService.laneAlert;
+        Sheet sh = new Sheet(this, Words.t("main_lane_alert_title")).text(Words.t("main_lane_alert_body"));
+        int[] vals = {LaneMode.ALERT_LEAVE, LaneMode.ALERT_AUDIO, LaneMode.ALERT_VIBRATION, LaneMode.ALERT_BOTH};
+        String[] names = {"main_lane_alert_leave", "main_lane_alert_audio", "main_lane_alert_vibration", "main_lane_alert_both"};
+        for (int i = 0; i < vals.length; i++) {
+            final int v = vals[i];
+            sh.button(Words.t(names[i]), want == v, () -> NagService.setLaneAlert(this, v));
+        }
+        sh.show();
     }
 
     private View buildNags() {
@@ -1161,6 +1574,12 @@ public class MainActivity extends Activity {
             s.setPadding(0, dp(10), dp(24), dp(10));
             s.setBackground(ripple());
             s.setOnClickListener(v -> dmsModeSheet());
+        }
+        if (NagService.NAG_LANE.equals(nag)) {
+            // #83: off completely, or steering only (warnings stay); plus the Alert Mode
+            s.setPadding(0, dp(10), dp(24), dp(10));
+            s.setBackground(ripple());
+            s.setOnClickListener(v -> laneModeSheet());
         }
         if (NagService.isSafety(nag)) {
             t.setOnChange(on -> {
@@ -1478,12 +1897,22 @@ public class MainActivity extends Activity {
         rp.topMargin = dp(10);
         sh.body().addView(pair, rp);
 
-        sh.note("Based on Nag Killer " + BrandConfig.NAG_KILLER_BASE + "\nFree and open source (MIT): " + REPO + "\nLogs: adb logcat -s NagLab:W" + CREDITS)
-                .button(Words.t("main_car_report"), false, this::runReport).button(Words.t("main_check_update"), false, this::checkUpdate)
+        sh.note("Based on Nag Killer " + BrandConfig.NAG_KILLER_BASE + "\nFree and open source (MIT): " + REPO + "\nLogs: adb logcat -s NagLab:W" + CREDITS);
+        if (D50fTest.here()) sh.button("Sealion 5 test", false, this::d50fSheet);
+        sh.button(Words.t("main_car_report"), false, this::runReport).button(Words.t("main_check_update"), false, this::checkUpdate)
                 .button(Words.t("lang_button"), false, this::languages)
                 .button(Words.t("btn_close"), true, null).show();
     }
 
+    /** About > Car report > Anonymous ID: the ID every car report carries (CarId), what it is, and a
+     *  new one on a tap. Cancel is the white button: a new ID counts as another car. */
+    private void carIdSheet() {
+        new Sheet(this, Words.t("car_id_title"))
+                .text(Words.t("car_id_body"))
+                .text(NagService.carId(this))
+                .button(Words.t("car_id_new"), false, () -> NagService.resetCarId(this))
+                .button(Words.t("btn_cancel"), true, null).show();
+    }
     /** Language: a list, one row per language. Each is written in its own language, so someone
      *  who can't read the current one still finds theirs; under it, its name in the language on
      *  screen now. A tick on the one in use. No flags: a language isn't a country (French is
@@ -1716,6 +2145,200 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ------------------------------------------------------------ Sealion 5 / D50F test (#63)
+    // Test build only, English only: one tester (kosmos5457) on one car. See D50fTest.
+
+    private void d50fSheet() {
+        String busy = D50fTest.busy ? (D50fTest.watchUntil > System.currentTimeMillis()
+                ? "\n\nThe switch test is running until " + new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                .format(new java.util.Date(D50fTest.watchUntil)) + "." : "\n\nSomething is still running, give it a moment.") : "";
+        new Sheet(this, "Sealion 5 test")
+                .text("For testing on the Sealion 5 only, with the car parked in P. Do them in this order:")
+                .steps("Read now: the app reads your switches two ways. Nothing is changed.",
+                        "Switch test: the app watches for 4 minutes while you flip switches in the car's own settings. Nothing is changed by the app.",
+                        "Try off once: one switch off, once, then the app reads it back. Child presence and lane keeping only work after the switch test. If the switch test is still running, Try off ends it first.",
+                        "Then About > Car report > Send it, and post the code.")
+                .note("Everything goes into the car report." + busy)
+                .button("Read now", false, this::d50fRead)
+                .button("Switch test", false, this::d50fWatchAsk)
+                .button("DMS off once", false, () -> d50fTryAsk(D50fPlan.DMS_SET))
+                .button("Lane mode", false, this::d50fLane)
+                .button("Child presence off once", false, () -> d50fTryAsk(new D50fPlan.Sw[]{D50fPlan.CPD}))
+                .button("Lane keeping off once", false, () -> d50fTryAsk(new D50fPlan.Sw[]{D50fPlan.ELKA}))
+                .button((D50fKeep.on(this) ? "Keep off at every start: ON" : "Keep off at every start: off"), false, this::d50fKeepAsk)
+                .button("Put warnings back", false, this::d50fBack)
+                .button(Words.t("btn_close"), true, null).show();
+    }
+
+    /** D63: lane assist. Try once finds out what a write does on this car; the choice is what
+     *  Keep off at every start then keeps. */
+    private void d50fLane() {
+        java.util.Map<Integer, Integer> proven = D50fKeep.laneProofs(this);
+        boolean off = proven.containsKey(D50fKeepPlan.LANE_OFF), warn = proven.containsKey(D50fKeepPlan.LANE_WARNING);
+        new Sheet(this, "Lane mode")
+                .text("Try once, parked in P: the app asks for Off or Warning one time and reads back what the car did. "
+                        + "First set lane assist to Both in the car's settings. Warning is proven on a Sealion 5, Off is not yet. Put warnings back sets it to Both again.")
+                .text("Then pick what to keep at every start. Proven on this car: Off " + (off ? "yes" : "not yet")
+                        + ", Warning only " + (warn ? "yes" : "not yet") + ". Picked: " + D50fKeep.choiceName(D50fKeep.lane(this)) + ".")
+                .button("Try Off once", false, () -> d50fLaneAsk(D50fKeepPlan.LANE_OFF))
+                .button("Try Warning once", false, () -> d50fLaneAsk(D50fKeepPlan.LANE_WARNING))
+                .button("Keep: Off", false, () -> d50fLanePick(D50fKeepPlan.LANE_OFF))
+                .button("Keep: Warning only", false, () -> d50fLanePick(D50fKeepPlan.LANE_WARNING))
+                .button("Keep: none", false, () -> d50fLanePick(D50fKeepPlan.LANE_LEAVE))
+                .button("Back", true, this::d50fSheet).show();
+    }
+
+    private void d50fLanePick(int target) {
+        D50fKeep.setLane(getApplicationContext(), target);
+        d50fLane();
+    }
+
+    private void d50fLaneAsk(final int target) {
+        String what = target == D50fKeepPlan.LANE_OFF ? "Off" : "Warning";
+        new Sheet(this, "Try once")
+                .text("The app asks the car for lane assist " + what + " one time, then reads it back after 3 seconds.")
+                .note("This is a safety feature, and the car may end up in a different mode than asked. Only try this parked, "
+                        + "and check the car's settings afterwards.")
+                .button(Words.t("btn_cancel"), false, null)
+                .button("I'm parked, try it", true, () -> d50fLaneTry(target)).show();
+    }
+
+    private void d50fLaneTry(int target) {
+        android.widget.Toast.makeText(this, D50fTest.watchThread != null ? "Ending the switch test, then trying, about 20 seconds..."
+                : "Trying, about 5 seconds...", android.widget.Toast.LENGTH_LONG).show();
+        boolean started = D50fTest.tryLane(getApplicationContext(), target, new D50fTest.Progress() {
+            @Override
+            public void step(String s) {
+            }
+
+            @Override
+            public void done(String result) {
+                ui.post(() -> d50fText("Result", result + "\n\nNow check the car's own settings, then make the car report."));
+            }
+        });
+        if (!started) android.widget.Toast.makeText(this, "Something is still running, try again in a moment",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    /** D63: keep the switches Try off once proved off, off at every start. */
+    private void d50fKeepAsk() {
+        final android.content.Context c = getApplicationContext();
+        if (D50fKeep.on(c)) {
+            D50fKeep.set(c, false);
+            d50fText("Keep off at every start", "Off. The app won't change anything at the next start.");
+            return;
+        }
+        java.util.Map<String, D50fKeepPlan.Proof> p = D50fKeep.proofs(c);
+        final int lane = D50fKeep.lane(c);
+        boolean laneProven = D50fKeep.laneProofs(c).containsKey(lane);
+        if (p.isEmpty() && !laneProven) {
+            d50fText("Keep off at every start", "Nothing to keep off yet. Use the Try off once buttons first, parked: only switches that read back off on this car are kept off.");
+            return;
+        }
+        StringBuilder names = new StringBuilder();
+        for (D50fPlan.Sw s : D50fPlan.ALL) if (p.containsKey(s.key)) names.append("\n- ").append(s.label);
+        if (laneProven) names.append("\n- Lane assist: ").append(D50fKeep.choiceName(lane));
+        new Sheet(this, "Keep off at every start")
+                .text("At every start the app sets these again, the way Try once did on this car:" + names)
+                .note("Only while parked, and each one is read back. Put warnings back turns this off. Everything goes into the car report.")
+                .button("Turn it on", true, () -> {
+                    D50fKeep.set(c, true);
+                    NagService.sync(c);
+                    d50fText("Keep off at every start", "On. Turn the car off and on again, wait a minute in P, then check the car's settings and send a car report.");
+                })
+                .button("Back", false, this::d50fSheet).show();
+    }
+
+    private void d50fText(String title, String body) {
+        if (isFinishing() || isDestroyed()) return;
+        TextView t = new TextView(this);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextSize(13);
+        t.setTextColor(TEXT);
+        t.setTextIsSelectable(true);
+        t.setText(body);
+        new Sheet(this, title).view(t).button("Back", false, this::d50fSheet)
+                .button(Words.t("btn_close"), true, null).show();
+    }
+
+    private void d50fRead() {
+        android.widget.Toast.makeText(this, "Reading, about 10 seconds...", android.widget.Toast.LENGTH_SHORT).show();
+        final android.content.Context c = getApplicationContext();
+        new Thread(() -> {
+            String r;
+            try {
+                r = D50fTest.readNow(c, true);
+            } catch (Throwable t) {
+                r = "read failed: " + t;
+            }
+            D50fTest.log(c, "read now:\n" + r);
+            final String body = r;
+            ui.post(() -> d50fText("What the app reads", body));
+        }, "d50f-read").start();
+    }
+
+    private void d50fWatchAsk() {
+        new Sheet(this, "Switch test")
+                .text("Tap Start, then go to the car's settings and do this, waiting about 10 seconds after each tap:")
+                .steps("Cabin Perception: Fatigue Driving Warning off, wait, back on.",
+                        "Distraction Driving Warning off, wait, back on.",
+                        "Voice Broadcast Reminder on, wait, back off.",
+                        "Driver Monitoring System off, wait. Note what the other three did. Then back on (and the others, if they went off).",
+                        "Child Presence Detection: Off, wait, Delay, wait, On.",
+                        "ADAS > Safety Assist: Emergency Lane Keeping Assist off, wait, back on.")
+                .note("It takes about 3 minutes; the app watches for 4. Then come back and make the car report. If you do anything in a different order, just write down what you did and roughly when.")
+                .button(Words.t("btn_cancel"), false, null)
+                .button("Start", true, () -> {
+                    boolean ok = D50fTest.startWatch(getApplicationContext());
+                    android.widget.Toast.makeText(this, ok ? "Switch test running for 4 minutes: go to the car's settings now"
+                            : "Something is still running, try again in a moment", android.widget.Toast.LENGTH_LONG).show();
+                }).show();
+    }
+
+    private void d50fTryAsk(final D50fPlan.Sw[] set) {
+        boolean safety = set.length == 1 && (set[0] == D50fPlan.CPD || set[0] == D50fPlan.ELKA);
+        String what = set.length > 1 ? "Driver monitoring (fatigue, distraction, then the main switch)" : set[0].label;
+        new Sheet(this, "Try off once")
+                .text(what + " gets switched off once, then the app reads it back for 6 seconds.")
+                .note((safety ? "This is a safety feature. Only try this parked, and switch it back on in the car's settings if you want it. "
+                        : "") + "It only does this parked, in P. The car may switch it back on at the next start; that's expected.")
+                .button(Words.t("btn_cancel"), false, null)
+                .button("I'm parked, try it", true, () -> d50fTry(set)).show();
+    }
+
+    private void d50fTry(D50fPlan.Sw[] set) {
+        final android.content.Context c = getApplicationContext();
+        android.widget.Toast.makeText(this, D50fTest.watchThread != null ? "Ending the switch test, then trying, about 20 seconds..."
+                : "Trying, about 10 seconds...", android.widget.Toast.LENGTH_LONG).show();
+        boolean started = D50fTest.tryOff(c, set, true, new D50fTest.Progress() {
+            @Override
+            public void step(String s) {
+            }
+
+            @Override
+            public void done(String result) {
+                ui.post(() -> d50fText("Result", result + "\n\nNow check the car's own settings, then make the car report."));
+            }
+        });
+        if (!started) android.widget.Toast.makeText(this, "Something is still running, try again in a moment",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    private void d50fBack() {
+        boolean started = D50fTest.putBack(getApplicationContext(), new D50fTest.Progress() {
+            @Override
+            public void step(String s) {
+            }
+
+            @Override
+            public void done(String result) {
+                ui.post(() -> d50fText("Put back", result));
+            }
+        });
+        if (!started) android.widget.Toast.makeText(this, "Something is still running, try again in a moment",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
     /** Credit lines the licences of bundled pictures ask for (empty when none is bundled). */
     static final String CREDITS = "\nCar picture: adapted from a photo by M 93, Wikimedia Commons, CC BY-SA 3.0 DE.";
 
@@ -1743,7 +2366,9 @@ public class MainActivity extends Activity {
                 final String full = r.length > 2 ? r[2] : r[0];
                 Sheet sh = new Sheet(this, Words.t("main_car_report"));
                 sh.body().addView(dailySwitch(), new LinearLayout.LayoutParams(-1, -2));
-                sh.view(t).button(Words.t("btn_close"), false, null)
+                // the anonymous car ID the report carries, and a new one (About had no room left)
+                sh.view(t).button(Words.t("main_car_id_reset"), false, this::carIdSheet)
+                        .button(Words.t("btn_close"), false, null)
                         .button(Words.t("main_report_send"), true, () -> confirmSendReport(full)).show();
             });
         }, "naglab-report").start();
@@ -2079,11 +2704,8 @@ public class MainActivity extends Activity {
                 kept.add(NagService.label(n));
             }
         }
-        int ln = NagService.lane;
-        String mode = ln == 1 ? Words.t("main_lane_warning") : ln == 2 ? Words.t("main_lane_prevent")
-                : ln == 3 ? Words.t("main_lane_both") : null;
-        String laneSub = Nag.get(Nag.LANE).sub(), cpdSub = Nag.get(Nag.CPD).sub();
-        subs.get(NagService.NAG_LANE).setText(mode != null ? Words.f("main_sub_mode", laneSub, mode) : laneSub);
+        String cpdSub = Nag.get(Nag.CPD).sub();
+        subs.get(NagService.NAG_LANE).setText(laneSub());
         subs.get(NagService.NAG_CPD).setText(NagService.cpd == 1 ? Words.f("main_sub_mode", cpdSub,
                 NagService.cpdRaw == AdasClient.CPD_DELAY ? Words.t("main_cpd_delay") : Words.t("main_cpd_standard")) : cpdSub);
 

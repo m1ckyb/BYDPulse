@@ -28,7 +28,9 @@ import java.util.regex.Pattern;
  * and the app's own state. Read-only: it never writes to the car.
  *
  * Saved to /sdcard/Android/data/au.jaso.naglab/files/car-report.txt (adb pull) and shown on
- * screen. No VIN, serial numbers, MAC addresses or phone names go in it.
+ * screen. No VIN, serial numbers, MAC addresses or phone names go in it; for #50 the phone section
+ * names each paired phone by its role ("driver 1's phone", "other phone 1") and the last 4 of
+ * its address.
  */
 final class CarReport {
     static final String FILE = "car-report.txt";
@@ -101,9 +103,19 @@ final class CarReport {
         // for goes by BYD's own software version: say both. The battery is what that model was
         // sold with, not the size the app works with: on a car sold with two, that one is only
         // settled once the Charging or Health page has been opened.
-        String fw = CarModel.firmware();
-        top.append("car      taken for a ").append(Trips.CAR.name).append(" (battery new: ").append(Trips.CAR.sizes())
-                .append(" kWh), BYD software ").append(fw.isEmpty() ? "not given" : fw).append('\n');
+        String fw = bydSoftware();
+        boolean classic = D50fProbe.looksLikeClassicSdk();
+        if (classic) {
+            top.append("car      NOT the Sealion 7 family: BYD classic SDK head unit (").append(Build.MODEL)
+                    .append("), BYD software ").append(fw.isEmpty() ? "not given" : fw).append('\n');
+        } else {
+            top.append("car      taken for a ").append(Trips.CAR.name).append(" (battery new: ").append(Trips.CAR.sizes())
+                    .append(" kWh), BYD software ").append(fw.isEmpty() ? "not given" : fw).append('\n');
+        }
+        // 0.10.23: which reports are one car (random, CarId), and the last BYD software update seen
+        top.append(CarId.line(NagService.carId(c))).append('\n');
+        String change = c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getString(CarId.KEY_CHANGE, null);
+        top.append("software ").append(change == null ? "no BYD software change seen (looked for since 0.10.23)" : change).append('\n');
         top.append("android  ").append(Build.VERSION.RELEASE).append(" (API ")
                 .append(Build.VERSION.SDK_INT).append("), patch ")
                 .append(Build.VERSION.SECURITY_PATCH).append('\n');
@@ -116,6 +128,15 @@ final class CarReport {
         // Driver profiles: counts only, never names (the report gets shared).
         top.append("drivers  ").append(Drivers.count(c)).append(", driving: ")
                 .append(Drivers.current(c)).append('\n');
+
+        // D63: can this D50F have seat memory? This high up so the collector's limit can't cut it.
+        if (classic) {
+            try {
+                top.append('\n').append(D50fSeats.report(c));
+            } catch (Throwable t) {
+                top.append("\nSeats on this car (D50F) failed: ").append(t).append('\n');
+            }
+        }
 
         Codes codes = Codes.get();
         top.append("\nCommand numbers: ").append("car".equals(codes.source)
@@ -211,6 +232,7 @@ final class CarReport {
             // The 12 V check (TwelveVolt): what it has seen while driving (whole volts only).
             top.append(String.format(Locale.US, "  %-40s %s%n", "12 V check",
                     NagService.twelve(c).line(System.currentTimeMillis())));
+            top.append(String.format(Locale.US, "  %-40s %s%n", "", NagService.twelveReads()));
             // ...and whether Android itself sees a supply voltage (it may be the head unit's own
             // feed, or nothing): would give the decimals if it's the 12 V line.
             top.append("  power supply, as Android sees it (12 V check)\n");
@@ -231,6 +253,9 @@ final class CarReport {
             top.append(String.format(Locale.US, "  %-40s %s / %s%n", "battery kWh: getEvRemaining/getRemaining",
                     Float.isNaN(bk[0]) ? "no answer" : String.valueOf(bk[0]),
                     Float.isNaN(bk[1]) ? "no answer" : String.valueOf(bk[1])));
+            // The battery test's driving check compares these two; each car's figure here is how
+            // the range it's judged against gets narrowed (Trips.DRIVE_LO/HI, provisional).
+            top.append(String.format(Locale.US, "  %-40s %s%n", "trip counter vs battery (30 days)", counterVsBattery(c)));
             int[] fu = adas.fuelRaw();
             top.append(String.format(Locale.US, "  %-40s %s / %s / %s%n", "fuel: range km/percent/with battery km",
                     ans(fu[0]), ans(fu[1]), ans(fu[2])));
@@ -249,6 +274,41 @@ final class CarReport {
                 .append(NagService.dms).append('/').append(NagService.fatigue).append('/')
                 .append(NagService.attention).append(NagService.connected ? "" : "  (not connected)")
                 .append('\n');
+        // #50: phone follows the driver. The counts, then what each switch logged: phones by role
+        // and the last 4 of the address, never their names.
+        {
+            EventLog.drop(c.getFilesDir(), PhoneFollow.OLD_LOG);   // exp20's lines named the phones
+            PhoneClient pc = new PhoneClient(c);
+            String miss = pc.missing();
+            String svc;
+            if (miss != null) {
+                svc = miss;
+            } else {
+                java.util.List<PhonePlan.Phone> ph = pc.phones();
+                int online = 0, fav = 0;
+                if (ph != null) for (PhonePlan.Phone p : ph) {
+                    if (p.online) online++;
+                    if (p.favourite) fav++;
+                }
+                boolean said = pc.onlineKnown();   // false: the car didn't say who is connected (not "0 connected")
+                svc = ph == null ? "no answer" : ph.size() + " phones, " + (said ? String.valueOf(online) : "?") + " connected, " + fav + " favourite";
+                if (ph != null) for (int n = 1; n <= 2; n++) {
+                    String mac = Drivers.phoneMac(c, n);
+                    if (mac == null) continue;
+                    PhonePlan.Plan plan = PhonePlan.plan(ph, mac, said);
+                    svc += "; driver " + n + ": " + plan.step;
+                }
+            }
+            pc.disconnect();
+            top.append(String.format(Locale.US, "  %-40s %s, picked %s/%s; car: %s%n", "phone follows the driver (#50)",
+                    Drivers.phoneSync(c) ? "on" : "off", Drivers.phoneMac(c, 1) != null ? "yes" : "no",
+                    Drivers.phoneMac(c, 2) != null ? "yes" : "no", svc));
+            String looks = EventLog.tail(c.getFilesDir(), 80, PhoneFollow.LOG, true);
+            if (!looks.isEmpty()) {
+                top.append("  phone switches, every paired phone at 0, 8 and 20 s, newest last:\n");
+                for (String l : looks.split("\n")) top.append("    ").append(l).append('\n');
+            }
+        }
         top.append("  DMS keep off switches off                ")
                 .append(NagService.dmsMode == DmsMode.DISTRACTION ? "distraction only (1/1/0)" : "everything (0/0/0)")
                 .append('\n');
@@ -269,6 +329,16 @@ final class CarReport {
                 ans(nav), navWord.isEmpty() ? "" : " (" + navWord + ")"));
         // #53: on two EU cars the picture only shows once BYD's navigation has been opened.
         top.append(String.format(Locale.US, "  %-40s %s%n", "dash: BYD navigation app", NagService.bydNavState(c)));
+        // #53: Keep Wi-Fi after a night parked. Whether the head unit slept with the app running
+        // (it then wakes with last drive's memory), and what Keep Wi-Fi remembers right now.
+        long el = SystemClock.elapsedRealtime(), up = SystemClock.uptimeMillis();
+        top.append(String.format(Locale.US, "  %-40s %s on, %s awake, app up %s%n", "head unit",
+                SleepGap.span(el), SleepGap.span(up), SleepGap.span(el - NagService.startedAt)));
+        top.append(String.format(Locale.US, "  %-40s %s%n", "head unit sleeps with the app running",
+                NagService.sleeps.line(el)));
+        String ws = NagService.wifiStateLine();
+        top.append(String.format(Locale.US, "  %-40s %s%s%n", "Keep Wi-Fi on",
+                NagService.keepWifiOn(c) ? "on" : "off", ws == null ? "" : ": " + ws));
         synchronized (NagService.wifiNotes) {
             if (!NagService.wifiNotes.isEmpty()) {
                 top.append("  Keep Wi-Fi on, last looks:\n");
@@ -280,6 +350,11 @@ final class CarReport {
         StringBuilder kept = new StringBuilder();
         for (String n : NagService.NAGS) if (NagService.killed(c, n)) kept.append(n).append(' ');
         top.append("  kept off       ").append(kept.length() == 0 ? "nothing" : kept.toString().trim()).append('\n');
+        // #83: what lane Keep off does, and the Alert Mode (read 0 Vibration, 1 Audio, 2 Both)
+        top.append("  lane keep off  ").append(NagService.laneMode == LaneMode.WARNING ? "steering only (Warning)" : "completely")
+                .append(", mode read ").append(ans(NagService.lane)).append(", alert read ").append(ans(NagService.alarm))
+                .append(", alert wanted ").append(NagService.laneAlert == LaneMode.ALERT_LEAVE ? "car's own" : String.valueOf(NagService.laneAlert))
+                .append('\n');
         top.append("  service        ").append(NagService.running ? "running" : "not running").append('\n');
         top.append("  helper         ").append(HelperPing.isAlive(c) ? "alive" : "not seen").append('\n');
         String helperErr = c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getString(HelperSetup.KEY_LAST_ERROR, null);
@@ -290,6 +365,16 @@ final class CarReport {
         String listeners = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
         top.append("  revive grant   ").append(listeners != null && listeners.contains(c.getPackageName())
                 ? "yes" : "no").append('\n');
+        if (D50fTest.here()) {
+            // D63: the Sealion 5's boot hook. "in list" = Android binds it at the next boot.
+            String a11y = Settings.Secure.getString(c.getContentResolver(), "enabled_accessibility_services");
+            boolean in = a11y != null && (a11y.contains(c.getPackageName() + "/.NagAccess")
+                    || a11y.contains(c.getPackageName() + "/" + c.getPackageName() + ".NagAccess"));
+            top.append("  boot hook      ").append(in ? "in Android's list" : "not in the list")
+                    .append(", accessibility ").append(Settings.Secure.getInt(c.getContentResolver(),
+                            "accessibility_enabled", 0) == 1 ? "on" : "off").append('\n');
+        }
+        helperShell(c, top);
         String first = NagService.openPick(c, true), second = NagService.openPick(c, false),
                 media = NagService.openMediaPick(c);
         top.append("  open at start  ").append(!NagService.openOn(c) ? "off"
@@ -331,7 +416,7 @@ final class CarReport {
                         .getInt(NagService.KEY_HOT_MASK, 0)).append("\n");
 
         if (crash != null) rest.append("\nLast crash:\n").append(crash);
-        String events = EventLog.tail(c.getFilesDir(), 40);
+        String events = EventLog.tail(c.getFilesDir(), 40, PhoneFollow.LOG, false);
         rest.append("\nApp events, newest last (kept across screen reboots):\n")
                 .append(events.isEmpty() ? "  none yet\n" : events);
 
@@ -405,6 +490,36 @@ final class CarReport {
 
         platform(c, rest);
 
+        // Sealion 5 / D50F (discussion #63): what the classic BYD SDK exposes on this car, read only.
+        if (classic) {
+            String probe, test = "", d50fLists = "";
+            try {
+                if (D50fTest.here()) test = D50fTest.report(c) + "\n";
+            } catch (Throwable t) {
+                test = "Sealion 5 / D50F test report failed: " + t + "\n";
+            }
+            try {
+                probe = D50fProbe.run(c);
+            } catch (Throwable t) {
+                probe = "Sealion 5 / D50F probe failed: " + t + "\n";
+            }
+            try {
+                d50fLists = D50fProbe.runRest(c);
+                if (D50fTest.here()) d50fLists += "\nSwitch test, first values (route name value [error]):\n" + D50fTest.initialValues(c);
+            } catch (Throwable t) {
+                d50fLists = "Sealion 5 / D50F lists failed: " + t + "\n";
+            }
+            // first so it survives the collector's size limit; the long lists go last
+            top.append('\n').append(test).append(probe);
+            rest.append(d50fLists);
+        }
+
+        try {
+            rest.append(ProjectionClient.carReportSection(c));
+        } catch (Throwable t) {
+            rest.append("\nWireless CarPlay / Android Auto:\n  failed: ").append(t.getClass().getSimpleName()).append('\n');
+        }
+
         String summary = top.toString(), full = summary + rest;
         String where;
         try {
@@ -422,9 +537,108 @@ final class CarReport {
         return new String[]{summary, where, full};
     }
 
+    /** Read only, as the shell user: is the watchdog there, is NagService there, and the end of
+     *  the watchdog's own log. Shows why the app did or didn't come back after the car was off
+     *  (D63: on the Sealion 5 every start so far was the owner opening the app). */
+    static final String HELPER_SHELL =
+            "for d in /data/local/tmp /sdcard/Download/.naglab; do [ -f \"$d/naglab_watchdog.log\" ] || continue; "
+            + "p=$(cat \"$d/naglab_watchdog.pid\" 2>/dev/null); "
+            + "if [ -n \"$p\" ] && grep -q naglab_watchdog \"/proc/$p/cmdline\" 2>/dev/null; then echo \"watchdog running, pid $p, in $d\"; "
+            + "else echo \"watchdog NOT running (pid file: ${p:-none}), in $d\"; fi; "
+            + "echo \"app process: $(pidof au.jaso.naglab || echo none)\"; "
+            + "dumpsys activity services au.jaso.naglab/.NagService 2>/dev/null | grep -q ServiceRecord "
+            + "&& echo 'NagService: running' || echo 'NagService: not running'; "
+            + "echo 'watchdog log, last 20 lines:'; tail -n 20 \"$d/naglab_watchdog.log\"; "
+            // D63: what the car said the first time it refused a start (watchdog writes it).
+            + "if [ -f \"$d/naglab_watchdog_why.log\" ]; then echo 'first refused start, what the car said:'; "
+            + "head -n 24 \"$d/naglab_watchdog_why.log\"; fi; exit 0; done; "
+            + "echo 'no watchdog log found'";
+
+    private static void helperShell(Context c, StringBuilder top) {
+        top.append("  helper (shell view):\n");
+        String out;
+        AdbLocal adb = null;
+        try {
+            adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(c), "naglab@sealion7", 3000,
+                    false, 15_000, null);
+            out = adb.shell(HELPER_SHELL + " 2>&1");
+        } catch (Throwable t) {
+            out = "can't look: " + t;
+        } finally {
+            if (adb != null) adb.close();
+        }
+        String[] lines = out == null ? new String[0] : out.split("\n");
+        int n = 0;
+        for (String l : lines) {
+            if (++n > 52) break;
+            top.append("    ").append(l.replace("\r", "")).append('\n');
+        }
+        exitReasons(c, top);
+    }
+
+    /** D63: Android's own record of why the app's process ended, and by what (API 30+). Read only. */
+    static void exitReasons(Context c, StringBuilder top) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        top.append("  app stopped (Android's record, newest first):\n");
+        try {
+            android.app.ActivityManager am = c.getSystemService(android.app.ActivityManager.class);
+            java.util.List<android.app.ApplicationExitInfo> list = am == null ? null
+                    : am.getHistoricalProcessExitReasons(null, 0, 8);
+            if (list == null || list.isEmpty()) {
+                top.append("    nothing recorded\n");
+                return;
+            }
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US);
+            for (android.app.ApplicationExitInfo e : list) {
+                String d = e.getDescription();
+                top.append("    ").append(f.format(new java.util.Date(e.getTimestamp())))
+                        .append("  ").append(exitReason(e.getReason()))
+                        .append(", importance ").append(e.getImportance())
+                        .append(", status ").append(e.getStatus())
+                        .append(d == null || d.isEmpty() ? "" : ", " + d.replace("\n", " "))
+                        .append('\n');
+            }
+        } catch (Throwable t) {
+            top.append("    can't read: ").append(t).append('\n');
+        }
+    }
+
+    static String exitReason(int r) {
+        switch (r) {
+            case 1: return "exited itself";
+            case 2: return "signalled (killed)";
+            case 3: return "low memory";
+            case 4: return "crash";
+            case 5: return "native crash";
+            case 6: return "not responding";
+            case 7: return "failed to start";
+            case 8: return "permission changed";
+            case 9: return "too much resource use";
+            case 10: return "user requested (force stop)";
+            case 11: return "user stopped";
+            case 12: return "dependency died";
+            case 13: return "other";
+            case 14: return "frozen";
+            case 15: return "package state changed";
+            case 16: return "package updated";
+            default: return "unknown (" + r + ")";
+        }
+    }
+
     /** A raw reading, or "no answer" when the car has no such command or didn't reply. */
     private static String ans(int v) {
         return v == Integer.MIN_VALUE ? "no answer" : String.valueOf(v);
+    }
+
+    static String counterVsBattery(Context c) {
+        try {
+            java.util.List<Trips.Trip> trips = Trips.load(new java.io.File(c.getFilesDir(), NagService.TRIPS_FILE));
+            float[] v = Trips.counterVsBattery(trips, System.currentTimeMillis() - 30L * 86_400_000L);
+            if (v[2] == 0 || v[1] <= 0) return "no drives with both figures";
+            return String.format(Locale.US, "%.1f / %.1f kWh = %d%% over %d drives", v[0], v[1], Math.round(v[0] / v[1] * 100f), (int) v[2]);
+        } catch (Exception e) {
+            return "can't read the trips (" + e.getClass().getSimpleName() + ")";
+        }
     }
 
     private static String version(Context c, String pkg) {
@@ -433,6 +647,30 @@ final class CarReport {
             return p.versionName + " (" + p.getLongVersionCode() + ")";
         } catch (Exception e) {
             return "not installed";
+        }
+    }
+
+    /** One system property, "" when missing. */
+    /** BYD's software version as this report shows it (CarId.software): the one the start-up
+     *  check for a BYD update compares too, so the Sealion 5 is covered. Runs getprop: not on
+     *  the main thread. */
+    static String bydSoftware() {
+        boolean classic = D50fProbe.looksLikeClassicSdk();
+        return CarId.software(classic, classic ? prop("persist.sys.version") : "", CarModel.firmware());
+    }
+
+    private static String prop(String name) {
+        try {
+            Process p = new ProcessBuilder("getprop", name).redirectErrorStream(true).start();
+            String v;
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                v = r.readLine();
+            }
+            p.destroy();
+            v = v == null ? "" : v.trim();
+            return v.matches("[\\w.-]{1,40}") ? v : "";
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -469,7 +707,8 @@ final class CarReport {
         rest.append("  product ").append(android.os.Build.PRODUCT).append(", device ").append(android.os.Build.DEVICE)
                 .append(", board ").append(android.os.Build.BOARD).append(", hardware ").append(android.os.Build.HARDWARE)
                 .append(", API ").append(android.os.Build.VERSION.SDK_INT).append('\n');
-        for (String k : new String[]{"android.hardware.bydauto.BYDAutoManager", "android.hardware.bydauto.AbsBYDAutoDevice",
+        for (String k : new String[]{"android.hardware.BYDAutoManager", "android.hardware.bydauto.BYDAutoDeviceManager",
+                "android.hardware.bydauto.AbsBYDAutoDevice",
                 "android.hardware.bydauto.bodywork.BYDAutoBodyworkDevice", "android.hardware.bydauto.adas.BYDAutoADASDevice"}) {
             boolean there;
             try {

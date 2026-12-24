@@ -8,7 +8,9 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -17,7 +19,8 @@ import java.util.Locale;
  * tested on the Mac by EventLogTest.
  *
  * Only app events go in: why the app was started, a crash, a setting the car undid, keep-off
- * backing off. Never names, places, VIN or readings that identify the car.
+ * backing off. Never names, places, VIN or readings that identify the car. The phone lines (#50,
+ * PhoneFollow) name a phone by its role only ("driver 1's phone") plus the last 4 of its address.
  */
 final class EventLog {
     static final String FILE = "events.log";
@@ -63,17 +66,49 @@ final class EventLog {
 
     /** The last n lines, oldest first, or "" if there is no log. */
     static String tail(File dir, int n) {
+        return tail(dir, n, "", true);
+    }
+
+    /** The last n lines that do (wanted) or don't contain part, oldest first. */
+    static String tail(File dir, int n, String part, boolean wanted) {
         try {
             File f = new File(dir, FILE);
             if (!f.isFile()) return "";
-            String[] lines = new String(read(f), StandardCharsets.UTF_8).split("\n");
-            StringBuilder s = new StringBuilder();
-            for (int i = Math.max(0, lines.length - n); i < lines.length; i++) {
-                if (!lines[i].isEmpty()) s.append(lines[i]).append('\n');
+            List<String> lines = new ArrayList<>();
+            for (String l : new String(read(f), StandardCharsets.UTF_8).split("\n")) {
+                if (!l.isEmpty() && l.contains(part) == wanted) lines.add(l);
             }
+            StringBuilder s = new StringBuilder();
+            for (String l : lines.subList(Math.max(0, lines.size() - n), lines.size())) s.append(l).append('\n');
             return s.toString();
         } catch (IOException | RuntimeException e) {
             return "";
+        }
+    }
+
+    /**
+     * Takes every line containing part out of the log (rewritten via a temp file and a rename).
+     * For exp20's phone lines, which had the phone's name in them. Never throws; does nothing
+     * when no line matches.
+     */
+    static synchronized void drop(File dir, String part) {
+        try {
+            File f = new File(dir, FILE);
+            if (!f.isFile()) return;
+            String all = new String(read(f), StandardCharsets.UTF_8);
+            if (!all.contains(part)) return;
+            StringBuilder keep = new StringBuilder();
+            for (String l : all.split("\n")) if (!l.isEmpty() && !l.contains(part)) keep.append(l).append('\n');
+            File tmp = new File(f.getPath() + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(keep.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
+                f.delete();   // can't rewrite it: losing the log beats keeping a name in it
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // nothing useful to do
         }
     }
 

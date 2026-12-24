@@ -65,6 +65,20 @@
     <string name="unit_kwh_100km">"kWh/100km"</string>
     <string name="trips_record">"Fahrten aufzeichnen"</string>
     <string name="trips_record_sub">"Aus dem Fahrtenzähler des Autos."</string>
+    <string name="trips_sum_start">"Ab Start"</string>
+    <string name="trips_sum_charge">"Ab Laden"</string>
+    <string name="trips_sum_life">"Langzeit"</string>
+    <string name="trips_sum_reset">"Zurücksetzen"</string>
+    <string name="trips_sum_now">"Diese Fahrt. Beginnt bei jedem Autostart neu."</string>
+    <string name="trips_sum_charge_from">"Geladen %1$d%% → %2$d%%, gezählt ab %3$s %4$s."</string>
+    <string name="trips_sum_charge_none">"Noch keine Ladung gesehen. Eine Ladung erscheint bei der nächsten Fahrt am Akku-%%."</string>
+    <string name="trips_sum_life_note">"Aufgezeichnete Fahrten seit %1$s. Seit Neu: Tab %2$s."</string>
+    <string name="trips_sum_life_none">"Noch keine Fahrten aufgezeichnet. Seit Neu: Tab %1$s."</string>
+    <string name="trips_sum_reset_at">"Gezählt seit dem Zurücksetzen, %1$s %2$s."</string>
+    <string name="trips_sum_reset_title">"%1$s zurücksetzen?"</string>
+    <string name="trips_sum_reset_start">"Zählt ab jetzt neu. Beginnt außerdem bei jedem Autostart von selbst neu."</string>
+    <string name="trips_sum_reset_charge">"Zählt ab jetzt neu. Beginnt außerdem nach jeder Ladung von selbst neu."</string>
+    <string name="trips_sum_reset_life">"Zählt ab jetzt neu. Laden und Autostart setzen es nicht zurück, nur dieser Knopf."</string>
     <string name="on">"An"</string>
     <string name="off">"Aus"</string>
     <string name="period_week">"Woche"</string>
@@ -362,6 +376,17 @@
     <string name="main_dms_body">"Was „Immer aus“ ausschaltet. Nur Ablenkung lässt die Müdigkeitswarnung an, und im Kombiinstrument leuchtet keine Überwachung-aus-Leuchte."</string>
     <string name="main_dms_all_btn">"Alles"</string>
     <string name="main_dms_distraction_btn">"Nur Ablenkung"</string>
+    <string name="main_lane_keep_steering">"nur Lenkeingriff"</string>
+    <string name="main_lane_body">"Was „Immer aus“ ausschaltet. Nur Lenkeingriff stellt den Assistenzmodus des Autos auf Warnung: Die Spurwarnungen bleiben, aber das Auto lenkt nicht zurück. Das Auto springt bei jedem Start wieder auf Beides, deshalb stellt die App es jedes Mal neu ein."</string>
+    <string name="main_lane_all_btn">"Ganz"</string>
+    <string name="main_lane_steering_btn">"Nur Lenkeingriff"</string>
+    <string name="main_lane_alert_btn">"Warnmodus"</string>
+    <string name="main_lane_alert_title">"Warnmodus Spurhalteassistent"</string>
+    <string name="main_lane_alert_body">"Wie die Spurwarnung kommt. Das Auto behält das nach einem Neustart, die App stellt es nur zurück, wenn es sich ändert."</string>
+    <string name="main_lane_alert_leave">"Wie im Auto eingestellt"</string>
+    <string name="main_lane_alert_audio">"Ton"</string>
+    <string name="main_lane_alert_vibration">"Vibration"</string>
+    <string name="main_lane_alert_both">"Beides"</string>
     <string name="main_cpd_delay">"Verzögert"</string>
     <string name="main_cpd_standard">"Standard"</string>
     <string name="main_connecting">"Verbinde"</string>
@@ -439,7 +464,7 @@
     <string name="live_drive_sand">"Sand"</string>
     <string name="live_drive_mud">"Schlamm"</string>
     <string name="live_drive_mountain">"Berg"</string>
-    <string name="live_drive_wading">"Wattfahrt"</string>
+    <string name="live_drive_wading">"Wasserdurchfahrt"</string>
     <string name="live_drive_rage">"Rage"</string>
     <string name="live_regen">"Rekuperation"</string>
     <string name="live_power">"Leistung"</string>
@@ -481,6 +506,7 @@
     <string name="live_mini_on">"Mini an"</string>
     <string name="live_ps_hint">"Leistungsanzeige antippen: kW oder PS"</string>
     <string name="live_dash_after1">"Erscheint nach der ersten Strecke"</string>
+    <string name="live_dash_motor">"Motor %1$s"</string>
     <string name="preheat_warming">"Akku wird vorgewärmt"</string>
     <string name="preheat_ready">"Akku vorgewärmt"</string>
     <string name="preheat_btn">"Akku vorwärmen"</string>
@@ -726,7 +752,7 @@
     <string name="batt_prices_note">"Lass eins leer, dann werden seine Werte nicht gezeigt. Die echte Rechnung ist etwas höher (Ladeverluste)."</string>
 
     <!-- ===== Health page: tested ===== -->
-    <string name="batt_health_label">"AKKUZUSTAND"</string>
+    <string name="batt_health_label">"SOH"</string>
     <string name="batt_test_again">"Erneut testen"</string>
     <string name="batt_tested">"Getestet am %1$s"</string>
     <string name="batt_tested_at">"Getestet am %1$s bei %2$s km"</string>
@@ -785,7 +811,7 @@
     <string name="batt_test_stop">"Test stoppen"</string>
     <string name="batt_keep_going">"Weitermachen"</string>
     <string name="batt_test_result">"Akkutest-Ergebnis"</string>
-    <string name="batt_test_result_body">"%1$s: Von %2$d%% bis 100%% nahm der Akku %3$s kWh auf. Ein voller Akku hat %4$s kWh, %5$d%% vom Neuwert."</string>
+    <string name="batt_test_result_body">"%1$s: Von %2$d%% bis 100%% nahm der Akku %3$s kWh auf. Ein voller Akku hat %4$s kWh, %5$s%% vom Neuwert."</string>
     <string name="batt_test_result_note">"Wenn der Lader zeigte, wie viele kWh er geliefert hat, gib es ein. Der Akku sollte 80 bis 95%% davon aufgenommen haben, und das kommt als externe Kontrolle in den Bericht."</string>
     <string name="batt_charger_kwh">"kWh laut Lader"</string>
     <string name="batt_charger_kwh_hint">"z. B. 86,4"</string>
@@ -809,7 +835,7 @@
 
     <!-- ===== Battery report box ===== -->
     <string name="batt_report_failed">"Bericht konnte nicht geschrieben werden: %1$s"</string>
-    <string name="batt_report_tested">"Akku getestet mit %1$d%% vom Neuwert am %2$s."</string>
+    <string name="batt_report_tested">"Akku getestet mit %1$s%% vom Neuwert am %2$s."</string>
     <string name="batt_report_untested">"Noch kein Akkutest, also enthält er nur deine Ladungen und Fahrten. Für einen Bericht, den du einem Käufer zeigen kannst, mach zuerst den Akkutest."</string>
     <string name="batt_report_open_wifi">"Öffne auf einem Handy im selben WLAN wie das Auto:"</string>
     <string name="batt_report_open_hotspot">"Oder verbinde dich mit dem Hotspot des Autos und öffne:"</string>
@@ -818,9 +844,9 @@
     <string name="batt_report_saved">"Im Auto gespeichert als %1$s"</string>
 
     <!-- ===== Health scale (the line from 60 to 100%) ===== -->
-    <string name="batt_scale_spoken">"Akkuzustand %1$d Prozent. BYDs Garantiegrenze ist %2$d Prozent."</string>
+    <string name="batt_scale_spoken">"Akkuzustand %1$s Prozent. BYDs Garantiegrenze ist %2$d Prozent."</string>
     <string name="batt_scale_warranty">"Garantie %1$d%%"</string>
-    <string name="batt_scale_yours">"Deiner %1$d%%"</string>
+    <string name="batt_scale_yours">"Deiner %1$s%%"</string>
 
     <!-- ##################### Floating buttons and the driver card ##################### -->
     <!-- ===== Driver button (floats over other apps) ===== -->
@@ -927,4 +953,45 @@
     <string name="live_12v_very_low">"12-V-Batterie: beim Fahren unter 12 V, prüfen lassen"</string>
     <string name="live_12v_high">"12-V-Batterie: beim Fahren 15 V oder mehr, Ladung prüfen lassen"</string>
     <string name="start_background_app_2">"Zweite Hintergrund-App"</string>
+    <string name="pure_share_drive">"Fahrtest"</string>
+    <string name="pure_share_drive_value">"Fahrtzähler %1$s kWh gegen %2$s kWh Rückgang der Akkuanzeige, nach dem Test"</string>
+    <string name="batt_drive_waiting">"Fahrtest: %1$s von %2$s kWh bisher gefahren"</string>
+    <string name="batt_drive_ended">"Fahrtest: geladen, bevor %1$s kWh gefahren waren. Beim nächsten Test."</string>
+    <string name="batt_drive_ok">"Fahrtest passt: Fahrtzähler %1$d%% der Akkuanzeige (Autos %2$d–%3$d%%)"</string>
+    <string name="batt_drive_low">"Fahrtest: Fahrtzähler %1$d%% der Akkuanzeige, niedriger als bei Autos (%2$d–%3$d%%)"</string>
+    <string name="batt_drive_high">"Fahrtest: Fahrtzähler %1$d%% der Akkuanzeige, höher als bei Autos (%2$d–%3$d%%)"</string>
+    <string name="batt_verify_code">"Berichtscode %1$s: jeder kann ihn online prüfen (Adresse im Akkubericht)"</string>
+    <string name="batt_checks_two">"✓ Zweifach geprüft: Ladegerät und Fahrten passen"</string>
+    <string name="batt_checks_one">"✓ Mit dem Ladegerät gegengeprüft"</string>
+    <string name="batt_checks_drive">"✓ Mit den Fahrten gegengeprüft"</string>
+    <string name="batt_checks_disagree">"Eine Gegenprüfung passt nicht: siehe rechts"</string>
+    <string name="live_dash_long">"Mit dem Langzeitverbrauch vergleichen"</string>
+    <string name="live_driver_left">"Fahrer sitzt links"</string>
+    <string name="live_dash_vs_long">"Im Vergleich zum Langzeitwert"</string>
+    <string name="live_long">"Langzeitverbrauch"</string>
+    <string name="batt_hybrid_head">"Nicht bei Plug-in-Hybriden"</string>
+    <string name="batt_hybrid_sub">"Der Test beginnt bei 10 %% oder weniger, und ein Plug-in-Hybrid hält etwa 20 %% in Reserve. Ohne vorher den Tank leer zu fahren, kommt er also nie dorthin. Deine Fahrten und Ladungen werden weiter aufgezeichnet."</string>
+    <string name="start_wifi_saved">"WLAN beim Start"</string>
+    <string name="start_wifi_saved_off">"Aus"</string>
+    <string name="start_wifi_saved_note">"Eine Minute nach dem Start schaltet Nag Killer das WLAN ein und lässt das Auto dieses gespeicherte Netzwerk verbinden. Gilt ab dem nächsten Start. Android zeigt einer App die gespeicherten Netzwerke nur mit Standortzugriff, deshalb bekommt Nag Killer diesen, sobald du eins auswählst. Dein Standort und Passwörter werden nie gelesen."</string>
+    <string name="start_wifi_saved_empty">"Keine gespeicherten Netzwerke gefunden. Verbinde das Netzwerk einmal in den WLAN-Einstellungen des Autos, prüfe, dass das WLAN an ist, und öffne die Liste dann erneut."</string>
+    <string name="start_wifi_saved_denied">"Kein Zugriff auf die gespeicherten Netzwerke. Prüfe, ob die Hintergrundhilfe eingerichtet ist, und versuche es noch einmal."</string>
+    <!-- #50: phone follows the driver (test build). -->
+    <string name="main_phone">"Handy"</string>
+    <string name="main_phone_on">"Folgt dem Fahrer"</string>
+    <string name="main_phone_off">"Aus"</string>
+    <string name="main_phone_note">"Testversion. In P wechselt das Bluetooth des Autos zum Handy des Fahrers, wenn du den Fahrer wechselst und einmal bei jedem Start. Das andere Handy wird getrennt. Beide Handys müssen mit dem Auto gekoppelt sein."</string>
+    <string name="main_phone_switch">"Handy folgt dem Fahrer"</string>
+    <string name="main_phone_switch_sub">"Nur in P. Anrufe auf dem anderen Handy brechen ab."</string>
+    <string name="main_phone_none">"Kein Handy"</string>
+    <string name="main_phone_unnamed">"Handy ohne Namen"</string>
+    <string name="main_phone_asking">"Frage das Auto nach den Handys..."</string>
+    <string name="main_phone_pick_title">"Handy von %1$s"</string>
+    <string name="main_phone_no_answer">"Der Telefondienst des Autos hat nicht geantwortet. Gleich noch einmal versuchen."</string>
+    <string name="main_phone_no_phones">"Das Auto kennt keine Handys. Koppel das Handy zuerst in den Bluetooth-Einstellungen des Autos."</string>
+    <!-- 0.10.23: anonymous car ID (About) -->
+    <string name="main_car_id_reset">"Anonyme ID"</string>
+    <string name="car_id_title">"Anonyme Fahrzeug-ID"</string>
+    <string name="car_id_body">"Fahrzeugberichte tragen diese zufällige ID, damit Berichte vom selben Auto als ein Auto zählen. Sie wird nicht aus deiner FIN oder sonst etwas über dein Auto oder dich gebildet. Eine neue ID zählt ab dann als neues Auto."</string>
+    <string name="car_id_new">"Neue ID erstellen"</string>
 </resources>

@@ -60,8 +60,12 @@ public class LiveActivity extends Activity {
      *  window and its two settings, and Show on dash, behind one button in the top bar. */
     private View settingsBtn, settingsScrim;
     private LinearLayout settingsCard, miniMore;
-    private Toggle miniTg, homeTg, dashTg, navWakeTg;
-    private View navWakeRow;
+    private Toggle miniTg, homeTg, dashTg, navWakeTg, longTg, sideTg;
+    /** The driver sits on the left (#53): settings button bottom left, not top right. */
+    private boolean driverLeft;
+    private static volatile String propArea, propCode;
+    private static volatile boolean propsRead;
+    private View navWakeRow, longRow;
     /** The settings box's two pages: the switches, and the look (DashStyle). */
     private LinearLayout settingsMain, settingsLookPage;
     private TextView lookSummary;
@@ -377,6 +381,9 @@ public class LiveActivity extends Activity {
         dashTg.setOn(dash, true);
         navWakeTg.setOn(NagService.navWakeOn(this), true);
         navWakeRow.setVisibility(dash ? View.VISIBLE : View.GONE);
+        longTg.setOn(NagService.dashLongOn(this), true);
+        longRow.setVisibility(dash ? View.VISIBLE : View.GONE);
+        sideTg.setOn(driverLeft, false);
         lookShow();
     }
 
@@ -459,7 +466,7 @@ public class LiveActivity extends Activity {
         settingsScrim.setVisibility(open ? View.VISIBLE : View.GONE);
         if (open) {
             settingsCard.setAlpha(0f);
-            settingsCard.setTranslationY(-dp(8));
+            settingsCard.setTranslationY(driverLeft ? dp(8) : -dp(8));
             settingsCard.animate().alpha(1f).translationY(0).setDuration(160).start();
         }
     }
@@ -487,6 +494,31 @@ public class LiveActivity extends Activity {
         row.setClickable(true);
         row.setOnClickListener(x -> t.flip());
         return row;
+    }
+
+    /** Does the driver sit on the left (Live.driverLeft)? BYD's market props are read once per
+     *  run: two quick getprop calls, the same way the car report reads them. */
+    static boolean sideLeft(android.content.Context c) {
+        int saved = c.getSharedPreferences(NagService.PREFS, MODE_PRIVATE).getInt(Live.KEY_DRIVER_SIDE, Live.SIDE_AUTO);
+        if (saved != Live.SIDE_LEFT && saved != Live.SIDE_RIGHT && !propsRead) {
+            propArea = prop("persist.sys.area_prefix");
+            propCode = prop("persist.sys.byd.countrycode");
+            propsRead = true;
+        }
+        return Live.driverLeft(propArea, propCode, java.util.TimeZone.getDefault().getID(), saved);
+    }
+
+    private static String prop(String name) {
+        try {
+            Process p = new ProcessBuilder("getprop", name).redirectErrorStream(true).start();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+                String l = r.readLine();
+                p.waitFor();
+                return l == null ? null : l.trim();
+            }
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private View buildSettings() {
@@ -556,12 +588,31 @@ public class LiveActivity extends Activity {
         main.addView(switchRow(Words.t("live_dash"), dashTg, on -> {
             NagService.setDash(this, on);
             navWakeRow.setVisibility(on ? View.VISIBLE : View.GONE);
+            longRow.setVisibility(on ? View.VISIBLE : View.GONE);
         }));
         // only matters with Live on the dash (#53)
         navWakeTg = new Toggle(this);
         navWakeRow = switchRow(Words.t("live_dash_nav_wake"), navWakeTg, on -> NagService.setNavWake(this, on));
         navWakeRow.setPadding(dp(20), 0, 0, 0);
         main.addView(navWakeRow);
+        // #53 (syonius): this drive against the car's lifetime average instead of recent use
+        longTg = new Toggle(this);
+        longRow = switchRow(Words.t("live_dash_long"), longTg, on -> NagService.setDashLong(this, on));
+        longRow.setPadding(dp(20), 0, 0, 0);
+        main.addView(longRow);
+        View line3 = new View(this);
+        line3.setBackgroundColor(MainActivity.RAISED);
+        LinearLayout.LayoutParams l3 = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
+        l3.topMargin = dp(4);
+        l3.bottomMargin = dp(4);
+        main.addView(line3, l3);
+        // #53: which side this button sits; starts from the car's market, the owner can change it
+        sideTg = new Toggle(this);
+        main.addView(switchRow(Words.t("live_driver_left"), sideTg, on -> {
+            getSharedPreferences(NagService.PREFS, MODE_PRIVATE).edit()
+                    .putInt(Live.KEY_DRIVER_SIDE, on ? Live.SIDE_LEFT : Live.SIDE_RIGHT).apply();
+            settingsBtn.postDelayed(this::recreate, 200);   // let the switch finish moving first
+        }));
         View line2 = new View(this);
         line2.setBackgroundColor(MainActivity.RAISED);
         // (the Look page is kept but not offered: one gauge replaces the layouts, 19 Dec)
@@ -685,6 +736,7 @@ public class LiveActivity extends Activity {
     // on top, the car and figures under them.
 
     private View build() {
+        driverLeft = sideLeft(this);
         boolean wide = getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -716,7 +768,7 @@ public class LiveActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, dp(48));
         pp.rightMargin = dp(10);
         top.addView(preBtn, pp);
-        top.addView(gear, new LinearLayout.LayoutParams(dp(56), dp(48)));
+        if (!driverLeft) top.addView(gear, new LinearLayout.LayoutParams(dp(56), dp(48)));
         root.addView(top);
 
         speedDial = new LiveDial(this);
@@ -799,14 +851,29 @@ public class LiveActivity extends Activity {
         // The settings box floats over the page under its button; a tap beside it closes it.
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        if (driverLeft) {
+            // #53 (pama84): on a left-hand drive car the button sits nearest the driver
+            android.widget.FrameLayout.LayoutParams gp = new android.widget.FrameLayout.LayoutParams(
+                    dp(56), dp(48), Gravity.BOTTOM | Gravity.START);
+            gp.leftMargin = dp(16);
+            gp.bottomMargin = dp(10);
+            frame.addView(settingsBtn, gp);
+            rawLine.setPadding(dp(16) + dp(64), dp(6), 0, 0);
+        }
         settingsScrim = new View(this);
         settingsScrim.setClickable(true);
         settingsScrim.setOnClickListener(x -> settings(false));
         frame.addView(settingsScrim, new android.widget.FrameLayout.LayoutParams(-1, -1));
         android.widget.FrameLayout.LayoutParams cp = new android.widget.FrameLayout.LayoutParams(
-                Math.min(dp(500), getResources().getDisplayMetrics().widthPixels - dp(32)), -2, Gravity.TOP | Gravity.END);
-        cp.topMargin = dp(64);
-        cp.rightMargin = dp(16);
+                Math.min(dp(500), getResources().getDisplayMetrics().widthPixels - dp(32)), -2,
+                driverLeft ? Gravity.BOTTOM | Gravity.START : Gravity.TOP | Gravity.END);
+        if (driverLeft) {
+            cp.bottomMargin = dp(66);
+            cp.leftMargin = dp(16);
+        } else {
+            cp.topMargin = dp(64);
+            cp.rightMargin = dp(16);
+        }
         frame.addView(buildSettings(), cp);
         settings(false);
         return frame;
