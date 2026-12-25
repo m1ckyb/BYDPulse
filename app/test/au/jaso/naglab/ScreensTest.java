@@ -319,17 +319,61 @@ public class ScreensTest {
     private void longTermShown(String name) throws Exception {
         tripsParkedAfter46kmScene();
         sumTab(TripSums.LIFE);
-        List<TextView> shown = check(name, MainActivity.TAB_TRIPS);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        List<TextView> shown = look(a, name);
         if (!exactly(shown, "151") || !exactly(shown, "4:54") || !exactly(shown, "27.7") || !exactly(shown, "18.3")) {
             fail(name + ": 151 km, 4:54, 27.7 kWh, 18.3 kWh/100km of the recorded trips aren't all shown");
         }
         if (shows(shown, "12,163")) fail(name + ": Long term is the trips, not the odometer");
-        if (!exactly(shown, "Reset")) fail(name + ": Long term resets by hand, so it has Reset");
+        if (resetButton(a) == null) fail(name + ": Long term resets by hand, so it has Reset");
+        if (exactly(shown, "Reset")) fail(name + ": Reset is an icon now (pama84), not the word");
         // pama84's order: Since start, Long term, Since charge
         int s = at(shown, "Since start")[0], l = at(shown, "Long term")[0], c = at(shown, "Since charge")[0];
         if (!(s < l && l < c)) fail(name + ": tabs not in the order Since start, Long term, Since charge");
         // Record trips sits under the card (pama84: smaller, at the bottom)
         if (at(shown, "Record trips")[1] <= at(shown, "4:54")[1]) fail(name + ": Record trips isn't under the summaries");
+    }
+
+    /** The Reset icon on the Trips card: found by its words (what a screen reader says), shown,
+     *  and big enough for a finger in a car. Null if it isn't there. */
+    private static View resetButton(MainActivity a) {
+        ArrayList<View> found = new ArrayList<>();
+        a.getWindow().getDecorView().findViewsWithText(found, "Reset", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        float dp = app().getResources().getDisplayMetrics().density;
+        for (View v : found) {
+            if (v.isShown() && v.isClickable() && v.getWidth() >= 44 * dp && v.getHeight() >= 44 * dp) return v;
+        }
+        return null;
+    }
+
+    /** pama84 (#81, 24 Dec): Reset has to work while driving, e.g. a passenger resetting Long
+     *  term mid-drive. It stays on screen and still asks first. */
+    private void resetWhileDriving(String name) throws Exception {
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        sumTab(TripSums.LIFE);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        look(a, name);
+        View reset = resetButton(a);
+        if (reset == null) fail(name + ": no Reset while driving");
+        reset.performClick();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        List<TextView> box = draw(name + "-sheet");
+        if (!shows(box, "Cancel") || !exactly(box, "Reset")) fail(name + ": Reset while driving doesn't ask first");
+        if (app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).contains(TripsScreen.KEY_RESET_LIFE)) {
+            fail(name + ": Long term was reset before the sheet's Reset was tapped");
+        }
+    }
+
+    @Test
+    public void tripsResetWhileDriving() throws Exception {
+        resetWhileDriving("trips-reset-driving");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightResetWhileDriving() throws Exception {
+        resetWhileDriving("trips-upright-reset-driving");
     }
 
     @Test
@@ -563,6 +607,89 @@ public class ScreensTest {
         List<TextView> shown = check("charging-parked", MainActivity.TAB_BATTERY);
         // The car keeps no record of when a charge ran: the row says it is the time parked (#39).
         if (!shows(shown, "Parked 5:10 pm – 8:20 am")) fail("charging-parked: the charge time isn't marked as parked");
+    }
+
+    /** Why the charge stopped, the car's word. The night's charge (parked 5:10 pm - 8:20 am) was
+     *  done with the car off; at the 8:20 start the car said 5, the longest reason in every
+     *  language. Any other charge row says nothing. */
+    private static void chargeStopScene() throws Exception {
+        store(history());
+        testedScene();
+        Trips.ChargeStops st = new Trips.ChargeStops();
+        st.atStart(at(0, 8, 20) + 30_000, 5, new ArrayList<>());
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putString(Trips.KEY_CHARGE_STOPS, st.save()).commit();
+    }
+
+    private void chargeStopShown(String name, int tab, String words) throws Exception {
+        List<TextView> shown = check(name, tab);
+        if (words.startsWith("batt_")) words = Words.t(words);   // in the scene's language, once it is set
+        int n = 0;
+        for (TextView v : shown) if (v.getText().toString().startsWith(words.substring(0, 6))) n++;
+        if (!shows(shown, words)) fail(name + ": the reason the charge stopped isn't shown (" + words + ")");
+        if (n != 1) fail(name + ": a reason on " + n + " rows, only the night's charge has one");
+    }
+
+    @Test
+    public void chargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("charging-stop-reason", MainActivity.TAB_BATTERY, "Car says: charging system fault");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void chargingStopReasonUpright() throws Exception {
+        chargeStopScene();
+        chargeStopShown("charging-stop-reason-upright", MainActivity.TAB_BATTERY, "Car says: charging system fault");
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void germanChargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("de-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchChargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("fr-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishChargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("es-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h604dp-land-hdpi")
+    public void polishChargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("pl-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w720dp-h1164dp-port-hdpi")
+    public void polishChargingStopReasonUpright() throws Exception {
+        chargeStopScene();
+        chargeStopShown("pl-charging-stop-reason-upright", MainActivity.TAB_BATTERY, "batt_stop_5");
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malayChargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("ms-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiChargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("th-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
     }
 
     /** A Shark 6 (discussion #57): a plug-in hybrid with a 29.58 kWh battery, whose car doesn't
@@ -998,6 +1125,7 @@ public class ScreensTest {
         if (!shows(shown, "Heat below 15°C, fan above 25°C")) fail("startup-full: the Auto temperatures aren't shown");
         if (!shows(shown, "It's 21°C outside, in between, so Auto seats stay off.")) fail("startup-full: no line saying what Auto does now");
         if (!shows(shown, "Try it now")) fail("startup-full: no Try it now");
+        if (!shows(shown, "Comfort buttons")) fail("startup-full: no Comfort buttons row");
         // the owner's car has no rear seat heat or heated wheel: nothing about them on the page
         if (shows(shown, "Rear seats and steering wheel") || shows(shown, "Rear seat heat") || shows(shown, "Steering wheel heat")) {
             fail("startup-full: shows rear seat or wheel heat on a car that hasn't got them");
@@ -1072,9 +1200,97 @@ public class ScreensTest {
         if (!shows(shown, "It's 21°C outside, in between, so Auto seats stay off.")) fail("auto-sheet: no line saying what Auto does now");
     }
 
+    /** Comfort buttons box on Start-up: off hides the background slider, on shows it. */
+    @Test
+    public void comfortSheet() throws Exception {
+        List<TextView> shown = sheet("comfort-sheet-off", MainActivity.TAB_START, "comfortDialog");
+        if (!shows(shown, "Comfort buttons") || !shows(shown, "Done")) fail("comfort-sheet-off: a row or Done is missing");
+        if (shows(shown, "Background")) fail("comfort-sheet-off: background slider shown while off");
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(NagService.KEY_COMFORT, true).commit();
+        shown = sheet("comfort-sheet-on", MainActivity.TAB_START, "comfortDialog");
+        if (!shows(shown, "Background") || !shows(shown, Comfort.SOLID_DEFAULT + "%")) fail("comfort-sheet-on: no background slider");
+    }
+
     @Test
     public void seatMemorySheet() throws Exception {
         sheet("seat-memory-sheet", MainActivity.TAB_START, "memoryDialog");
+    }
+
+    /** After a tap the line under the buttons says what the car did: each answer the box can
+     *  give (the seat still moving, moved read back, didn't move) fits in the box. "Moved" only
+     *  ever comes from the positions read back (NagService.MOVE_MOVED), never from sending. */
+    private void seatMemorySaid(String name, boolean two) throws Exception {
+        List<TextView> shown = open(name, MainActivity.TAB_START, "memoryDialog");
+        String note = Words.t(two ? "start_memory_note_two" : "start_memory_note");
+        TextView said = null;
+        for (TextView v : shown) if (note.contentEquals(v.getText())) said = v;
+        if (said == null) fail(name + ": no line under the buttons");
+        // as the box names it (MainActivity.seatName)
+        String whose = two ? Words.f("main_seat_name", Drivers.name(app(), 1)) : Words.f("start_position_n", 1);
+        int[] answers = {NagService.MOVE_SENT, NagService.MOVE_MOVED, NagService.MOVE_STAYED, NagService.MOVE_BUSY};
+        String[] tags = {"sent", "moved", "stayed", "busy"};
+        for (int i = 0; i < answers.length; i++) {
+            String words = StartupScreen.recallSaid(answers[i], two, whose, 1);
+            said.setText(words);
+            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+            List<TextView> now = draw(name + "-" + tags[i]);
+            if (!shows(now, words)) fail(name + "-" + tags[i] + ": the answer isn't on the screen (" + words + ")");
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+        if (!StartupScreen.recallSaid(NagService.MOVE_SENT, false, whose, 1).equals(Words.f("start_moving_to_position", 1))) {
+            fail(name + ": sending says moved");
+        }
+    }
+
+    @Test
+    public void seatMemoryAnswers() throws Exception {
+        seatMemorySaid("seat-memory-said", false);
+        if (!"Moved to position 1.".equals(StartupScreen.recallSaid(NagService.MOVE_MOVED, false, "Position 1", 1))) {
+            fail("seat-memory-said: read back moved doesn't say moved");
+        }
+    }
+
+    @Test
+    public void seatMemoryAnswersTwoDrivers() throws Exception {
+        twoDrivers();
+        seatMemorySaid("drivers-seat-memory-said", true);
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void germanSeatMemoryAnswers() throws Exception {
+        seatMemorySaid("de-seat-memory-said", false);
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void frenchSeatMemoryAnswers() throws Exception {
+        seatMemorySaid("fr-seat-memory-said", false);
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void spanishSeatMemoryAnswers() throws Exception {
+        seatMemorySaid("es-seat-memory-said", false);
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h604dp-land-hdpi")
+    public void polishSeatMemoryAnswers() throws Exception {
+        twoDrivers();
+        seatMemorySaid("pl-drivers-seat-memory-said", true);
+    }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void malaySeatMemoryAnswers() throws Exception {
+        seatMemorySaid("ms-seat-memory-said", false);
+    }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void thaiSeatMemoryAnswers() throws Exception {
+        seatMemorySaid("th-seat-memory-said", false);
     }
 
     // ---- Health: the other states
@@ -1416,6 +1632,37 @@ public class ScreensTest {
         }
     }
 
+    /** Check for update, up to date and with a new version: both switches (at-start check and
+     *  Keep debugging on) and the buttons on the screen without scrolling, with and without
+     *  the grant. */
+    @Test
+    public void updateSheets() throws Exception {
+        List<TextView> shown = sheet("update-uptodate", MainActivity.TAB_NAGS, "upToDate");
+        if (!shows(shown, "Check at every start") || !shows(shown, "Keep debugging on")) {
+            fail("update-uptodate: a switch isn't on the screen without scrolling");
+        }
+        shown = sheet("update-prompt", MainActivity.TAB_NAGS, "updatePromptPreview");
+        if (!shows(shown, "Keep debugging on") || !shows(shown, "Install")) {
+            fail("update-prompt: Keep debugging on or Install isn't on the screen without scrolling");
+        }
+        if (!shows(shown, "Needs one connection: open the app with debugging on, or run the installer.")
+                && !shows(shown, "Switches debugging back on whenever it's switched off. Updates need it.")) {
+            fail("update-prompt: the Keep debugging on line is cut");
+        }
+    }
+
+    /** Check for update with the car offline (or GitHub not answering): the box that says so
+     *  still has both switches. Keep debugging on has no other switch, and without this one
+     *  it couldn't be switched off until a check got through (review 25 Dec). */
+    @Test
+    public void updateCheckFailedStillHasTheSwitches() throws Exception {
+        List<TextView> shown = sheet("update-offline", MainActivity.TAB_NAGS, "updateErrorPreview");
+        must("update-offline", shown, Words.t("svc_offline"), "Close");
+        if (!shows(shown, "Keep debugging on") || !shows(shown, "Check at every start")) {
+            fail("update-offline: no switches in the box, so Keep debugging on can't be switched off while the car is offline");
+        }
+    }
+
     /** Tap the menu's car: its colour box, every dot and both buttons on the screen. */
     @Test
     public void paintSheet() throws Exception {
@@ -1534,10 +1781,8 @@ public class ScreensTest {
         // a third safety system off for Jess: the longest her tile's safety line gets on a car
         // without child detection kept off too
         app().getSharedPreferences(Drivers.STORE + 2, Context.MODE_PRIVATE).edit().putBoolean("fctb_off", true).commit();
-        open(p + "driver-sheet", MainActivity.TAB_NAGS, "driverSheet");
-        open(p + "edit-drivers-sheet", MainActivity.TAB_NAGS, "editDriversSheet");
+        open(p + "driver-setup-sheet", MainActivity.TAB_NAGS, "driverSetupSheet");
         open(p + "driving-feel-sheet", MainActivity.TAB_NAGS, "drivingFeelSheet");
-        open(p + "follow-sheet", MainActivity.TAB_NAGS, "followSheet");
         open(p + "drivers-seat-memory", MainActivity.TAB_START, "memoryDialog");
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
         if (!problems.isEmpty()) fail(String.join("\n", problems));
@@ -1912,13 +2157,12 @@ public class ScreensTest {
     public void polishDriverSheet() throws Exception {
         twoDrivers();
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
-        List<TextView> shown = sheet("pl-driver-sheet", MainActivity.TAB_NAGS, "driverSheet");
+        List<TextView> shown = sheet("pl-driver-sheet", MainActivity.TAB_NAGS, "driverSetupSheet");
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
-        if (!shows(shown, "Jaso") || !shows(shown, "Jess") || !shows(shown, "Pozycja 2")
-                || !shows(shown, "Edytuj kierowców") || !shows(shown, "Przycisk kierowcy")) {
-            fail("pl-driver-sheet: a driver, the switch or Edit drivers is missing");
+        if (!shows(shown, "Jaso") || !shows(shown, "Jess") || !shows(shown, "POZYCJA 2") || !shows(shown, Words.t("main_start_box"))
+                || !shows(shown, Words.t("main_driver_button")) || !shows(shown, Words.t("main_button_home"))) {
+            fail("pl-driver-sheet: a driver, the box at start or the driver button row is missing");
         }
-        if (!shows(shown, "Awaryjny powrót na pas i hamowanie awaryjne wył.")) fail("pl-driver-sheet: Jess's safety line is missing");        if (!shows(shown, "Okno „Kto prowadzi” przy starcie")) fail("pl-driver-sheet: the start box switch (#38) is missing");
     }
 
     @Test
@@ -1939,12 +2183,11 @@ public class ScreensTest {
     @Config(qualifiers = "pl-w1280dp-h604dp-land-hdpi")
     public void polishEditDriversSheet() throws Exception {
         twoDrivers();
-        List<TextView> shown = sheet("pl-edit-drivers-sheet", MainActivity.TAB_NAGS, "editDriversSheet");
-        if (!shows(shown, "Usuń: Jess") || !shows(shown, "Zapisz")) fail("pl-edit-drivers-sheet: buttons missing");
-        if (!shows(shown, "Charakter jazdy")) fail("pl-edit-drivers-sheet: the Driving feel row is missing");
+        List<TextView> shown = sheet("pl-driver-setup-sheet", MainActivity.TAB_NAGS, "driverSetupSheet");
+        if (!shows(shown, "Usuń: Jess") || !shows(shown, "Zapisz")) fail("pl-driver-setup-sheet: buttons missing");
+        if (shows(shown, "Charakter jazdy")) fail("pl-driver-setup-sheet: Driving feel is back (it's on the driver page)");
         shown = sheet("pl-driving-feel-sheet", MainActivity.TAB_NAGS, "drivingFeelSheet");
         if (!shows(shown, "Tryb jazdy") || !shows(shown, "Rekuperacja")) fail("pl-driving-feel-sheet: Drive mode or Regen missing");
-        if (!shows(shown = sheet("pl-follow-sheet", MainActivity.TAB_NAGS, "followSheet"), "Zapisz")) fail("pl-follow-sheet: Save missing");
     }
 
     @Test
@@ -2795,13 +3038,12 @@ public class ScreensTest {
     public void germanDriverSheet() throws Exception {
         twoDrivers();
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
-        List<TextView> shown = sheet("de-driver-sheet", MainActivity.TAB_NAGS, "driverSheet");
+        List<TextView> shown = sheet("de-driver-sheet", MainActivity.TAB_NAGS, "driverSetupSheet");
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
-        if (!shows(shown, "Jaso") || !shows(shown, "Jess") || !shows(shown, "Position 2")
-                || !shows(shown, "Fahrer bearbeiten") || !shows(shown, "Fahrer-Taste")) {
-            fail("de-driver-sheet: a driver, the switch or Edit drivers is missing");
+        if (!shows(shown, "Jaso") || !shows(shown, "Jess") || !shows(shown, "POSITION 2") || !shows(shown, Words.t("main_start_box"))
+                || !shows(shown, Words.t("main_driver_button")) || !shows(shown, Words.t("main_button_home"))) {
+            fail("de-driver-sheet: a driver, the box at start or the driver button row is missing");
         }
-        if (!shows(shown, "Notfall-Spurhaltung und Notbremsassistent aus")) fail("de-driver-sheet: Jess's safety line is missing");
     }
 
     @Test
@@ -2822,10 +3064,9 @@ public class ScreensTest {
     @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
     public void germanEditDriversSheet() throws Exception {
         twoDrivers();
-        List<TextView> shown = sheet("de-edit-drivers-sheet", MainActivity.TAB_NAGS, "editDriversSheet");
-        if (!shows(shown, "Jess entfernen") || !shows(shown, "Speichern")) fail("de-edit-drivers-sheet: buttons missing");
-        if (!shows(shown, "Fahrgefühl")) fail("de-edit-drivers-sheet: the Driving feel row is missing");
-        if (!shows(sheet("de-follow-sheet", MainActivity.TAB_NAGS, "followSheet"), "Speichern")) fail("de-follow-sheet: Save missing");
+        List<TextView> shown = sheet("de-driver-setup-sheet", MainActivity.TAB_NAGS, "driverSetupSheet");
+        if (!shows(shown, "Jess entfernen") || !shows(shown, "Speichern")) fail("de-driver-setup-sheet: buttons missing");
+        if (shows(shown, "Fahrgefühl")) fail("de-driver-setup-sheet: Driving feel is back (it's on the driver page)");
         shown = sheet("de-driving-feel-sheet", MainActivity.TAB_NAGS, "drivingFeelSheet");
         if (!shows(shown, "Fahrmodus") || !shows(shown, "Rekuperation")) fail("de-driving-feel-sheet: Drive mode or Regen missing");
     }
@@ -3045,9 +3286,330 @@ public class ScreensTest {
 
     /** Two drivers set up, the second (Jess, two safety systems kept off) not driving. */
     private static void twoDrivers() {
-        Drivers.add(app(), "Jaso", 0, "Jess", 3);
+        Drivers.add(app(), "Jaso", "Jess");
         app().getSharedPreferences(Drivers.STORE + 2, Context.MODE_PRIVATE).edit()
                 .putBoolean("aeb_off", true).putBoolean("elka_off", true).commit();
+    }
+
+    /** Driver page (#67): a second driver added from this version on gets lights, HUD and
+     *  temperature that follow the driver. A car that already had two drivers keeps what it had
+     *  (off unless switched on): an update never changes the car by itself. */
+    @Test
+    public void newSecondDriverFollowsExistingSetupsDont() {
+        Context c = app();
+        c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(Drivers.KEY_COUNT, 2).commit();
+        if (Drivers.ambientSync(c) || Drivers.hudSync(c) || Drivers.tempSync(c)) fail("an existing two-driver car was switched to following");
+        c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(Drivers.KEY_COUNT, 1).commit();
+        Drivers.add(c, "Jaso", "Jess");
+        if (!Drivers.ambientSync(c) || !Drivers.hudSync(c) || !Drivers.tempSync(c)) {
+            fail("a new second driver should follow: lights " + Drivers.ambientSync(c) + " hud " + Drivers.hudSync(c) + " temp " + Drivers.tempSync(c));
+        }
+    }
+
+    /** Each driver's own light colour as the car numbers it. A reading the car didn't give (0,
+     *  out of range) is never kept: it would send a made-up colour at the next switch. */
+    @Test
+    public void lightColourPerDriverKeepsOnlyRealReadings() {
+        Context c = app();
+        Drivers.add(c, "Jaso", "Jess");
+        if (Drivers.ambientColour(c, 2) != 0) fail("a new driver has a light colour: " + Drivers.ambientColour(c, 2));
+        Drivers.saveAmbientColour(c, 2, 36);
+        Drivers.saveAmbientColour(c, 2, 0);
+        Drivers.saveAmbientColour(c, 2, 200);
+        Drivers.saveAmbientColour(c, 2, Integer.MIN_VALUE);
+        if (Drivers.ambientColour(c, 2) != 36) fail("a non-reading replaced the kept colour: " + Drivers.ambientColour(c, 2));
+    }
+
+    /** Removing driver 2 forgets their lights, temperature and HUD too, so someone added later
+     *  doesn't start with them. */
+    @Test
+    public void removedDriversLightsTempHudAreForgotten() {
+        Context c = app();
+        Drivers.add(c, "Jaso", "Jess");
+        Drivers.saveAmbientColour(c, 2, 108);
+        Drivers.saveAmbientBright(c, 2, 5);
+        Drivers.saveTemp(c, 2, 25);
+        Drivers.saveHud(c, 2, new int[]{14, 3});
+        Drivers.saveAmbientColour(c, 1, 12);
+        NagService.removeSecondDriver(c);
+        Drivers.add(c, "Jaso", "Sam");
+        if (Drivers.ambientColour(c, 2) != 0 || Drivers.ambientBright(c, 2) != 0 || Drivers.temp(c, 2) != 0 || Drivers.hud(c, 2) != null) {
+            fail("the new driver 2 got the removed driver's: colour " + Drivers.ambientColour(c, 2) + " bright " + Drivers.ambientBright(c, 2)
+                    + " temp " + Drivers.temp(c, 2) + " hud " + java.util.Arrays.toString(Drivers.hud(c, 2)));
+        }
+        if (Drivers.ambientColour(c, 1) != 12) fail("driver 1's light colour went with driver 2");
+    }
+
+    /** Driver page: a change on the other driver's page is kept for them and nothing is sent
+     *  (the car is the driver at the wheel's). The answer says so. */
+    @Test
+    public void driverPageOtherDriversChangeIsKeptNotSent() {
+        Context c = app();
+        Drivers.add(c, "Jaso", "Jess");
+        final int[] got = new int[4];
+        NagService.driverTemp(c, 2, 24, r -> got[0] = r);
+        NagService.driverHud(c, 2, 14, 3, r -> got[1] = r);
+        NagService.driverLights(c, 2, 108, 0, r -> got[2] = r);
+        NagService.driverLights(c, 2, 0, 5, r -> got[3] = r);
+        ShadowLooper.idleMainLooper();
+        for (int r : got) if (r != DriverPage.KEPT) fail("other driver's change: answer " + r + ", want KEPT");
+        if (Drivers.temp(c, 2) != 24 || Drivers.ambientColour(c, 2) != 108 || Drivers.ambientBright(c, 2) != 5
+                || Drivers.hud(c, 2) == null || Drivers.hud(c, 2)[0] != 14) fail("other driver's change wasn't kept");
+    }
+
+    /** The driver at the wheel's change with the car connection down: "no car", and nothing is
+     *  kept as theirs (the car never had it). */
+    @Test
+    public void driverPageNoCarSaysSoAndKeepsNothing() {
+        Context c = app();
+        Drivers.add(c, "Jaso", "Jess");
+        final int[] got = new int[3];
+        NagService.driverTemp(c, 1, 24, r -> got[0] = r);
+        NagService.driverHud(c, 1, 14, 3, r -> got[1] = r);
+        NagService.driverLights(c, 1, 108, 0, r -> got[2] = r);
+        ShadowLooper.idleMainLooper();
+        for (int r : got) if (r != DriverPage.NO_CAR) fail("no car: answer " + r + ", want NO_CAR");
+        if (Drivers.temp(c, 1) != 0 || Drivers.ambientColour(c, 1) != 0 || Drivers.hud(c, 1) != null) fail("kept a change the car never got");
+    }
+
+    // ---- The driver page (#67): one screen per driver, every control in its tile
+
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void driverPage() throws Exception {
+        driverPageScenes("driver-page", false);
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void driverPageUpright() throws Exception {
+        driverPageScenes("driver-page-upright", false);
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void driverPageShark() throws Exception {
+        Trips.setCar(CarModel.SHARK_6);
+        try {
+            driverPageScenes("driver-page-shark", false);
+        } finally {
+            Trips.setCar(CarModel.SEALION_7);
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void driverPageEveryLanguage() throws Exception {
+        driverPageScenes("driver-page", true);
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void driverPageUprightEveryLanguage() throws Exception {
+        driverPageScenes("driver-page-upright", true);
+    }
+
+    private void driverPageScenes(String scene, boolean languages) throws Exception {
+        twoDrivers();
+        Context c = app();
+        Drivers.saveTemp(c, 2, 23);
+        Drivers.saveAmbientColour(c, 2, 108);
+        Drivers.saveAmbientBright(c, 2, 6);
+        Drivers.setDrivePick(c, 1, NagService.KEY_DRIVE_MODE, 2);
+        Drivers.setDrivePick(c, 1, NagService.KEY_REGEN, 2);
+        Drivers.setDrivePick(c, 2, NagService.KEY_DRIVE_MODE, 3);
+        Drivers.setPhone(c, 1, "AA:BB:CC:00:11:01", "Pixel 8");
+        Drivers.setPhoneSync(c, true);
+        boolean shark = Trips.CAR == CarModel.SHARK_6;
+        String[] langs = languages ? new String[]{"en", "de", "fr", "es", "pl", "ms", "th"} : new String[]{"en"};
+        try {
+            for (String lang : langs) {
+                Lang.pick(c, lang);
+                String tag = scene + (languages ? "-" + lang : "");
+                // Jaso at the wheel, the car read: its values show
+                NagService.CarNow now = new NagService.CarNow();
+                now.colour = 12;
+                now.bright = 4;
+                now.temp = 21;
+                now.hud = new int[]{8, 11};
+                List<TextView> shown = driverPageAt(tag + "-jaso", 1, now);
+                if (lang.equals("en")) {
+                    must(tag + "-jaso", shown, "Jaso's settings", "DRIVING NOW", "21°", "\u22123", "11", "Eco", "High", "Pixel 8",
+                            "Cabin light", "More colours");
+                    if (!shark) must(tag + "-jaso", shown, "Save seat");
+                    if (shark && exactly(shown, "Seat")) fail(tag + ": a Seat tile on a car without seat memory");
+                }
+                // the car gave nothing: "No reading", never 0 or a kept value passed off as the car's
+                shown = driverPageAt(tag + "-no-reading", 1, new NagService.CarNow());
+                if (lang.equals("en")) {
+                    if (count(shown, "No reading") < 3) fail(tag + "-no-reading: temperature, HUD and lights should each say No reading");
+                    if (shows(shown, "0°")) fail(tag + "-no-reading: shows 0°");
+                }
+                // no car connection at all
+                shown = driverPageAt(tag + "-no-car", 1, null);
+                // Jess's page while Jaso drives: what's kept for her
+                shown = driverPageAt(tag + "-jess", 2, now);
+                if (lang.equals("en")) {
+                    must(tag + "-jess", shown, "Jess's settings", "WHEN JESS DRIVES NEXT", "23°", "Not kept yet", "Sport", "No phone");
+                    if (shows(shown, "21°")) fail(tag + "-jess: shows the car's temperature on Jess's page");
+                    if (!shark) must(tag + "-jess", shown, "Jess saves it from the driver's seat");
+                }
+            }
+            if (!problems.isEmpty()) fail(String.join("\n", problems));
+        } finally {
+            Lang.pick(c, null);
+        }
+    }
+
+    /** Car test 25 Dec: taps felt slow and quick ones were lost (HUD 10, 10, 11). Two quick taps
+     *  on Warmer show 23° at once, before the car has answered either. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void driverPageQuickTapsShowAtOnce() throws Exception {
+        twoDrivers();
+        NagService.CarNow now = new NagService.CarNow();
+        now.temp = 21;
+        now.hud = new int[]{10, 11};
+        driverPageAt("driver-page-quick-taps-before", 1, now);
+        View decor = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        View warmer = described(decor, "Warmer");
+        if (warmer == null) fail("no Warmer button");
+        warmer.performClick();
+        described(decor, "Warmer").performClick();   // the page is redrawn after each tap
+        List<TextView> shown = new ArrayList<>();
+        layOut(decor);
+        collect(decor, shown);
+        if (!exactly(shown, "23°")) fail("two quick taps from 21° don't show 23° at once");
+        described(decor, "Higher").performClick();
+        described(decor, "Higher").performClick();
+        shown.clear();
+        layOut(decor);
+        collect(decor, shown);
+        if (!exactly(shown, "+1")) fail("two quick HUD taps from 0 don't show +1 at once");
+    }
+
+    /** Lay the window out now, without running the main looper (that would deliver answers). */
+    private static void layOut(View decor) {
+        decor.measure(View.MeasureSpec.makeMeasureSpec(decor.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(decor.getHeight(), View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, decor.getWidth(), decor.getHeight());
+    }
+
+    /** The view with this spoken name, wherever it is. */
+    private static View described(View v, String name) {
+        if (name.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View f = described(g.getChildAt(i), name);
+                if (f != null) return f;
+            }
+        }
+        return null;
+    }
+
+    /** Opens the page on driver n's tab with these car readings and draws it. */
+    private List<TextView> driverPageAt(String name, int n, NagService.CarNow now) throws Exception {
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(MainActivity.KEY_TAB, MainActivity.TAB_NAGS).commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        DriverScreen d = a.driverPage();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        d.show(n, now);
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        driverPage = d;
+        return draw(name);
+    }
+
+    /** The page driverPageAt opened last. */
+    private DriverScreen driverPage;
+
+    // ---- The header's line after a change (owner, 25 Dec: "The car took it" read as odd)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void driverPageSaysNothingWhenTheCarTookIt() throws Exception {
+        driverPageAnswers("driver-page-answer");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void driverPageSaysNothingWhenTheCarTookItUpright() throws Exception {
+        driverPageAnswers("driver-page-answer-upright");
+    }
+
+    /** A change the car took says nothing in the header, and the line an earlier change left
+     *  there goes: the header is back to what it showed before (nothing, or the safety systems
+     *  this driver keeps off). A change that didn't go in, that the car didn't read back, or
+     *  that was kept for the other driver still says so. */
+    private void driverPageAnswers(String scene) throws Exception {
+        twoDrivers();
+        NagService.CarNow now = new NagService.CarNow();
+        now.colour = 12;
+        now.bright = 4;
+        now.temp = 21;
+        now.hud = new int[]{8, 11};
+        // in English, said outright: an earlier scene's language can still be in Words until a page is built
+        String temp = "Temperature", hud = "Head-up display", safety = "Emergency lane keeping and emergency braking off";
+        // Jaso at the wheel. There is no car in this test, so a real tap is answered "no car"
+        List<TextView> shown = driverPageAt(scene + "-before", 1, now);
+        if (headerLine(shown, temp, hud) != null) fail(scene + "-before: the header says \"" + headerLine(shown, temp, hud) + "\" before any change");
+        View decor = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        described(decor, "Warmer").performClick();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        shown = draw(scene + "-no-car");
+        must(scene + "-no-car", shown, temp + ": The car isn't answering yet. Try again in a moment");
+        // the car's own answers, handed in
+        driverPage.answered(hud, DriverPage.DIDNT_TAKE, new DriverPage.Pending());
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        shown = draw(scene + "-didnt-take");
+        must(scene + "-didnt-take", shown, hud + ": The car didn't take it");
+        if (shows(shown, temp + ":")) fail(scene + "-didnt-take: the line of the change before is still there");
+        driverPage.answered(hud, DriverPage.NOT_READ, new DriverPage.Pending());
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        shown = draw(scene + "-not-read");
+        must(scene + "-not-read", shown, hud + ": Sent. The car didn't say if it took it");
+        driverPage.answered(hud, DriverPage.TOOK, new DriverPage.Pending());
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        shown = draw(scene + "-took");
+        if (headerLine(shown, temp, hud) != null) fail(scene + "-took: the car took it and the header says \"" + headerLine(shown, temp, hud) + "\"");
+        // Jess's page while Jaso drives: her change is kept, and says so; a shared setting the
+        // car took brings back the line that names what she keeps off
+        shown = driverPageAt(scene + "-jess-before", 2, now);
+        must(scene + "-jess-before", shown, safety);
+        decor = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        described(decor, "Warmer").performClick();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        shown = draw(scene + "-jess-kept");
+        must(scene + "-jess-kept", shown, temp + ": Kept for Jess: set when Jess drives");
+        if (shows(shown, safety)) fail(scene + "-jess-kept: two lines in the header at once");
+        driverPage.answered(hud, DriverPage.TOOK, new DriverPage.Pending());
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        shown = draw(scene + "-jess-took");
+        if (headerLine(shown, temp, hud) != null) fail(scene + "-jess-took: the car took it and the header says \"" + headerLine(shown, temp, hud) + "\"");
+        must(scene + "-jess-took", shown, safety);
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    /** The header's line about a change ("Temperature: ...", "HUD: ..."), or null when there
+     *  is none. Anything saying the car took it, or a null put into words, counts as one. */
+    private static String headerLine(List<TextView> shown, String... whats) {
+        for (TextView t : shown) {
+            String s = t.getText().toString();
+            for (String w : whats) if (s.startsWith(w + ":")) return s;
+            if (s.contains("took it") || s.contains("null")) return s;
+        }
+        return null;
+    }
+
+    private static void must(String scene, List<TextView> shown, String... words) {
+        for (String w : words) if (!shows(shown, w)) fail(scene + ": no \"" + w + "\"");
+    }
+
+    private static int count(List<TextView> shown, String text) {
+        int n = 0;
+        for (TextView t : shown) if (t.getText().toString().equals(text)) n++;
+        return n;
     }
 
     /** #50: the second driver is removed and someone else is added later. The new driver 2 must
@@ -3057,11 +3619,11 @@ public class ScreensTest {
     public void removedDriversPhoneIsForgotten() {
         Context c = app();
         try {
-            Drivers.add(c, "Jaso", 0, "Jess", 3);
+            Drivers.add(c, "Jaso", "Jess");
             Drivers.setPhone(c, 1, "AA:BB:CC:00:11:01", "Phone One");
             Drivers.setPhone(c, 2, "AA:BB:CC:00:22:02", "Phone Two");
             NagService.removeSecondDriver(c);
-            Drivers.add(c, "Jaso", 0, "Sam", 2);
+            Drivers.add(c, "Jaso", "Sam");
             if (Drivers.phoneMac(c, 2) != null) fail("the new driver 2 got the removed driver's phone: " + Drivers.phoneMac(c, 2));
             if (!"".equals(Drivers.phoneName(c, 2))) fail("the new driver 2 got the removed driver's phone name: " + Drivers.phoneName(c, 2));
             if (!"AA:BB:CC:00:11:01".equals(Drivers.phoneMac(c, 1)) || !"Phone One".equals(Drivers.phoneName(c, 1))) {
@@ -3113,18 +3675,564 @@ public class ScreensTest {
         check("drivers-upright", MainActivity.TAB_NAGS);
     }
 
+    /** Owner, 25 Dec: too many steps. With two drivers there's one set-up box (from the gear on
+     *  the driver page): both names and colours, the driver button, the box at start, each
+     *  driver's own lights / HUD / temperature, and Remove. Nothing the page itself has. */
     @Test
-    public void driverSheet() throws Exception {
+    public void driverSetupSheet() throws Exception {
         twoDrivers();
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
-        List<TextView> shown = sheet("driver-sheet", MainActivity.TAB_NAGS, "driverSheet");
+        List<TextView> shown = sheet("driver-setup-sheet", MainActivity.TAB_NAGS, "driverSetupSheet");
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
-        if (!shows(shown, "Jaso") || !shows(shown, "Jess") || !shows(shown, "Position 2")
-                || !shows(shown, "Edit drivers") || !shows(shown, "Driver button")) {
-            fail("driver-sheet: a driver, the switch or Edit drivers is missing");
+        // landscape: the names, the box at start and the driver button are on screen without
+        // scrolling; each driver's own cabin light / HUD / temperature scroll into view under them
+        // (driverSheetStartBox, upright, sees those)
+        must("driver-setup-sheet", shown, "Driver set-up", "POSITION 1", "POSITION 2", "Remove Jess", "Save",
+                "Who's driving box at start", "Driver button", "Home only", "Always");
+        // a new second driver has the box at start for 20 s and the driver button on the home
+        // screen only: each lit (white) in its row
+        for (TextView t : shown) {
+            String w = t.getText().toString();
+            if ((w.equals("20 s") || w.equals("Home only")) && !t.isSelected()) {
+                fail("driver-setup-sheet: " + w + " isn't lit for a new second driver");
+            }
+            if ((w.equals("Off") || w.equals("Always") || w.equals("10 s")) && t.isSelected()) fail("driver-setup-sheet: " + w + " is lit too");
         }
-        if (!shows(shown, "Emergency lane keeping and emergency braking off")) fail("driver-sheet: Jess's safety line is missing");
-        if (shows(shown, "Box stays open for")) fail("driver-sheet: how long the start box waits shows with the box off");
+        // drivers have no colour of their own any more: no colour dots to pick from
+        View decor = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        for (String colour : new String[]{"Blue", "Teal", "Purple", "Pink", "Blue, chosen", "Pink, chosen"}) {
+            if (described(decor, colour) != null) fail("driver-setup-sheet: a colour dot (" + colour + ") is still there");
+        }
+        for (String gone : new String[]{"Driving feel", "Follow the driver", "Edit drivers", "Driver settings"}) {
+            if (shows(shown, gone)) fail("driver-setup-sheet: \"" + gone + "\" is back (doubles up the driver page)");
+        }
+    }
+
+    /** Driver set-up in every language, both ways up: the two choices (box at start, driver
+     *  button) with every choice's word whole, on screen without scrolling. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void driverSetupSheetEveryLanguage() throws Exception {
+        driverSetupEveryLanguage("driver-setup");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void driverSetupSheetEveryLanguageUpright() throws Exception {
+        driverSetupEveryLanguage("driver-setup-upright");
+    }
+
+    private void driverSetupEveryLanguage(String scene) throws Exception {
+        twoDrivers();
+        Context c = app();
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                String tag = scene + "-" + lang;
+                List<TextView> shown = open(tag, MainActivity.TAB_NAGS, "driverSetupSheet");
+                for (String w : new String[]{Words.t("main_start_box"), Words.t("main_start_box_sub"), Words.t("main_driver_button"),
+                        Words.t("main_driver_button_sub"), Words.t("off"), Words.f("main_secs", 60), Words.t("main_button_home"),
+                        Words.t("main_button_always")}) {
+                    if (!shows(shown, w)) problems.add(tag + ": no \"" + w + "\"");
+                }
+            }
+        } finally {
+            Lang.pick(c, null);
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    /** A car that already had two drivers before this version: the box at start stays as it
+     *  was (off unless it was switched on, with the time that was picked), a driver button that
+     *  was switched off stays off, and one that was on still shows over every app (Always)
+     *  until Home only is picked: an update never moves it by itself. */
+    @Test
+    public void startBoxAndButtonKeepWhatExistingSetupsHad() {
+        Context c = app();
+        android.content.SharedPreferences p = c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE);
+        p.edit().putInt(Drivers.KEY_COUNT, 2).commit();
+        if (Drivers.boxSecs(c) != 0) fail("an existing two-driver car got the box at start: " + Drivers.boxSecs(c));
+        if (Drivers.buttonMode(c) != DriverStart.BUTTON_ALWAYS) fail("an existing driver button moved with the update: it showed over every app, and now reads " + Drivers.buttonMode(c));
+        Drivers.setButtonMode(c, DriverStart.BUTTON_HOME);
+        if (Drivers.buttonMode(c) != DriverStart.BUTTON_HOME) fail("Home only wasn't kept");
+        p.edit().remove(Drivers.KEY_BUTTON_WHERE).commit();
+        p.edit().putBoolean(Drivers.KEY_START_BOX, true).putInt(Drivers.KEY_START_BOX_SECS, 30).putBoolean(Drivers.KEY_BUTTON, false).commit();
+        if (Drivers.boxSecs(c) != 30) fail("the box's 30 s wasn't kept: " + Drivers.boxSecs(c));
+        if (Drivers.buttonMode(c) != DriverStart.BUTTON_OFF) fail("a driver button that was switched off came back");
+        Drivers.setBoxSecs(c, 0);
+        if (Drivers.startBox(c) || Drivers.boxSecs(c) != 0) fail("Off didn't switch the box off");
+        Drivers.setBoxSecs(c, 60);
+        if (Drivers.boxSecs(c) != 60) fail("60 s wasn't kept");
+        p.edit().putInt(DriverOverlay.KEY_X, 700).putInt(DriverOverlay.KEY_Y, 900).commit();
+        Drivers.setButtonMode(c, DriverStart.BUTTON_ALWAYS);
+        if (Drivers.buttonMode(c) != DriverStart.BUTTON_ALWAYS || !p.contains(DriverOverlay.KEY_X)) fail("Always wasn't kept, or it forgot the button's spot");
+        Drivers.setButtonMode(c, DriverStart.BUTTON_OFF);
+        if (Drivers.buttonMode(c) != DriverStart.BUTTON_OFF || p.contains(DriverOverlay.KEY_X)) fail("Off didn't forget the button's spot (#76)");
+        p.edit().putInt(Drivers.KEY_COUNT, 1).commit();
+        if (Drivers.buttonMode(c) != DriverStart.BUTTON_OFF) fail("a driver button with one driver");
+    }
+
+    // ---- The Who's driving box (owner's prototype 2, 25 Dec): top centre over the car's
+    // screen, a 64 dp close button, a bar that runs out, tiles that say what switching brings.
+
+    private DriverOverlay overlay(final int[] picked) {
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        return new DriverOverlay(app(), n -> picked[0] = n);
+    }
+
+    /** The box laid out on the whole screen, drawn, and its words. */
+    private List<TextView> boxDrawn(DriverOverlay o, String scene) throws Exception {
+        List<TextView> shown = new ArrayList<>();
+        View v = o.boxView();
+        if (v == null) {
+            problems.add(scene + ": no Who's driving box");
+            return shown;
+        }
+        android.util.DisplayMetrics dm = app().getResources().getDisplayMetrics();
+        v.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, dm.widthPixels, dm.heightPixels);
+        collect(v, shown);
+        textFits(scene, shown);
+        snapshot(v, scene);
+        return shown;
+    }
+
+    /** The first view whose spoken name starts with this. */
+    private static View describedFrom(View v, String start) {
+        if (v.getContentDescription() != null && v.getContentDescription().toString().startsWith(start)) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View f = describedFrom(g.getChildAt(i), start);
+                if (f != null) return f;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void startBox() throws Exception {
+        startBoxScenes("start-box");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void startBoxUpright() throws Exception {
+        startBoxScenes("start-box-upright");
+    }
+
+    private void startBoxScenes(String scene) throws Exception {
+        twoDrivers();
+        Context c = app();
+        Drivers.saveAmbientColour(c, 1, 36);
+        Drivers.saveTemp(c, 1, 24);
+        Drivers.saveAmbientColour(c, 2, 61);
+        Drivers.saveTemp(c, 2, 22);
+        Drivers.markSeatSaved(c, 2);
+        final int[] picked = {0};
+        DriverOverlay o = overlay(picked);
+        float dn = c.getResources().getDisplayMetrics().density;
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                String tag = scene + "-" + lang;
+                o.notice();   // a second driver added now has the box at each start, for 20 s
+                ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+                List<TextView> shown = boxDrawn(o, tag);
+                View v = o.boxView();
+                if (v == null) continue;
+                // each tile says what switching brings: seat position, cabin light, temperature.
+                // Jess's light is a colour nobody has matched on a car: its number, not a colour word
+                for (String w : new String[]{Words.t("drv_box_title"), "Jaso", "Jess", Words.t("dp_driving_now"), Words.t("drv_box_tap"),
+                        Words.f("drv_position", 1), Words.f("drv_position", 2), CabinLight.name(36), CabinLight.name(61), "24°", "22°",
+                        DriverStart.stays("Jaso", 20)}) {
+                    if (!shows(shown, w)) problems.add(tag + ": no \"" + w + "\"");
+                }
+                // Jess keeps two safety systems off: both named on her tile, none on Jaso's
+                String safety = DriverStart.safety(false, Drivers.safetyOff(c, 2));
+                if (count(shown, safety) != 1) problems.add(tag + ": Jess's safety systems aren't named once (\"" + safety + "\")");
+                // top centre, inside the screen, with a close button of 64 dp
+                View panel = ((ViewGroup) v).getChildAt(0);
+                int w = v.getWidth(), h = v.getHeight();
+                if (Math.abs(panel.getLeft() + panel.getRight() - w) > 2) problems.add(tag + ": the box isn't centred (" + panel.getLeft() + ".." + panel.getRight() + " of " + w + ")");
+                if (panel.getTop() > h / 4 || panel.getTop() < QuickButton.topStrip(c)) problems.add(tag + ": the box isn't at the top, under the car's status bar (" + panel.getTop() + ")");
+                if (panel.getBottom() > h || panel.getLeft() < 0) problems.add(tag + ": the box runs off the screen");
+                View close = described(v, Words.f("drv_box_close_spoken", "Jaso"));
+                if (close == null || close.getWidth() < Math.round(64 * dn) - 1 || close.getHeight() < Math.round(64 * dn) - 1) {
+                    problems.add(tag + ": no 64 dp close button");
+                }
+                o.hide();
+                if (o.boxView() != null) problems.add(tag + ": the box is still up after hide");
+            }
+        } finally {
+            Lang.pick(c, null);
+            o.hide();
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    /** What closes the box and what switches: a tap on the other driver switches; the close
+     *  button, a tap outside, a tap on who's driving and the time running out all leave the
+     *  driver as they are, with the short "Driving: Jaso" bar after. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void startBoxTaps() throws Exception {
+        twoDrivers();
+        Context c = app();
+        final int[] picked = {0};
+        DriverOverlay o = overlay(picked);
+        try {
+            o.notice();
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            boxDrawn(o, "start-box-taps");
+            View jess = describedFrom(o.boxView(), "Jess");
+            if (jess == null) fail("no tile for Jess");
+            jess.performClick();
+            if (picked[0] != 2 || o.boxView() != null) fail("a tap on Jess: picked " + picked[0] + ", box " + (o.boxView() == null ? "gone" : "still up"));
+
+            picked[0] = 0;
+            o.notice();
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            describedFrom(o.boxView(), Words.f("drv_tile_spoken_now", "Jaso")).performClick();
+            if (picked[0] != 0 || o.boxView() != null) fail("a tap on who's already driving should only close: picked " + picked[0]);
+            if (!o.chipShowing()) fail("no Driving: Jaso bar after the box closed");
+
+            o.notice();
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            described(o.boxView(), Words.f("drv_box_close_spoken", "Jaso")).performClick();
+            if (picked[0] != 0 || o.boxView() != null) fail("the close button: picked " + picked[0] + ", box " + (o.boxView() == null ? "gone" : "still up"));
+
+            o.notice();
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            o.boxView().performClick();   // a tap outside the box
+            if (picked[0] != 0 || o.boxView() != null) fail("a tap outside the box should close it: picked " + picked[0]);
+
+            o.notice();
+            ShadowLooper.idleMainLooper(5200, TimeUnit.MILLISECONDS);
+            List<TextView> shown = boxDrawn(o, "start-box-15s");
+            if (!shows(shown, DriverStart.stays("Jaso", 15))) fail("after 5 s the box doesn't say 15 s left");
+            ShadowLooper.idleMainLooper(16, TimeUnit.SECONDS);
+            if (picked[0] != 0 || o.boxView() != null) fail("the time ran out: picked " + picked[0] + ", box " + (o.boxView() == null ? "gone" : "still up"));
+            if (Drivers.current(c) != 1) fail("who's driving changed without a tap on the other driver");
+
+            // the box switched off: the name bar at a start, as before, and no box
+            Drivers.setBoxSecs(c, 0);
+            ShadowLooper.idleMainLooper(12, TimeUnit.SECONDS);
+            o.notice();
+            if (o.boxView() != null || !o.chipShowing()) fail("box off: " + (o.boxView() != null ? "the box came up" : "no name bar"));
+        } finally {
+            o.hide();
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    /** The driver button, Home only: there on the car's home screen, gone over CarPlay or a
+     *  map, back on the home screen; and there when what's in front can't be told. */
+    @Test
+    public void driverButtonHomeOnly() {
+        twoDrivers();
+        Context c = app();
+        final int[] picked = {0};
+        DriverOverlay o = overlay(picked);
+        String home = "com.android.launcher3";
+        NagService.uiOpen = false;   // an app page left open by an earlier scene would hide it
+        try {
+            o.sync();
+            if (!o.buttonShowing()) fail("Home only with nothing known about what's in front: the button should show");
+            o.front("com.ts.carplay.app", home);
+            if (o.buttonShowing()) fail("Home only: the button is over CarPlay");
+            o.front(home, home);
+            if (!o.buttonShowing()) fail("Home only: the button didn't come back on the home screen");
+            o.front("com.neusoft.na.navigation", home);
+            if (o.buttonShowing()) fail("Home only: the button is over the map");
+            Drivers.setButtonMode(c, DriverStart.BUTTON_ALWAYS);
+            o.sync();
+            if (!o.buttonShowing()) fail("Always: the button isn't over the map");
+            Drivers.setButtonMode(c, DriverStart.BUTTON_OFF);
+            o.sync();
+            if (o.buttonShowing()) fail("Off: the button is showing");
+        } finally {
+            o.hide();
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+    }
+
+    /** Home only is the driver button's rule, not the box's. A Who's driving box that is up
+     *  when another app comes to the front (CarPlay connecting a few seconds into a start, the
+     *  app Open at start brings up, a tap on the car's own bar) stays until it's closed or its
+     *  time runs out, and the "Driving: name" bar comes after it: that bar is where the driver
+     *  is told which safety systems they keep off (docs/adr/0002). Only the button steps aside.
+     *  Up to 0.10.25-owner-cartest2 the box went with the button, and no bar came. */
+    @Test
+    public void startBoxStaysWhenAnotherAppComesToTheFront() {
+        twoDrivers();
+        final int[] picked = {0};
+        DriverOverlay o = overlay(picked);
+        String home = "com.android.launcher3", carplay = "com.ts.carplay.app";
+        NagService.uiOpen = false;   // an app page left open by an earlier scene would hide the button
+        try {
+            o.front(home, home);
+            if (!o.buttonShowing()) fail("on the home screen: no driver button");
+            o.notice();   // a second driver added now has the box at each start, for 20 s
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            if (o.boxView() == null) fail("no Who's driving box at the start");
+            o.front(carplay, home);   // CarPlay connects while the box is counting down
+            if (o.buttonShowing()) fail("Home only: the button is over CarPlay");
+            if (o.boxView() == null) fail("the box went with the button when CarPlay came to the front");
+            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+            if (o.boxView() == null) fail("the box didn't stay up over CarPlay for its time");
+            // closed there, it leaves the bar (looked at straight away: the bar's own timer runs
+            // out within one turn of the test's looper)
+            described(o.boxView(), Words.f("drv_box_close_spoken", "Jaso")).performClick();
+            if (o.boxView() != null) fail("the close button didn't close the box");
+            if (!o.chipShowing()) fail("no Driving: Jaso bar after the box");
+            if (picked[0] != 0) fail("who's driving changed without a tap: " + picked[0]);
+            // and left alone over CarPlay, its time still runs out
+            ShadowLooper.idleMainLooper(12, TimeUnit.SECONDS);
+            o.notice();
+            ShadowLooper.idleMainLooper(21, TimeUnit.SECONDS);
+            if (o.boxView() != null) fail("the box is still up over CarPlay after its 20 s");
+
+            // Back on the home screen with a box still up: the button comes back, over the box.
+            // A tap on it closes the box the way its close button does, bar and all.
+            ShadowLooper.idleMainLooper(12, TimeUnit.SECONDS);
+            o.notice();
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            o.front(home, home);
+            if (!o.buttonShowing() || o.boxView() == null) fail("back on the home screen: button " + o.buttonShowing() + ", box " + (o.boxView() != null));
+            if (o.chipShowing()) fail("the bar is up while the box is");
+            long t = android.os.SystemClock.uptimeMillis();
+            android.view.MotionEvent down = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 10, 10, 0);
+            android.view.MotionEvent up = android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 10, 10, 0);
+            o.buttonView().dispatchTouchEvent(down);
+            o.buttonView().dispatchTouchEvent(up);
+            down.recycle();
+            up.recycle();
+            if (o.boxView() != null) fail("a tap on the button didn't close the box");
+            if (!o.chipShowing()) fail("the button closed the box at a start and no Driving: Jaso bar came");
+            if (picked[0] != 0) fail("who's driving changed without a tap on the other driver: " + picked[0]);
+        } finally {
+            o.hide();
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+    }
+
+    /** The same when the app's own page comes to the front with a box up (Open at start set
+     *  to Nag Killer, a tap on its notification): the button goes, as it always has behind the
+     *  app's pages, and the box stays until it's closed or its time runs out. Up to here the
+     *  box went with the button, and no bar came. Only when nothing may float any more does
+     *  the box go with it. */
+    @Test
+    public void startBoxStaysWhenTheAppsOwnPageOpens() {
+        twoDrivers();
+        final int[] picked = {0};
+        DriverOverlay o = overlay(picked);
+        String home = "com.android.launcher3";
+        NagService.uiOpen = false;   // an app page left open by an earlier scene would hide the button
+        try {
+            o.front(home, home);
+            if (!o.buttonShowing()) fail("on the home screen: no driver button");
+            o.notice();
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            if (o.boxView() == null) fail("no Who's driving box at the start");
+            NagService.uiOpen = true;   // the app's own page opens while the box is counting down
+            o.sync();
+            if (o.buttonShowing()) fail("the button is over the app's own page");
+            if (o.boxView() == null) fail("the box went with the button when the app's own page opened");
+            described(o.boxView(), Words.f("drv_box_close_spoken", "Jaso")).performClick();
+            if (o.boxView() != null) fail("the close button didn't close the box");
+            if (!o.chipShowing()) fail("no Driving: Jaso bar after the box");
+            if (picked[0] != 0) fail("who's driving changed without a tap: " + picked[0]);
+
+            NagService.uiOpen = false;
+            o.sync();
+            ShadowLooper.idleMainLooper(12, TimeUnit.SECONDS);
+            o.notice();
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS);
+            if (!o.buttonShowing() || o.boxView() == null) fail("back on the home screen: button " + o.buttonShowing() + ", box " + (o.boxView() != null));
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);   // the permission to float is taken away
+            o.sync();
+            if (o.buttonShowing() || o.boxView() != null) fail("nothing may float any more: button " + o.buttonShowing() + ", box " + (o.boxView() != null));
+        } finally {
+            NagService.uiOpen = false;
+            o.hide();
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+    }
+
+    // ---- The cabin light on the driver page: eight colours, More colours, brightness
+
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void cabinLightMoreColours() throws Exception {
+        cabinLightScenes("cabin-light");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void cabinLightMoreColoursUpright() throws Exception {
+        cabinLightScenes("cabin-light-upright");
+    }
+
+    private void cabinLightScenes(String scene) throws Exception {
+        twoDrivers();
+        Context c = app();
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                String tag = scene + "-" + lang;
+                NagService.CarNow now = new NagService.CarNow();
+                now.colour = 61;   // set in the car's own menu: none of the eight
+                now.bright = 4;
+                List<TextView> shown = driverPageAt(tag + "-page", 1, now);
+                for (String w : new String[]{Words.t("dp_lights"), Words.t("dp_more_colours"), CabinLight.name(61)}) {
+                    if (!shows(shown, w)) problems.add(tag + "-page: no \"" + w + "\"");
+                }
+                View page = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+                // eight colours to tap, none lit for a colour that's none of them
+                for (int raw : CabinLight.PRESETS) {
+                    View s = described(page, CabinLight.name(raw));
+                    if (s == null) problems.add(tag + "-page: no swatch for car colour " + raw);
+                    else if (s.isSelected()) problems.add(tag + "-page: the swatch for " + raw + " is lit, the car reads 61");
+                    else if (s.getHeight() < Math.round(48 * c.getResources().getDisplayMetrics().density) - 1) {
+                        problems.add(tag + "-page: the swatch for " + raw + " is under 48 dp tall");
+                    }
+                }
+                described(page, Words.t("dp_more_colours")).performClick();
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+                shown = draw(tag + "-more");
+                for (String w : new String[]{Words.t("dp_colour_title"), CabinLight.name(61), Words.f("dp_colour_of", 61),
+                        Words.f("dp_keep_for", "Jaso"), Words.t("dp_back")}) {
+                    if (!shows(shown, w)) problems.add(tag + "-more: no \"" + w + "\"");
+                }
+                View box = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+                if (box == page) {
+                    problems.add(tag + "-more: More colours didn't open a box");
+                    continue;
+                }
+                described(box, Words.t("dp_step_on")).performClick();
+                described(box, Words.t("dp_step_on")).performClick();
+                described(box, Words.t("dp_step_back")).performClick();
+                shown.clear();
+                layOut(box);
+                collect(box, shown);
+                if (!shows(shown, CabinLight.name(62)) || !shows(shown, Words.f("dp_colour_of", 62))) problems.add(tag + "-more: + + - from 61 doesn't show 62");
+                org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
+                ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+            }
+        } finally {
+            Lang.pick(c, null);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    /** A swatch lights for the colour the car reads; Keep on the other driver's page keeps the
+     *  picked colour for them and sends nothing. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void cabinLightSwatchLitAndKeptForTheOtherDriver() throws Exception {
+        twoDrivers();
+        Context c = app();
+        NagService.CarNow now = new NagService.CarNow();
+        now.colour = 36;
+        List<TextView> shown = driverPageAt("cabin-light-teal", 1, now);
+        View page = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        if (!described(page, "Teal").isSelected() || described(page, "Blue").isSelected()) fail("the car reads teal (36): only Teal should be lit");
+        if (shows(shown, "Car colour 36")) fail("a named colour is also shown as its number");
+        driverPageAt("cabin-light-jess", 2, now);
+        page = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        described(page, "More colours").performClick();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        View box = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        described(box, "One step on").performClick();   // nothing kept for Jess yet: starts from the cabin's 36
+        shown = draw("cabin-light-jess-more");
+        must("cabin-light-jess-more", shown, "Car colour 37", "Keep for Jess");
+        for (TextView t : shown) if (t.getText().toString().equals("Keep for Jess")) t.performClick();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        if (Drivers.ambientColour(c, 2) != 37) fail("Keep for Jess kept " + Drivers.ambientColour(c, 2) + ", want 37");
+        if (Drivers.ambientColour(c, 1) != 0) fail("Jess's colour was kept as Jaso's too");
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    /** With two drivers, tapping who's driving opens the driver page straight away: no
+     *  Who's driving box in between. */
+    @Test
+    public void whoPillOpensDriverPage() throws Exception {
+        twoDrivers();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(MainActivity.KEY_TAB, MainActivity.TAB_NAGS).commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        View pill = described(a.getWindow().getDecorView(), Words.f("main_who_spoken", "Jaso"));
+        if (pill == null) fail("no who's driving pill");
+        pill.performClick();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        List<TextView> shown = draw("who-pill-opens-page");
+        must("who-pill-opens-page", shown, "Jaso's settings");
+        if (shows(shown, "Who's driving")) fail("who-pill-opens-page: the Who's driving box is still in the way");
+    }
+
+    /** On the other driver's page: one tap switches to them, and their safety systems kept off
+     *  are named before that tap (docs/adr/0002). The driver at the wheel's page has no switch. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void driverPageSwitchesInOneTap() throws Exception {
+        twoDrivers();
+        NagService.CarNow now = new NagService.CarNow();
+        now.temp = 21;
+        List<TextView> shown = driverPageAt("driver-page-switch-jaso", 1, now);
+        if (shows(shown, "Switch to")) fail("driver-page-switch-jaso: a switch button on the driver at the wheel's page");
+        shown = driverPageAt("driver-page-switch-jess", 2, now);
+        must("driver-page-switch-jess", shown, "Switch to Jess", "Emergency lane keeping and emergency braking off");
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+        View decor = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        described(decor, "Switch to Jess").performClick();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        if (Drivers.current(app()) != 2) fail("Switch to Jess didn't switch");
+        shown.clear();
+        collect(decor, shown);
+        if (shows(shown, "Switch to")) fail("still offers a switch after switching");
+    }
+
+    /** Owner, 25 Dec: on a right-hand drive car the menu is too far from the driver. It sits on
+     *  the driver's side: right on right-hand drive (the owner's AU car), left on left-hand drive,
+     *  the Live settings "Driver sits on the left" switch winning. Upright keeps its bottom bar. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void menuOnTheDriversSide() throws Exception {
+        String health = Words.t("main_tab_health");
+        float right = menuX(Live.SIDE_RIGHT, "menu-right", health), left = menuX(Live.SIDE_LEFT, "menu-left", health);
+        float auto = menuX(Live.SIDE_AUTO, "menu-auto-au", health);   // screens run in Australia/Brisbane
+        int w = app().getResources().getDisplayMetrics().widthPixels;
+        if (right < w / 2f) fail("right-hand drive: the menu isn't on the right (x " + right + ")");
+        if (left > w / 2f) fail("left-hand drive: the menu isn't on the left (x " + left + ")");
+        if (auto < w / 2f) fail("an Australian car should get the menu on the right (x " + auto + ")");
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().remove(Live.KEY_DRIVER_SIDE).commit();
+    }
+
+    private float menuX(int side, String scene, String entry) throws Exception {
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(Live.KEY_DRIVER_SIDE, side).putInt(MainActivity.KEY_TAB, MainActivity.TAB_NAGS).commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        View root = a.getWindow().getDecorView();
+        snapshot(root, scene);
+        List<TextView> shown = new ArrayList<>();
+        collect(root, shown);
+        for (TextView t : shown) {
+            if (t.getText().toString().equals(entry)) {
+                int[] at = new int[2];
+                t.getLocationInWindow(at);
+                return at[0];
+            }
+        }
+        fail(scene + ": no menu entry " + entry);
+        return -1;
     }
 
     /** Issue #66: with the Who's driving box at start on, how long it waits for a tap. (Upright:
@@ -3133,12 +4241,20 @@ public class ScreensTest {
     @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
     public void driverSheetStartBox() throws Exception {
         twoDrivers();
-        Drivers.setStartBox(app(), true);
-        Drivers.setStartBoxSecs(app(), 30);
+        Drivers.setBoxSecs(app(), 30);
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
-        List<TextView> shown = sheet("driver-sheet-start-box", MainActivity.TAB_NAGS, "driverSheet");
+        List<TextView> shown = sheet("driver-sheet-start-box", MainActivity.TAB_NAGS, "driverSetupSheet");
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
-        if (!shows(shown, "Box stays open for") || !shows(shown, "10 s") || !shows(shown, "60 s")) fail("driver-sheet-start-box: the choices are missing");
+        must("driver-sheet-start-box", shown, "Driver button", "Who's driving box at start", "Each driver has their own",
+                "Cabin light", "Head-up display", "Temperature");
+        // a new second driver has all three as their own: lit (white) in the row
+        for (TextView t : shown) {
+            String w = t.getText().toString();
+            if ((w.equals("Cabin light") || w.equals("Head-up display") || w.equals("Temperature")) && !t.isSelected()) {
+                fail("driver-sheet-start-box: " + w + " isn't lit for a new second driver");
+            }
+        }
+        if (!shows(shown, "Off") || !shows(shown, "10 s") || !shows(shown, "60 s")) fail("driver-sheet-start-box: the choices are missing");
         for (TextView t : shown) {
             if (t.getText().toString().equals("30 s") && !t.isSelected()) fail("driver-sheet-start-box: 30 s isn't lit");
             if (t.getText().toString().equals("10 s") && t.isSelected()) fail("driver-sheet-start-box: 10 s is lit too");
@@ -3149,9 +4265,9 @@ public class ScreensTest {
     @Config(qualifiers = "th-w720dp-h1164dp-port-hdpi")
     public void thaiDriverSheetStartBoxUpright() throws Exception {
         twoDrivers();
-        Drivers.setStartBox(app(), true);
+        Drivers.setBoxSecs(app(), 10);
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
-        List<TextView> shown = sheet("th-driver-sheet-start-box-upright", MainActivity.TAB_NAGS, "driverSheet");
+        List<TextView> shown = sheet("th-driver-sheet-start-box-upright", MainActivity.TAB_NAGS, "driverSetupSheet");
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
         if (!shows(shown, "60 วินาที")) fail("th-driver-sheet-start-box-upright: the choices are missing");
     }
@@ -3166,19 +4282,6 @@ public class ScreensTest {
     public void addDriverSheet() throws Exception {
         List<TextView> shown = sheet("add-driver-sheet", MainActivity.TAB_NAGS, "addDriverSheet");
         if (!shows(shown, "NEW DRIVER") || !shows(shown, "Add driver")) fail("add-driver-sheet: field or button missing");
-    }
-
-    @Test
-    public void editDriversSheet() throws Exception {
-        twoDrivers();
-        List<TextView> shown = sheet("edit-drivers-sheet", MainActivity.TAB_NAGS, "editDriversSheet");
-        if (!shows(shown, "Remove Jess") || !shows(shown, "Save")) fail("edit-drivers-sheet: buttons missing");
-        // The driving settings moved to their own box: one row leads there; no phone row
-        int phones = 0;
-        for (TextView t : shown) if (t.getText().toString().equals("Phone")) phones++;
-        if (!shows(shown, "Driving feel")) fail("edit-drivers-sheet: the Driving feel row is missing");
-        if (shows(shown, "Brake feel")) fail("edit-drivers-sheet: the driving settings are back in here");
-        if (phones != 0) fail("edit-drivers-sheet: the phone row is back");
     }
 
     @Test
@@ -3623,6 +4726,18 @@ public class ScreensTest {
     }
 
     @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void livePageIt() throws Exception {
+        livePage("live-page-it");
+    }
+
+    @Test
+    @Config(qualifiers = "it-w720dp-h1164dp-port-hdpi")
+    public void livePageItUpright() throws Exception {
+        livePage("live-page-it-upright");
+    }
+
+    @Test
     @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
     public void livePageMs() throws Exception {
         livePage("live-page-ms");
@@ -3753,13 +4868,20 @@ public class ScreensTest {
             open.setAccessible(true);
             open.invoke(a, true);
             ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+            // on a slower computer the page has already looked for a car and found none: show the test reading again
+            show.invoke(a, snap);
+            root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, root.getWidth(), root.getHeight());
             shown = new ArrayList<>();
             collect(root, shown);
-            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash", "live_dash_nav_wake", "live_driver_left"}) {
+            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash", "live_dash_nav_wake", "live_dash_nav_wake_note", "live_driver_left"}) {
                 boolean found = false;
                 for (TextView t : shown) if (t.getText().toString().equalsIgnoreCase(Words.t(w))) found = true;
                 if (!found) fail(scene + ": settings box has no " + w);
             }
+            // the comfort buttons moved to Start-up (25 Dec)
+            for (TextView t : shown) if (t.getText().toString().equalsIgnoreCase(Words.t("comfort_card"))) fail(scene + ": comfort buttons still in Live settings");
             textFits(scene + "-settings", shown);
             boxInside(scene + "-settings", a, root);
             snapshot(root, scene + "-settings");
@@ -3771,6 +4893,78 @@ public class ScreensTest {
             }
             app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
         }
+    }
+
+    /** "Open BYD navigation at start" works through the car's debugging, and the switch never
+     *  said so (car reports 25 Dec: it failed on 20 of the 43 cars using it). A short line
+     *  under the switch's name says it, on one line, and the box still fits: every language,
+     *  landscape and upright. */
+    @Test
+    @Config(qualifiers = "w1280dp-h604dp-land-hdpi")
+    public void liveSettingsNavWakeNote() throws Exception {
+        liveSettingsNavWakeNote("live-settings");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void liveSettingsNavWakeNoteUpright() throws Exception {
+        liveSettingsNavWakeNote("live-settings-upright");
+    }
+
+    private void liveSettingsNavWakeNote(String name) throws Exception {
+        Context c = app();
+        c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(NagService.KEY_LIVE_MINI, true).putBoolean(NagService.KEY_MINI_HOME, true)
+                .putBoolean(NagService.KEY_LIVE_DASH, true).commit();
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                String scene = name + "-" + lang;
+                LiveActivity a = Robolectric.buildActivity(LiveActivity.class).setup().get();
+                ShadowLooper.idleMainLooper();
+                java.lang.reflect.Method open = LiveActivity.class.getDeclaredMethod("settings", boolean.class);
+                open.setAccessible(true);
+                open.invoke(a, true);
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+                View root = a.getWindow().getDecorView();
+                root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, root.getWidth(), root.getHeight());
+                java.lang.reflect.Field bf = LiveActivity.class.getDeclaredField("settingsCard");
+                bf.setAccessible(true);
+                List<TextView> box = new ArrayList<>();
+                collect((View) bf.get(a), box);
+                TextView row = null, note = null;
+                for (TextView t : box) {
+                    if (t.getText().toString().equals(Words.t("live_dash_nav_wake"))) row = t;
+                    if (t.getText().toString().equals(Words.t("live_dash_nav_wake_note"))) note = t;
+                }
+                snapshot(root, scene);
+                if (row == null || note == null) {
+                    problems.add(scene + ": " + (row == null ? "no Open BYD navigation at start switch" : "no line under the switch saying it needs debugging"));
+                    continue;
+                }
+                if (note.getLayout().getLineCount() != 1) {
+                    problems.add(scene + ": \"" + note.getText() + "\" runs to " + note.getLayout().getLineCount() + " lines (shorten the words)");
+                }
+                int[] rowAt = new int[2], noteAt = new int[2];
+                row.getLocationInWindow(rowAt);
+                note.getLocationInWindow(noteAt);
+                if (noteAt[1] < rowAt[1] + row.getHeight() || noteAt[1] > rowAt[1] + row.getHeight() + 8 * root.getResources().getDisplayMetrics().density
+                        || noteAt[0] != rowAt[0]) {
+                    problems.add(scene + ": the debugging line isn't right under the switch's name (name at " + rowAt[0] + "," + rowAt[1]
+                            + " " + row.getHeight() + " px tall, line at " + noteAt[0] + "," + noteAt[1] + ")");
+                }
+                textFits(scene, box);
+                boxInside(scene, a, root);
+            }
+        } finally {
+            Lang.pick(c, null);
+            Lang.apply(c);
+            c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
     }
 
     /** Where Live's settings button is (#53): top right for right-hand drive, bottom left for left,
@@ -3875,6 +5069,96 @@ public class ScreensTest {
     private static void snapshot(View root, String name) throws Exception {
         Bitmap b = Bitmap.createBitmap(Math.max(1, root.getWidth()), Math.max(1, root.getHeight()), Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
+        File dir = new File(System.getProperty("screens.out", "build/screens"));
+        dir.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    /** #86 (sbormann): the comfort buttons card on the home screen. Right-hand drive with a
+     *  heated wheel (the passenger's pair left, the wheel, the driver's pair right), left-hand
+     *  drive without one, and a card with no readings yet (dashes, never "off"). Every caption
+     *  fits in every language, and a tap reaches the button under the finger. */
+    @Test
+    public void comfortCard() throws Exception {
+        String[] langs = {"en", "de", "fr", "es", "pl", "ms", "th"};
+        Context c = app();
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        final List<Integer> taps = new ArrayList<>();
+        ComfortCard m = new ComfortCard(c, taps::add);
+        try {
+            for (String lang : langs) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                int[] rhd = Comfort.order(false, true), lhd = Comfort.order(true, false);
+                int[] lit = {2, 0, 3, 1, 2};   // driver heat high, fan off, wheel high, passenger heat low, fan high
+                int[] none = {-1, -1, -1, -1, -1};
+                comfortScene(m, "comfort-rhd-" + lang, rhd, lit, false);
+                comfortScene(m, "comfort-lhd-" + lang, lhd, lit, true);
+                comfortScene(m, "comfort-no-reading-" + lang, rhd, none, false);
+                String said = String.valueOf(m.card.getContentDescription());
+                if (!said.contains(Words.t("dp_no_reading")) || said.contains(Words.t("off") + ",")) {
+                    fail("comfort-no-reading-" + lang + ": a button with no reading isn't said as no reading: " + said);
+                }
+                // most see-through it goes (owner photo 25 Dec: the icons vanished on a light map)
+                c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(Comfort.KEY_SOLID, 0).commit();
+                comfortScene(m, "comfort-see-through-" + lang, rhd, lit, false);
+                c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().remove(Comfort.KEY_SOLID).commit();
+            }
+            Lang.pick(c, "en");
+            Lang.apply(c);
+            // a tap on each button of the right-hand drive card reaches that button
+            m.hide();
+            int[] rhd = Comfort.order(false, true);
+            m.show(rhd, new int[]{0, 0, 0, 0, 0}, false);
+            ComfortCard.Face v = m.card;
+            v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+            float dn = c.getResources().getDisplayMetrics().density;
+            for (int i = 0; i < rhd.length; i++) {
+                float x = (ComfortCard.PAD_DP + i * (ComfortCard.BTN_DP + ComfortCard.GAP_DP) + ComfortCard.BTN_DP / 2f) * dn;
+                touch(v, android.view.MotionEvent.ACTION_DOWN, x, 40 * dn);
+                touch(v, android.view.MotionEvent.ACTION_UP, x, 40 * dn);
+            }
+            if (!taps.toString().equals("[3, 4, 2, 0, 1]")) fail("comfort taps reached " + taps + ", want [3, 4, 2, 0, 1]");
+            // a swipe that starts on the card presses nothing
+            taps.clear();
+            touch(v, android.view.MotionEvent.ACTION_DOWN, 40 * dn, 40 * dn);
+            touch(v, android.view.MotionEvent.ACTION_MOVE, 200 * dn, 40 * dn);
+            touch(v, android.view.MotionEvent.ACTION_UP, 200 * dn, 40 * dn);
+            if (!taps.isEmpty()) fail("comfort: a swipe pressed " + taps);
+        } finally {
+            m.hide();
+            Lang.pick(c, null);
+            Lang.apply(c);
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    private static void touch(View v, int action, float x, float y) {
+        android.view.MotionEvent e = android.view.MotionEvent.obtain(0, 0, action, x, y, 0);
+        v.dispatchTouchEvent(e);
+        e.recycle();
+    }
+
+    private void comfortScene(ComfortCard m, String name, int[] order, int[] levels, boolean left) throws Exception {
+        m.hide();
+        if (!m.show(order, levels, left)) fail(name + ": not up with the overlay allowed: " + m.why);
+        ComfortCard.Face v = m.card;
+        v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+        float dn = app().getResources().getDisplayMetrics().density;
+        if (Math.abs(v.getWidth() - ComfortCard.widthDp(order.length) * dn) > 1) fail(name + ": " + v.getWidth() + " px wide, not its size");
+        if (ComfortCard.BTN_DP < 56) fail(name + ": buttons under 56 dp");
+        Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        cv.drawColor(0xFF3A6EA5);   // something behind it
+        v.draw(cv);
+        if (!v.over.isEmpty()) problems.add(name + ": " + v.over);
         File dir = new File(System.getProperty("screens.out", "build/screens"));
         dir.mkdirs();
         try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".png"))) {

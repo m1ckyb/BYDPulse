@@ -180,7 +180,35 @@ public class NagService extends Service implements DmsClient.Listener {
     private void syncOverlays() {
         quick.sync();
         if (drivers != null) drivers.sync();
+        if (h != null) {
+            // Remove + run on the handler thread itself: removing from here can miss a run in
+            // progress, which then reposts itself next to ours (two looks a second from then on).
+            h.post(() -> {
+                h.removeCallbacks(driverLook);
+                driverLook.run();
+            });
+        }
     }
+
+    /** The driver button on the car's home screen only (DriverStart.buttonShown): a look at
+     *  which app is in front once a second, the way the mini window does it (Foreground: one
+     *  small query, no shell). Only runs while that choice is made; syncOverlays starts it
+     *  again after a change. Handler thread. */
+    private static final long DRIVER_LOOK_MS = 1_000;
+    private final Runnable driverLook = new Runnable() {
+        @Override
+        public void run() {
+            if (!running || Drivers.buttonMode(NagService.this) != DriverStart.BUTTON_HOME
+                    || !QuickButton.allowed(NagService.this)) return;
+            if (foreground == null) foreground = new Foreground(NagService.this);
+            if (!foreground.allowed()) askUsage();
+            final String front = foreground.front(System.currentTimeMillis()), home = foreground.home();
+            mainH.post(() -> {
+                if (running && drivers != null) drivers.front(front, home);
+            });
+            h.postDelayed(this, DRIVER_LOOK_MS);
+        }
+    };
 
     // ---- Driver profiles (see Drivers, DriverKeys). A switch puts the new driver's choices into
     // effect at once, except the seat position, which only moves in Park.
@@ -211,22 +239,10 @@ public class NagService extends Service implements DmsClient.Listener {
         s.driverSwitched(before, dashBefore, n);
     }
 
-    /** Show colour preset presetIdx on the cabin's ambient lights (Edit drivers preview, Save,
-     *  the switch). Only when the service is up; the next driver switch puts it right anyway. */
-    static void applyAmbientColor(Context c, final int presetIdx) {
-        final NagService s = self;
-        if (s == null || s.h == null) return;
-        s.h.post(() -> {
-            if (s.adas != null && s.adas.isReady()) {
-                s.adas.setAmbientColorIndex(presetIdx);
-            }
-        });
-    }
-
-    /** The ambient lights start or stop following the driver. On: remember the colour the car
-     *  has now (once), then show the driver's. Off: put that remembered colour back, like every
-     *  other setting the app changes. */
-    static void ambientFollow(Context c, final boolean on, final int presetIdx) {
+    /** The cabin light starts or stops following the driver. On: remember the colour the car
+     *  has now (once); it is the current driver's from here, nothing is changed. Off: put that
+     *  remembered colour back, like every other setting the app changes. */
+    static void ambientFollow(Context c, final boolean on) {
         final Context app = c.getApplicationContext();
         Drivers.setAmbientSync(app, on);
         final NagService s = self;
@@ -234,16 +250,20 @@ public class NagService extends Service implements DmsClient.Listener {
         s.h.post(() -> {
             if (s.adas == null || !s.adas.isReady()) return;
             if (on) {
+                int now = s.lightColour();
                 if (Drivers.ambientBefore(app) <= 0) {
-                    int before = s.adas.ambientColour();
-                    Log.w(TAG, "ambient: the car's own colour reads " + before);
-                    Drivers.setAmbientBefore(app, before);
+                    Log.w(TAG, "ambient: the car's own colour reads " + now);
+                    Drivers.setAmbientBefore(app, now);
                 }
+                // a reading the car didn't give isn't kept (Drivers.save* drop it)
                 Drivers.saveAmbientBright(app, Drivers.current(app), s.adas.ambientBrightness());
-                s.adas.setAmbientColorIndex(presetIdx);
+                Drivers.saveAmbientColour(app, Drivers.current(app), now);
             } else {
                 int before = Drivers.ambientBefore(app);
-                if (before > 0) s.adas.setAmbientRawIal(before);
+                if (before > 0) {
+                    s.lightGiven();
+                    s.adas.setAmbientRawIal(before);
+                }
                 Log.w(TAG, "ambient: following the driver off, car colour " + (before > 0 ? before + " put back" : "unknown, left"));
                 Drivers.setAmbientBefore(app, 0);
             }
@@ -264,6 +284,342 @@ public class NagService extends Service implements DmsClient.Listener {
         }, 600);
     }
 
+    /** More colours (driver page): show car colour raw in the cabin while a finger is on the
+     *  strip. had = the colour the cabin had when the box opened. Nothing is kept and nothing
+     *  is logged as an event: Keep goes through driverLights, and Back puts back the colour
+     *  the cabin had (lightBack). That colour is noted, so it still goes back when the box
+     *  never gets to say so (CabinLight.Try). Only when the service and the car are there. */
+    static void previewLight(Context c, final int raw, final int had) {
+        final NagService s = self;
+        if (s == null || s.h == null || !CabinLight.ok(raw)) return;
+        s.h.removeCallbacksAndMessages(PREVIEW);
+        s.h.postAtTime(() -> LIGHT_TRY.show(s.cabin, s.lightNote, raw, had),
+                PREVIEW, SystemClock.uptimeMillis() + 60);   // a drag sends the colour it settles on, not every one it crosses
+    }
+
+    /** More colours closed without a colour kept for the cabin, or its page went away with it
+     *  open: the cabin gets the colour it had. With no service there is nothing to send now;
+     *  the note stands, and the next run's look puts it back (lightLeftBehind). */
+    static void lightBack(Context c) {
+        final NagService s = self;
+        if (s == null || s.h == null) return;
+        s.h.removeCallbacksAndMessages(PREVIEW);
+        s.h.post(() -> LIGHT_TRY.back(s.cabin, s.lightNote, SystemClock.elapsedRealtime()));
+    }
+
+    /** Keep, for the cabin: the colour on show is the driver's now and nothing goes back.
+     *  Called before the colour is sent, so a colour still waiting to be tried can't follow it. */
+    static void lightKept(Context c) {
+        final Context app = c.getApplicationContext();
+        final NagService s = self;
+        if (s == null || s.h == null) {
+            LIGHT_TRY.kept(lightNoteIn(app));   // nothing is trying colours without the service
+            return;
+        }
+        s.h.removeCallbacksAndMessages(PREVIEW);
+        s.h.post(() -> LIGHT_TRY.kept(s.lightNote));
+    }
+
+    private static final Object PREVIEW = new Object();
+    /** The colour on trial, for the whole app: a box can outlive one run of the service. */
+    private static final CabinLight.Try LIGHT_TRY = new CabinLight.Try();
+
+    /** The cabin's light for CabinLight.Try. Handler thread. */
+    private final CabinLight.Try.Cabin cabin = new CabinLight.Try.Cabin() {
+        @Override
+        public boolean ready() {
+            return adas != null && adas.isReady();
+        }
+
+        @Override
+        public int colour() {
+            return adas.ambientColour();
+        }
+
+        @Override
+        public void show(int raw) {
+            adas.setAmbientRawIal(raw);
+        }
+    };
+
+    /** Where a colour on trial is noted: two numbers in the app's settings, written at once so
+     *  they are there when the car is switched off a moment later. */
+    private static CabinLight.Try.Note lightNoteIn(Context app) {
+        final SharedPreferences p = app.getSharedPreferences(PREFS, MODE_PRIVATE);
+        return new CabinLight.Try.Note() {
+            @Override
+            public int before() {
+                return p.getInt(CabinLight.Try.KEY_BEFORE, 0);
+            }
+
+            @Override
+            public int last() {
+                return p.getInt(CabinLight.Try.KEY_LAST, 0);
+            }
+
+            @Override
+            public void put(int before, int last) {
+                p.edit().putInt(CabinLight.Try.KEY_BEFORE, before).putInt(CabinLight.Try.KEY_LAST, last).commit();
+            }
+
+            @Override
+            public void forget() {
+                if (!p.contains(CabinLight.Try.KEY_BEFORE) && !p.contains(CabinLight.Try.KEY_LAST)) return;
+                p.edit().remove(CabinLight.Try.KEY_BEFORE).remove(CabinLight.Try.KEY_LAST).commit();
+            }
+        };
+    }
+
+    private CabinLight.Try.Note lightNote;
+
+    /** A colour left on show by a More colours box that never closed (the car was switched
+     *  off, or the app stopped, with it open), or a put-back the car didn't take: the cabin
+     *  gets the colour it had. Every poll with the car on, and before the cabin's colour is
+     *  taken for a driver's own; with nothing noted it is one look at the app's settings.
+     *  Returns the colour the cabin counts as while that is on its way, else 0. Handler thread. */
+    private int lightLeftBehind() {
+        int sent = LIGHT_TRY.puts();
+        int counts = LIGHT_TRY.leftBehind(cabin, lightNote, SystemClock.elapsedRealtime());
+        if (LIGHT_TRY.puts() > sent) {
+            String line = "cabin light: colour " + counts + " put back (a colour tried in More colours was still on show)";
+            Log.w(TAG, line);
+            event(this, line);
+        }
+        return counts;
+    }
+
+    /** The cabin's colour as it counts for a driver: never a colour on trial from More colours
+     *  (CabinLight.Try.counts). Only while the car answers. Handler thread. */
+    private int lightColour() {
+        int back = lightLeftBehind();
+        return back > 0 ? back : LIGHT_TRY.counts(cabin, lightNote, SystemClock.elapsedRealtime());
+    }
+
+    /** The cabin is about to be given a colour on purpose (a swatch, Keep, a driver switch,
+     *  the car's own colour put back): a trial, or a put-back still on its way, is over, and
+     *  no later look may undo the new colour. Handler thread. */
+    private void lightGiven() {
+        LIGHT_TRY.kept(lightNote);
+    }
+
+    // ---- Driver page (#67). Every change is read back from the car and the page is told what
+    // the car said (DriverPage.TOOK / DIDNT_TAKE / NOT_READ), or that it was kept for the other
+    // driver (KEPT), waits (WAIT_*), or there's no car connection (NO_CAR). Logged as events, so
+    // the car report shows what happened. Only a change the car took (or one waiting to go in)
+    // is kept as the driver's own.
+
+    interface Answer {
+        /** Main thread. */
+        void got(int result);
+    }
+
+    /** The car's reading needs a moment to catch up with a write (brake feel: 1.5 s). */
+    private static final long PAGE_READ_BACK_MS = 900L;
+
+    private static void answer(final Answer cb, final int r) {
+        new Handler(Looper.getMainLooper()).post(() -> cb.got(r));
+    }
+
+    private static void pageEvent(Context app, String what, int n, Object sent, Object read, int r) {
+        String line = "driver page: " + what + " " + sent + " for driver " + n + ", car reads " + read + " ("
+                + (r == DriverPage.TOOK ? "took" : r == DriverPage.DIDNT_TAKE ? "didn't take" : "no reading") + ")";
+        Log.w(TAG, line);
+        event(app, line);
+    }
+
+    /** Shared-by-both changes waiting to go in (0 = none): the car is the only place they live,
+     *  so they wait here instead of in a driver's copy. Handler thread. */
+    private int sharedTemp;
+    private int[] sharedHud;
+
+    private void sharedTick() {
+        if (sharedTemp > 0 && DriverPage.tempNow(adas.acStateRaw(), coolAt != 0) == DriverPage.NOW) {
+            Log.w(TAG, "temp: shared " + sharedTemp + " C (A/C on now)");
+            adas.setTempDriver(sharedTemp);
+            sharedTemp = 0;
+        }
+        if (sharedHud != null && DriverPage.hudNow(adas.speed()) == DriverPage.NOW) {
+            Log.w(TAG, "hud: shared " + sharedHud[0] + "/" + sharedHud[1] + " (standing still now)");
+            adas.setHud(sharedHud[0], sharedHud[1]);
+            sharedHud = null;
+        }
+    }
+
+    /** Driver n's lights from their page: colour (car number 1-127) or brightness (1-6); the
+     *  other one 0. */
+    static void driverLights(Context c, final int n, final int colour, final int bright, final Answer cb) {
+        final Context app = c.getApplicationContext();
+        final boolean follow = Drivers.two(app) && Drivers.ambientSync(app);
+        if (DriverPage.route(follow, n, Drivers.current(app)) == DriverPage.KEEP) {
+            Drivers.saveAmbientColour(app, n, colour);
+            Drivers.saveAmbientBright(app, n, bright);
+            answer(cb, DriverPage.KEPT);
+            return;
+        }
+        final NagService s = self;
+        if (s == null || s.h == null) {
+            answer(cb, DriverPage.NO_CAR);
+            return;
+        }
+        s.h.post(() -> {
+            if (s.adas == null || !s.adas.isReady()) {
+                answer(cb, DriverPage.NO_CAR);
+                return;
+            }
+            if (colour > 0) {
+                s.lightGiven();
+                s.adas.setAmbientRawIal(colour);
+            } else {
+                s.adas.setAmbientBrightness(bright);
+            }
+            s.h.postDelayed(() -> {
+                // More colours opened on top of this within the second: the colour on trial
+                // there isn't the car's answer to this one (lightColour)
+                int read = colour > 0 ? s.lightColour() : s.adas.ambientBrightness();
+                int r = colour > 0 ? DriverPage.colourVerdict(colour, read) : DriverPage.brightVerdict(bright, read);
+                if (r == DriverPage.TOOK && follow) {
+                    Drivers.saveAmbientColour(app, n, colour);
+                    Drivers.saveAmbientBright(app, n, bright);
+                }
+                pageEvent(app, colour > 0 ? "light colour" : "light brightness", n, colour > 0 ? colour : bright, read, r);
+                answer(cb, r);
+            }, PAGE_READ_BACK_MS);
+        });
+    }
+
+    /** Driver n's temperature (C) from their page. Goes in only while the A/C reads on; never
+     *  switches the A/C on, never fights Hot day start's Max minute. */
+    static void driverTemp(Context c, final int n, final int t, final Answer cb) {
+        final Context app = c.getApplicationContext();
+        if (!DriverKeys.tempOk(t)) return;
+        final boolean follow = Drivers.two(app) && Drivers.tempSync(app);
+        if (DriverPage.route(follow, n, Drivers.current(app)) == DriverPage.KEEP) {
+            Drivers.saveTemp(app, n, t);
+            answer(cb, DriverPage.KEPT);
+            return;
+        }
+        final NagService s = self;
+        if (s == null || s.h == null) {
+            answer(cb, DriverPage.NO_CAR);
+            return;
+        }
+        s.h.post(() -> {
+            if (s.adas == null || !s.adas.isReady()) {
+                answer(cb, DriverPage.NO_CAR);
+                return;
+            }
+            int when = DriverPage.tempNow(s.adas.acStateRaw(), s.coolAt != 0);
+            if (when != DriverPage.NOW) {
+                // it goes in by itself later: as the driver's own (applyTemp), or the shared one
+                if (follow) {
+                    Drivers.saveTemp(app, n, t);
+                    s.pendingTemp = true;
+                } else {
+                    s.sharedTemp = t;
+                }
+                answer(cb, when);
+                return;
+            }
+            s.adas.setTempDriver(t);
+            s.h.postDelayed(() -> {
+                int read = s.adas.setTempMain();
+                int r = DriverPage.tempVerdict(t, read);
+                if (r == DriverPage.TOOK && follow) Drivers.saveTemp(app, n, t);
+                pageEvent(app, "temperature", n, t, read, r);
+                answer(cb, r);
+            }, PAGE_READ_BACK_MS);
+        });
+    }
+
+    /** Driver n's HUD (raw height 1-21, brightness 1-11) from their page. Moves only standing
+     *  still: the picture in front of the driver doesn't jump while driving. */
+    static void driverHud(Context c, final int n, final int height, final int bright, final Answer cb) {
+        final Context app = c.getApplicationContext();
+        if (!DriverKeys.hudOk(height, bright)) return;
+        final int[] want = {height, bright};
+        final boolean follow = Drivers.two(app) && Drivers.hudSync(app);
+        if (DriverPage.route(follow, n, Drivers.current(app)) == DriverPage.KEEP) {
+            Drivers.saveHud(app, n, want);
+            answer(cb, DriverPage.KEPT);
+            return;
+        }
+        final NagService s = self;
+        if (s == null || s.h == null) {
+            answer(cb, DriverPage.NO_CAR);
+            return;
+        }
+        s.h.post(() -> {
+            if (s.adas == null || !s.adas.isReady()) {
+                answer(cb, DriverPage.NO_CAR);
+                return;
+            }
+            int when = DriverPage.hudNow(s.adas.speed());
+            if (when != DriverPage.NOW) {
+                if (follow) {
+                    Drivers.saveHud(app, n, want);
+                    s.pendingHud = true;
+                } else {
+                    s.sharedHud = want;
+                }
+                answer(cb, when);
+                return;
+            }
+            s.adas.setHud(height, bright);
+            s.h.postDelayed(() -> {
+                int[] read = s.adas.hud();
+                int r = DriverPage.hudVerdict(want, read);
+                if (r == DriverPage.TOOK && follow) Drivers.saveHud(app, n, want);
+                pageEvent(app, "hud", n, height + "/" + bright, read[0] + "/" + read[1], r);
+                answer(cb, r);
+            }, PAGE_READ_BACK_MS);
+        });
+    }
+
+    /** What the car has now, for the driver page. Each field as the car gave it: the page
+     *  decides what counts as a reading (DriverPage). */
+    static final class CarNow {
+        int colour, bright, temp;
+        int[] hud;
+    }
+
+    interface CarNowCb {
+        /** Main thread; null = no car connection. */
+        void got(CarNow now);
+    }
+
+    /** Read lights, temperature and HUD, and keep each real reading as the current driver's when
+     *  it follows the driver: a change made with BYD's own buttons becomes theirs. A HUD or
+     *  temperature still waiting to go in is the other driver's leftover, so it isn't kept. */
+    static void readForDriver(Context c, final CarNowCb cb) {
+        final Context app = c.getApplicationContext();
+        final NagService s = self;
+        if (s == null || s.h == null) {
+            new Handler(Looper.getMainLooper()).post(() -> cb.got(null));
+            return;
+        }
+        s.h.post(() -> {
+            CarNow now = null;
+            if (s.adas != null && s.adas.isReady()) {
+                now = new CarNow();
+                now.colour = s.lightColour();   // never a colour on trial from More colours
+                now.bright = s.adas.ambientBrightness();
+                now.temp = s.adas.setTempMain();
+                now.hud = s.adas.hud();
+                int n = Drivers.current(app);
+                if (Drivers.two(app)) {
+                    if (Drivers.ambientSync(app)) {
+                        Drivers.saveAmbientColour(app, n, now.colour);
+                        Drivers.saveAmbientBright(app, n, now.bright);
+                    }
+                    if (Drivers.tempSync(app) && s.coolAt == 0 && !s.pendingTemp) Drivers.saveTemp(app, n, now.temp);
+                    if (Drivers.hudSync(app) && !s.pendingHud) Drivers.saveHud(app, n, now.hud);
+                }
+            }
+            final CarNow got = now;
+            new Handler(Looper.getMainLooper()).post(() -> cb.got(got));
+        });
+    }
+
     /** Back to one driver. If driver 2 is driving, switch to driver 1 first, the same way a tap
      *  does, so driver 2's kept-off systems come back on and driver 1's choices take effect. */
     static void removeSecondDriver(Context c) {
@@ -271,7 +627,7 @@ public class NagService extends Service implements DmsClient.Listener {
         if (Drivers.two(app) && Drivers.current(app) == 2) switchDriver(app, 1, "driver 2 removed");
         // With one driver there's no Edit drivers sheet to switch it off from: give the car its
         // own colour back now.
-        if (Drivers.ambientSync(app)) ambientFollow(app, false, 0);
+        if (Drivers.ambientSync(app)) ambientFollow(app, false);
         Drivers.removeSecond(app);
     }
 
@@ -312,9 +668,25 @@ public class NagService extends Service implements DmsClient.Listener {
                 pendingPhone = phoneToDriver(n, "driver switch") ? 0 : n;
                 pendingDrive = !applyDriveInPark("driver " + n);
                 if (Drivers.ambientSync(this)) {
-                    // Brightness is remembered like the HUD: as it is now = the last driver's.
+                    // Colour and brightness are remembered like the HUD: as they are now = the
+                    // last driver's, whether set on their page or in BYD's own menu (#67). A
+                    // reading the car didn't give isn't kept (Drivers.save* drop it).
+                    // A colour still on trial from More colours is nobody's: the one the cabin
+                    // had is the last driver's, and it goes back before anything else.
+                    int was = lightColour();
+                    LIGHT_TRY.back(cabin, lightNote, SystemClock.elapsedRealtime());
                     Drivers.saveAmbientBright(this, 3 - n, adas.ambientBrightness());
-                    adas.setAmbientColorIndex(Drivers.colourIndex(this, n));
+                    Drivers.saveAmbientColour(this, 3 - n, was);
+                    int col = Drivers.ambientColour(this, n);
+                    if (col > 0) {
+                        lightGiven();
+                        adas.setAmbientRawIal(col);
+                    } else if (Drivers.hadColour(this, n)) {
+                        // never kept yet: a car set up before 0.10.25 shows the shade of the colour
+                        // that driver had then; otherwise the light stays as it is and becomes theirs
+                        lightGiven();
+                        adas.setAmbientColorIndex(Drivers.colourIndex(this, n));
+                    }
                     int b = Drivers.ambientBright(this, n);
                     if (b > 0) adas.setAmbientBrightness(b);
                 }
@@ -406,7 +778,8 @@ public class NagService extends Service implements DmsClient.Listener {
         });
     }
 
-    /** Handler thread: move the driver's seat to driver n's position if in Park and still. */
+    /** Handler thread: move the driver's seat to driver n's position if in Park and still.
+     *  False = not now (not in Park, or the gear can't be read): the caller keeps it pending. */
     private boolean seatToPosition(int n, String why) {
         int gear = adas.gear();
         float speed = adas.speed();
@@ -415,56 +788,99 @@ public class NagService extends Service implements DmsClient.Listener {
             if (door != 0) Log.w(TAG, "seat memory: held (front door open/unreadable=" + door + ")");
             return false;
         }
-        final float before = adas.driverSeatPosition();
-        int r = adas.recallDriverSeat(n);
-        if (r != Integer.MIN_VALUE) {
+        // A seat still moving (from the last switch, or the seat switch) waits until it stops.
+        recallWhenStill(n, why, SEAT_WAITS, ++recallGen, result -> {
+            if (result == MOVE_BUSY) Log.w(TAG, "seat memory: position " + n + " given up, the seat kept moving");
+        });
+        return true;
+    }
+
+    /** Handler thread, the car's answer to a recall: MOVE_SENT, then MOVE_MOVED / MOVE_STAYED once
+     *  the positions are read back (nothing more when they can't be read), or MOVE_BUSY,
+     *  MOVE_NOT_PARKED, MOVE_NO_CAR. */
+    private interface Recalled {
+        void done(int result);
+    }
+
+    /** Handler thread: recall position n, never within 2 s of the last recall and never while
+     *  the seat is moving (a second recall STOPS a moving seat). The position is read twice,
+     *  SEAT_STILL_MS apart; while it changes, look again every SEAT_WAIT_MS, waits times. Then
+     *  read back after SEAT_CHECK_MS to say whether it really moved. */
+    private void recallWhenStill(final int n, final String why, final int waits, final int gen, final Recalled cb) {
+        if (gen != recallGen) {   // a newer recall (driver switch or tap) took over
+            Log.w(TAG, "seat memory: position " + n + " (" + why + ") dropped, a newer one came");
+            return;
+        }
+        if (!adas.isReady()) {
+            cb.done(MOVE_NO_CAR);
+            return;
+        }
+        final float a = adas.driverSeatPosition();
+        h.postDelayed(() -> {
+            if (!adas.isReady()) {
+                cb.done(MOVE_NO_CAR);
+                return;
+            }
+            float b = adas.driverSeatPosition();
+            long now = android.os.SystemClock.elapsedRealtime();
+            int gate = Seats.recallGate(now, lastRecall, a, b);
+            if (gate != Seats.RECALL_GO) {
+                Log.w(TAG, "seat memory: position " + n + " (" + why + ") waits: "
+                        + (gate == Seats.RECALL_TOO_SOON ? "last recall under 2 s ago" : "seat is moving (" + a + " -> " + b + ")"));
+                if (waits > 0) h.postDelayed(() -> recallWhenStill(n, why, waits - 1, gen, cb), SEAT_WAIT_MS);
+                else cb.done(MOVE_BUSY);
+                return;
+            }
+            if (gen != recallGen) return;
+            int g = adas.gear();   // again: time has passed
+            int dNow = adas.frontDoorOpenState();
+            if (g < 0 || !PulseExtras.mayMoveSeatOrMirror(g, adas.speed(), dNow)) {
+                cb.done(g < 0 ? MOVE_NO_CAR : MOVE_NOT_PARKED);
+                return;
+            }
+            final float before = b;
+            int r = adas.recallDriverSeat(n);
+            Log.w(TAG, "seat memory: move to position " + n + " (" + why + ") reply " + r);
+            if (r == Integer.MIN_VALUE) {
+                cb.done(MOVE_NO_CAR);
+                return;
+            }
+            lastRecall = now;
+            cb.done(MOVE_SENT);
             // Did it move? The car's reply only says the command was taken. A seat that stays put
             // was already there, or the car ignored the recall; either way it goes in the log.
-            final int want = n;
             h.postDelayed(() -> {
                 if (!adas.isReady()) return;
+                // A newer recall was asked for since: the seat now goes where that one sends it, so
+                // this read-back would name the wrong position (car test 25 Dec: "position 2, seat
+                // moved" for a move to 1). The newer recall says how it went.
+                if (gen != recallGen) {
+                    Log.w(TAG, "seat memory: position " + n + " (" + why + ") read-back skipped, a newer one came");
+                    return;
+                }
                 float after = adas.driverSeatPosition();
-                String msg = Float.isNaN(before) || Float.isNaN(after)
-                        ? "seat memory: position " + want + ", can't read where the seat is"
-                        : before != after ? "seat memory: position " + want + ", seat moved (" + before + " -> " + after + ")"
-                        : "seat memory: position " + want + ", seat didn't move (" + after + "): already there, or the car ignored it";
+                int res = Seats.moveResult(before, after);
+                String msg = res == Seats.MOVE_UNKNOWN
+                        ? "seat memory: position " + n + ", can't read where the seat is"
+                        : res == Seats.MOVED ? "seat memory: position " + n + ", seat moved (" + before + " -> " + after + ")"
+                        : "seat memory: position " + n + ", seat didn't move (" + after + "): already there, or the car ignored it";
                 Log.w(TAG, msg);
                 event(this, msg);
+                if (res != Seats.MOVE_UNKNOWN) cb.done(res == Seats.MOVED ? MOVE_MOVED : MOVE_STAYED);
             }, SEAT_CHECK_MS);
-        }
-        Log.w(TAG, "seat memory: move to position " + n + " (" + why + ") reply " + r);
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (r != Integer.MIN_VALUE && now - lastRecall < SEAT_TRAVEL_MS) {
-            // The seat was still moving from the last switch. A new recall mid-move only STOPS
-            // it (the car treats it like touching a seat switch; seen on the car 8 Dec), so
-            // ask again once it has stopped.
-            // Only if the seat has really stopped: a second recall while it moves would stop it.
-            final int want = n;
-            h.postDelayed(() -> {
-                if (Drivers.current(this) != want || !adas.isReady()) return;
-                final float a = adas.driverSeatPosition();
-                h.postDelayed(() -> {
-                    if (Drivers.current(this) != want || !adas.isReady()) return;
-                    float b = adas.driverSeatPosition();
-                    if (!Float.isNaN(a) && !Float.isNaN(b) && a != b) {
-                        Log.w(TAG, "seat memory: seat is moving (" + a + " -> " + b + "), not asking again");
-                        return;
-                    }
-                    int g = adas.gear();
-                    if (g < 0 || !Seats.mayMove(g, adas.speed())) return;
-                    Log.w(TAG, "seat memory: move to position " + want + " again (last move was cut short, seat "
-                            + a + ") reply " + adas.recallDriverSeat(want));
-                }, 600);
-            }, 1_200);
-        }
-        if (r != Integer.MIN_VALUE) lastRecall = now;
-        return r != Integer.MIN_VALUE;
+        }, SEAT_STILL_MS);
     }
 
     /** When the last seat recall was sent (elapsedRealtime). Handler thread. */
     private long lastRecall;
-    /** Longer than a full seat move from one end to the other. */
-    private static final long SEAT_TRAVEL_MS = 25_000;
+    /** The newest recall asked for; an older one still waiting for the seat to stop gives way. */
+    private int recallGen;
+    /** Two position reads this far apart that differ = the seat is moving. */
+    private static final long SEAT_STILL_MS = 500;
+    /** While it moves, look again this often, up to SEAT_WAITS times (longer than a full seat
+     *  move from one end to the other, about 25 s). */
+    private static final long SEAT_WAIT_MS = 1_000;
+    private static final int SEAT_WAITS = 25;
     /** Long enough for a recalled seat to have started moving. */
     private static final long SEAT_CHECK_MS = 6_000;
 
@@ -569,7 +985,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 || SteeringKeys.isEnabled(c)
                 || keepWifiOn(c) || !startupWifiSsid(c).isEmpty() || tripsOn(c) || openOn(c) || Drivers.two(c)
                 || p.getBoolean(KEY_LIVE_DASH, false) || p.getBoolean(KEY_LIVE_MINI, false)
-                || ShareClient.dailyOn(c) || D50fKeep.on(c);
+                || ShareClient.dailyOn(c) || D50fKeep.on(c)
+                || (adbKeepOn(c) && adbPermitted(c));
     }
 
     // ---- Trips: copies of the car's own trip counters (see Trips). No extra polling: one
@@ -640,6 +1057,13 @@ public class NagService extends Service implements DmsClient.Listener {
     static volatile float chargeKw = Float.NaN;
     static volatile int chargeRestMin = -1;
     static volatile boolean chargeDone;
+
+    /** True when plugged in and energy is actively flowing into the battery (> 0.2 kW, not moving). */
+    static boolean isActivelyCharging() {
+        Trips.Reading r = live;
+        boolean moving = r != null && r.moving();
+        return plugged && !moving && !chargeDone && !Float.isNaN(chargeKw) && chargeKw > 0.2f;
+    }
     /** elapsedRealtime the car was last seen charging (plugged in and state 1); 0 not this run
      *  (DailyReport). A time, not a flag: a flag would stay set after the car stops answering. */
     static volatile long chargingAt;
@@ -650,6 +1074,31 @@ public class NagService extends Service implements DmsClient.Listener {
     private boolean dcStamped;
     /** When charging began and ended, where the app saw it (Trips.ChargeWatch). */
     private Trips.ChargeWatch chargeWatch;
+
+    /** Why charges stopped (Trips.ChargeStops); loaded at the first look. */
+    private Trips.ChargeStops chargeStops;
+    /** In memory on purpose: a fresh process is a new car start (see seatDone). */
+    private boolean stopStartRead;
+
+    /** Handler thread, every trip look: the car's word on why a charge it was seen doing
+     *  stopped, and once per start the reading then (for a charge with the car off). */
+    private void chargeStops(long wall, boolean chargingNow, int bms) {
+        android.content.SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (chargeStops == null) chargeStops = Trips.ChargeStops.load(p.getString(Trips.KEY_CHARGE_STOPS, ""));
+        boolean changed = chargeStops.look(wall, chargingNow, bms, chargeWatch.log);
+        if (changed) Log.w(TAG, "charge stopped, car says " + bms);
+        if (!stopStartRead) {
+            stopStartRead = true;
+            int at = adas.bmsState();
+            // CAR TEST: unproven whether the car still holds the reason at the next start.
+            if (chargeStops.atStart(wall, at, chargeWatch.log)) {
+                changed = true;
+                event(this, "charge stop code at start: " + at);
+            }
+            Log.w(TAG, "charge state at start: " + at);
+        }
+        if (changed) p.edit().putString(Trips.KEY_CHARGE_STOPS, chargeStops.save()).apply();
+    }
 
     static boolean tripsOn(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_TRIPS, true);
@@ -707,6 +1156,7 @@ public class NagService extends Service implements DmsClient.Listener {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(Trips.KEY_CHARGES_SEEN, chargeWatch.save()).apply();
             if (chargingNow != wasCharging) Log.w(TAG, "charging " + (chargingNow ? "began" : "ended") + " (seen)");
         }
+        chargeStops(r.wall, chargingNow, plugged ? (int) ch[3] : -1);
         if (fast && !dcStamped) {
             // Seen with our own eyes: the DC plug, or more than the car can take on AC. Once
             // per plug-in is enough to mark the charge.
@@ -1048,6 +1498,148 @@ public class NagService extends Service implements DmsClient.Listener {
         }, "naglab-keep-wifi").start();
     }
 
+    // ---- Keep debugging on (AdbKeep). Looked at when the service starts, whenever the setting
+    // changes (ContentObserver) and on every poll, so a car that switches debugging off at a
+    // restart or after an update gets it straight back.
+    private final AdbKeep adbKeep = new AdbKeep();
+    private android.database.ContentObserver adbObserver;
+    private final Runnable adbCheck = this::adbKeepCheck;
+    private volatile boolean adbNoPermSaid;
+
+    static boolean adbKeepOn(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(AdbKeep.KEY, true);
+    }
+
+    static void setAdbKeepOn(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(AdbKeep.KEY, on).apply();
+        NagService s = self;
+        if (s != null && on) s.h.post(s.adbCheck);
+        sync(c);
+    }
+
+    static boolean adbPermitted(Context c) {
+        return c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    static Integer adbFlag(Context c) {
+        try {
+            return android.provider.Settings.Global.getInt(c.getContentResolver(),
+                    android.provider.Settings.Global.ADB_ENABLED);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void adbNote(String what) {
+        Log.w(TAG, "keep-debugging: " + what);
+        String stamp = new java.text.SimpleDateFormat("d MMM HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(AdbKeep.KEY_LAST, stamp + " " + what).apply();
+    }
+
+    /** On the handler thread. */
+    private void adbKeepCheck() {
+        long now = SystemClock.elapsedRealtime();
+        boolean permitted = adbPermitted(this);
+        Integer flag = adbFlag(this);
+        if (!permitted && adbKeepOn(this) && flag != null && flag == 1) seedAdbGrant();
+        long d = adbKeep.decide(adbKeepOn(this), flag, permitted, now);
+        if (d == AdbKeep.NONE || d == AdbKeep.UNREADABLE) return;
+        if (d == AdbKeep.NO_PERMISSION) {
+            if (!adbNoPermSaid) {
+                adbNoPermSaid = true;
+                adbNote("debugging is off and this install can't switch it back on (no grant yet): switch it on by hand once");
+                event(this, "debugging found off, no permission to switch it back on");
+            }
+            return;
+        }
+        if (d > 0) {
+            h.removeCallbacks(adbCheck);
+            h.postDelayed(adbCheck, d);
+            return;
+        }
+        boolean wasFighting = adbKeep.fighting(now);
+        boolean ok;
+        try {
+            ok = android.provider.Settings.Global.putInt(getContentResolver(),
+                    android.provider.Settings.Global.ADB_ENABLED, 1);
+        } catch (Throwable t) {
+            adbNote("switching debugging back on failed: " + t.getMessage());
+            return;
+        }
+        adbKeep.wrote(now);
+        // What the setting reads straight after the write goes in the note and the event line:
+        // a write that didn't stick is never called switched back on.
+        Integer back = adbFlag(this);
+        String note = "debugging was off: " + (ok && back != null && back == 1 ? "switched it back on (reads on)"
+                : "tried to switch it back on (reads " + AdbKeep.reads(back) + ")");
+        if (!wasFighting && adbKeep.fighting(now)) {
+            note += "; the car keeps switching it off: one try every " + AdbKeep.BACKOFF_MS / 60_000 + " min from here";
+        }
+        adbNote(note);
+        event(this, AdbKeep.wroteEvent(back));
+        // adbd restarts after the switch: see whether the car's own debugging port answers
+        // again (that's what the update, Open at start and the helper use), then let the helper
+        // check come back round if its heartbeat stopped meanwhile.
+        h.postDelayed(() -> new Thread(() -> {
+            boolean open = false;
+            try (java.net.Socket s = new java.net.Socket()) {
+                s.connect(new java.net.InetSocketAddress("127.0.0.1", 5555), 2000);
+                open = true;
+            } catch (Throwable ignored) {
+            }
+            Log.w(TAG, "keep-debugging: port 5555 " + (open ? "answers" : "does NOT answer") + " after switching it back on");
+            String last = getSharedPreferences(PREFS, MODE_PRIVATE).getString(AdbKeep.KEY_LAST, "");
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(AdbKeep.KEY_LAST, last + (open ? "; port 5555 answers" : "; port 5555 doesn't answer")).apply();
+        }, "naglab-adb-port").start(), 4_000);
+        checkHelperLater(15_000);
+    }
+
+    private volatile boolean adbSeedTried;
+
+    /** No grant yet but debugging is on (an in-app update from a build that didn't give it, or
+     *  a manual install): give it ourselves through the car's own debugging port, once per run.
+     *  Never offers our key, so no "Allow USB debugging?" pops up; an untrusted key just fails. */
+    private void seedAdbGrant() {
+        if (adbSeedTried) return;
+        adbSeedTried = true;
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            AdbLocal adb = null;
+            try {
+                adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7",
+                        3000, false, 10_000, null);
+                String out = adb.shell(AdbKeep.grant(app.getPackageName()) + " 2>&1").trim();
+                boolean ok = adbPermitted(app);
+                Log.w(TAG, "keep-debugging: grant via local ADB -> " + (ok ? "granted" : "not granted " + out));
+                if (ok) adbNoPermSaid = false;
+            } catch (Throwable t) {
+                Log.w(TAG, "keep-debugging: grant via local ADB failed: " + t.getMessage());
+            } finally {
+                if (adb != null) adb.close();
+            }
+        }, "naglab-adb-grant").start();
+    }
+
+    private void adbWatch() {
+        try {
+            adbObserver = new android.database.ContentObserver(h) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    h.removeCallbacks(adbCheck);
+                    h.postDelayed(adbCheck, 500);
+                }
+            };
+            getContentResolver().registerContentObserver(
+                    android.provider.Settings.Global.getUriFor(android.provider.Settings.Global.ADB_ENABLED),
+                    false, adbObserver);
+        } catch (Throwable t) {
+            Log.w(TAG, "keep-debugging: can't watch the setting: " + t.getMessage());
+        }
+        h.post(adbCheck);
+    }
+
     private final BroadcastReceiver wake = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -1140,6 +1732,7 @@ public class NagService extends Service implements DmsClient.Listener {
         thread.start();
         h = new Handler(thread.getLooper());
         client = new DmsClient(this, this);
+        lightNote = lightNoteIn(this);
         adas = new AdasClient(this);
         adas.connect();
         handOverHelper();
@@ -1180,12 +1773,15 @@ public class NagService extends Service implements DmsClient.Listener {
         h.post(this::checkBootReceiver);
         Live.stats.load(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LIVE_STATS, null));
         h.postDelayed(energyLoop, 5_000);
+        h.removeCallbacks(driverLook);   // syncOverlays posted it before the service counted as running
+        h.postDelayed(driverLook, 2_500);
         if (dashWanted(this)) h.postDelayed(dashLoop, 3_000);
         if (miniWanted(this)) h.postDelayed(miniLoop, 3_000);
         h.postDelayed(preheatLoop, 4_000);
         h.post(this::navAfterRestart);
         scheduleHomeGuardStart("service");
         h.postDelayed(homeGuardLoop, HOME_GUARD_MS);
+        adbWatch();
     }
 
     // ---- Strengthened Default Home Guard (cold boot, ACC wake, and OEM launcher fallback) ----
@@ -1278,7 +1874,7 @@ public class NagService extends Service implements DmsClient.Listener {
     private long usageAskedAt = -120_000;
 
     static boolean miniHomeOnly(Context c) {
-        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_MINI_HOME, true);
+        return false; // BYD Pulse is the launcher; never restrict LiveMini to the stock BYD launcher
     }
 
     static void setMiniHomeOnly(Context c, boolean on) {
@@ -1450,9 +2046,11 @@ public class NagService extends Service implements DmsClient.Listener {
      *  EGPQ5R, 18 Dec). With this on, each start opens it for a moment and goes back. Off by
      *  default: the owner's car doesn't need it. */
     static final String KEY_NAV_WAKE = "live_dash_open_nav";   // not live_dash_nav_*: SettingsFile skips those
-    /** BYD navigation's own screen (as Open at start picks it on the EU cars). */
-    static final String BYD_NAV_MAIN = "com.neusoft.na.navigation/com.neusoft.na.mots.MainActivity";
-    static final long NAV_WAKE_AFTER_MS = 4_000, NAV_WAKE_SHOWN_MS = 3_000;
+    static final long NAV_WAKE_AFTER_MS = 4_000;
+    /** Which set of BYD navigation tries is the current one: one more at each start that asks
+     *  for them (dashAtStart) and each time the car reads off (carOff), so a set begun earlier
+     *  can tell it has been overtaken. Handler thread writes. */
+    private static volatile int startNo;
 
     /** The dash compares this drive with the car's lifetime average instead of recent use
      *  (#53, syonius 20 Dec). Off = recent, as before. */
@@ -1476,45 +2074,82 @@ public class NagService extends Service implements DmsClient.Listener {
         Log.w(TAG, "dash: open BYD navigation at start " + on);
     }
 
-    /** Open BYD navigation for a moment, then put back what was in front. Steps back for
-     *  CarPlay / Android Auto and when the map's already up. Not on the main thread. */
-    static void navWake(Context c) {
-        AdbLocal a = null;
+    /** The car's debugging switch as Android has it (NavWake.DEBUG_*). Any thread. */
+    static int debugging(Context c) {
+        try {
+            return NavWake.debuggingOf(android.provider.Settings.Global.getInt(c.getContentResolver(),
+                    NavWake.DEBUG_SETTING, Integer.MIN_VALUE));
+        } catch (Throwable t) {
+            return NavWake.DEBUG_UNKNOWN;
+        }
+    }
+
+    /** Open BYD navigation for a moment, then put back what was in front: NavWake has the
+     *  checks and the tries (the car's debugging often doesn't answer at a start, 25 Dec). One
+     *  line in the event log at the end, however many tries; each try goes to logcat. start =
+     *  startNo when this was asked for. Not on the main thread. */
+    static void navWake(Context c, final int start) {
+        final Context app = c.getApplicationContext();
         String what;
         try {
-            a = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(c.getApplicationContext()), "naglab@sealion7", 3000,
-                    false, 10_000, () -> { });
-            String before = a.shell(AutoOpen.RESUMED);
-            String prev = AutoOpen.resumedComponent(before);
-            if (AutoOpen.phoneOnScreen(before)) {
-                what = "left it, CarPlay / Android Auto on screen";
-            } else if (prev != null && prev.startsWith(BYD_NAV + "/")) {
-                what = "already in front";
-            } else if (AutoOpen.amFailed(a.shell(AutoOpen.start(BYD_NAV_MAIN, AutoOpen.FULLSCREEN)))) {
-                what = "the car didn't open it";
-            } else {
-                Thread.sleep(NAV_WAKE_SHOWN_MS);
-                String now = AutoOpen.resumedComponent(a.shell(AutoOpen.RESUMED));
-                if (now != null && !now.startsWith(BYD_NAV + "/")) {
-                    what = "opened, " + now + " came up over it";   // Open at start got there first
-                } else if (prev != null && !AutoOpen.amFailed(a.shell(AutoOpen.start(prev, AutoOpen.FULLSCREEN)))) {
-                    what = "opened, back to " + prev;
-                } else {
-                    a.shell(AutoOpen.HOME);
-                    what = "opened, back to the home screen";
+            what = new NavWake(new NavWake.Car() {
+                @Override
+                public NavWake.Link connect() throws Exception {
+                    final AdbLocal a = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7", 3000,
+                            false, 10_000, () -> { });
+                    return new NavWake.Link() {
+                        @Override
+                        public String run(String cmd) throws Exception {
+                            return a.shell(cmd);
+                        }
+
+                        @Override
+                        public void close() {
+                            a.close();
+                        }
+                    };
                 }
-            }
+
+                @Override
+                public int debugging() {
+                    return NagService.debugging(app);
+                }
+
+                @Override
+                public long sinceBootMs() {
+                    return SystemClock.elapsedRealtime();
+                }
+
+                @Override
+                public boolean over() {
+                    return !running || startNo != start;
+                }
+
+                @Override
+                public boolean switchingDebuggingOn() {
+                    return adbKeepOn(app) && adbPermitted(app);
+                }
+
+                @Override
+                public String home() {
+                    try {
+                        android.content.pm.ResolveInfo r = app.getPackageManager().resolveActivity(
+                                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+                        return r != null && r.activityInfo != null ? r.activityInfo.packageName : null;
+                    } catch (Throwable t) {
+                        return null;
+                    }
+                }
+
+                @Override
+                public void note(String s) {
+                    Log.w(TAG, "dash: BYD navigation at start, " + s);
+                }
+            }, Thread::sleep).run();
         } catch (Throwable t) {
             what = "couldn't (" + t.getClass().getSimpleName() + ")";
-        } finally {
-            if (a != null) {
-                try {
-                    a.close();
-                } catch (Throwable ignored) {
-                }
-            }
         }
-        event(c, "dash at start: BYD navigation " + what);
+        event(app, "dash at start: BYD navigation " + what);
     }
 
     /** The look for the dash and the mini window (DashStyle). The Look page isn't offered (one
@@ -1566,23 +2201,20 @@ public class NagService extends Service implements DmsClient.Listener {
         return android.provider.Settings.Global.getInt(c.getContentResolver(), Live.NAV_MODE_KEY, Integer.MIN_VALUE);
     }
 
-    /** BYD's own navigation app (its map is what the dash shows by default). */
-    static final String BYD_NAV = "com.neusoft.na.navigation";
-
     /** Is BYD's navigation running right now: "running", "not running", "not installed", or why
-     *  it can't tell. Through the app's own adb connection (Android doesn't show an app other
+     *  it can't tell ("debugging off" when that's why). Through the app's own adb connection (Android doesn't show an app other
      *  apps' processes). Only reads. Not on the main thread: up to a few seconds. */
     static String bydNavState(Context c) {
         AdbLocal a = null;
         try {
             a = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(c.getApplicationContext()), "naglab@sealion7", 2000,
                     false, 0, () -> { });
-            String path = a.shell("pm path " + BYD_NAV + " 2>/dev/null").trim();
+            String path = a.shell("pm path " + NavWake.BYD_NAV + " 2>/dev/null").trim();
             if (!path.startsWith("package:")) return "not installed";
-            String pid = a.shell("pidof " + BYD_NAV + " 2>/dev/null").trim();
+            String pid = a.shell("pidof " + NavWake.BYD_NAV + " 2>/dev/null").trim();
             return pid.matches("[0-9]+( [0-9]+)*") ? "running" : "not running";
         } catch (Throwable t) {
-            return "can't tell (" + t.getClass().getSimpleName() + ")";
+            return NavWake.cantTell(debugging(c), t);
         } finally {
             if (a != null) {
                 try {
@@ -2445,6 +3077,7 @@ public class NagService extends Service implements DmsClient.Listener {
         if (pendingPhone > 0 && pendingPhone == Drivers.current(this) && phoneToDriver(pendingPhone, "in Park now")) pendingPhone = 0;
         if (pendingHud && applyHud("standing still now")) pendingHud = false;
         if (pendingTemp && applyTemp("A/C on now")) pendingTemp = false;
+        sharedTick();
         openTick(adas.powerRaw());
         tripTick();
     }
@@ -2868,6 +3501,7 @@ public class NagService extends Service implements DmsClient.Listener {
             return;
         }
         powerGate.off(power, AdasClient.POWER_ON_RAW, Float.NaN, SystemClock.elapsedRealtime());
+        lightLeftBehind();   // before anything this start takes the cabin's colour for a driver's
         driverNoticeAtStart();
         readExtras();
         if (anyAuto || uiOpen || (hotOn(this) && !hotDone)) {
@@ -2897,7 +3531,8 @@ public class NagService extends Service implements DmsClient.Listener {
         // Whether it was running a little into each start goes in the event log (car report).
         final Context app = getApplicationContext();
         if (navWakeOn(this) && !justUpdated(this)) {
-            h.postDelayed(() -> new Thread(() -> navWake(app), "naglab-navwake").start(), NAV_WAKE_AFTER_MS);
+            final int start = ++startNo;   // a set of tries still running from before this ends at its next look
+            h.postDelayed(() -> new Thread(() -> navWake(app, start), "naglab-navwake").start(), NAV_WAKE_AFTER_MS);
         }
         h.postDelayed(() -> new Thread(() -> event(app, "dash at start: BYD navigation " + bydNavState(app)
                 + ", map shown " + android.provider.Settings.Global.getInt(app.getContentResolver(), FOCUS_KEY, Integer.MIN_VALUE)
@@ -2947,6 +3582,7 @@ public class NagService extends Service implements DmsClient.Listener {
         wifiGaveUpLogged = false;
         driveDone = false;
         dashDone = false;
+        startNo++;                 // this start's BYD navigation tries stop here (navWake)
         navPending = false;
         pendingDrive = false;      // the next start sets it anyway
         if (pulseTowModeOn || pulseTowRadarMute) {
@@ -3126,7 +3762,7 @@ public class NagService extends Service implements DmsClient.Listener {
         if (!Drivers.hudSync(this) || !Drivers.two(this)) return true;
         int[] want = Drivers.hud(this, Drivers.current(this));
         if (want == null) return true;   // never kept: the HUD stays as it is
-        if (!adas.isReady() || adas.speed() >= 1f) return false;
+        if (!adas.isReady() || DriverPage.hudNow(adas.speed()) != DriverPage.NOW) return false;
         Log.w(TAG, "hud: driver " + Drivers.current(this) + "'s (" + why + ")");
         adas.setHud(want[0], want[1]);
         return true;
@@ -4177,8 +4813,10 @@ public class NagService extends Service implements DmsClient.Listener {
         });
     }
 
-    // ---- Smart Cabin & Driving Helpers (Auto-Recirc PM2.5, TPMS Alert, Arrival Summary, Headlight Dim) ----
+    // ---- Smart Cabin & Driving Helpers (Auto-Recirc PM2.5, TPMS Alert, Arrival Summary, Headlight Dim, Auto HUD, Cabin Refresh) ----
     static final CabinSmart cabinSmart = new CabinSmart();
+    static final HudAuto hudAuto = new HudAuto();
+    static volatile float pulseLastLux = Float.NaN;
     static volatile String pulseTpmsAlertBanner;
     static volatile long pulseTpmsAlertUntilMs;
     static volatile String pulseArrivalSummary;
@@ -4186,6 +4824,281 @@ public class NagService extends Service implements DmsClient.Listener {
 
     private static final String KEY_AUTO_PM25_RECIRC = "pulse_auto_pm25_recirc";
     private static final String KEY_HEADLIGHT_DIM = "pulse_headlight_dim";
+    private static final String KEY_HUD_AUTO = "pulse_hud_auto";
+    private static final String KEY_HUD_AUTO_MIN = "pulse_hud_auto_min_";
+    private static final String KEY_HUD_AUTO_MAX = "pulse_hud_auto_max_";
+
+    private android.hardware.SensorManager hudSensorMgr;
+    private android.hardware.SensorEventListener hudLightListener;
+
+    static boolean isHudAuto(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_HUD_AUTO, false);
+    }
+
+    static void setHudAuto(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_HUD_AUTO, on).apply();
+        hudAuto.reset();
+        NagService s = self;
+        if (s != null) {
+            if (on) s.startHudLightSensor();
+            else s.stopHudLightSensor();
+        }
+    }
+
+    static int hudAutoMin(Context c) {
+        int d = Drivers.current(c);
+        return HudAuto.clampBright(c.getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getInt(KEY_HUD_AUTO_MIN + d, HudAuto.DEFAULT_AUTO_MIN));
+    }
+
+    static int hudAutoMax(Context c) {
+        int d = Drivers.current(c);
+        return HudAuto.clampBright(c.getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getInt(KEY_HUD_AUTO_MAX + d, HudAuto.DEFAULT_AUTO_MAX));
+    }
+
+    static void setHudAutoRange(Context c, int minB, int maxB) {
+        int d = Drivers.current(c);
+        int lo = HudAuto.clampBright(minB);
+        int hi = HudAuto.clampBright(maxB);
+        if (lo > hi) { int t = lo; lo = hi; hi = t; }
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putInt(KEY_HUD_AUTO_MIN + d, lo)
+                .putInt(KEY_HUD_AUTO_MAX + d, hi).apply();
+        hudAuto.reset();
+    }
+
+    private void startHudLightSensor() {
+        if (hudLightListener != null) return;
+        try {
+            android.hardware.SensorManager sm = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+            if (sm == null) return;
+            android.hardware.Sensor light = sm.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT);
+            if (light == null) return;
+            android.hardware.SensorEventListener l = new android.hardware.SensorEventListener() {
+                @Override public void onSensorChanged(android.hardware.SensorEvent ev) {
+                    if (ev != null && ev.values != null && ev.values.length > 0) {
+                        pulseLastLux = ev.values[0];
+                    }
+                }
+                @Override public void onAccuracyChanged(android.hardware.Sensor s, int acc) {}
+            };
+            sm.registerListener(l, light, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+            hudSensorMgr = sm;
+            hudLightListener = l;
+        } catch (Throwable ignored) {}
+    }
+
+    private void stopHudLightSensor() {
+        if (hudSensorMgr != null && hudLightListener != null) {
+            try { hudSensorMgr.unregisterListener(hudLightListener); } catch (Throwable ignored) {}
+        }
+        hudLightListener = null;
+    }
+
+    static void pulseSetHudState(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHudState(on);
+            pulseRefreshAfter(s, "hud state -> " + (on ? "ON" : "OFF"), r);
+        });
+    }
+
+    static void pulseSetHudHeight(final Context c, final int height) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHudHeight(height);
+            pulseRefreshAfter(s, "hud height -> " + height, r);
+        });
+    }
+
+    static void pulseSetHudBrightness(final Context c, final int bright) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHudBrightness(bright);
+            pulseRefreshAfter(s, "hud brightness -> " + bright, r);
+        });
+    }
+
+    static void pulseSetHudAngle(final Context c, final int angle) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHudRotationAngle(angle);
+            pulseRefreshAfter(s, "hud angle -> " + angle, r);
+        });
+    }
+
+    static void pulseSetHudMode(final Context c, final int mode) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHudMode(mode);
+            pulseRefreshAfter(s, "hud mode -> " + HudAuto.modeLabel(mode), r);
+        });
+    }
+
+    static void pulseSetHudNav(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHudNavContent(on);
+            pulseRefreshAfter(s, "hud nav -> " + (on ? "ON" : "OFF"), r);
+        });
+    }
+
+    static void pulseSetHudDriver(final Context c, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int r = s.adas.setHudDriverContent(on);
+            pulseRefreshAfter(s, "hud driver -> " + (on ? "ON" : "OFF"), r);
+        });
+    }
+
+    static boolean isCabinRefreshActive() {
+        return cabinSmart.isCabinRefreshActive();
+    }
+
+    /** 1-tap Cabin Refresh / Rapid Defog: Max Front + Rear Defrost + Fresh Air + Fan 6, auto-restores in 2 min. */
+    static void pulseToggleCabinRefresh(final Context c) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            if (cabinSmart.isCabinRefreshActive()) {
+                CabinSmart.CabinRefreshSnapshot snap = cabinSmart.stopCabinRefresh();
+                s.restoreCabinRefresh(snap, "cancelled");
+                return;
+            }
+            PulseFeatures.Telemetry t = pulseTelemetry != null ? pulseTelemetry : s.adas.readPulseTelemetry();
+            CabinSmart.CabinRefreshSnapshot prior = new CabinSmart.CabinRefreshSnapshot(
+                    t.acOn, t.defrostFront, t.defrostRear, t.acWindLevel, t.acCycleMode);
+            cabinSmart.startCabinRefresh(SystemClock.elapsedRealtime(), prior);
+            if (t.acOn != 1) s.adas.acOn();
+            s.adas.setAcCycleMode(false);
+            s.adas.setDefrostFront(true);
+            s.adas.setDefrostRear(true);
+            int r = s.adas.setAcWindLevel(CabinSmart.CABIN_REFRESH_FAN);
+            pulseRefreshAfter(s, "cabin refresh START (2 min)", r);
+            s.mainH.post(() -> Toast.makeText(s.getApplicationContext(),
+                    "Cabin Refresh ON (2 min rapid defog)", Toast.LENGTH_SHORT).show());
+        });
+    }
+
+    private void restoreCabinRefresh(CabinSmart.CabinRefreshSnapshot snap, String why) {
+        if (snap == null) return;
+        adas.setDefrostFront(snap.frontDef == 1);
+        adas.setDefrostRear(snap.rearDef == 1);
+        if (snap.cycleMode == 0 || snap.cycleMode == 1) adas.setAcCycleMode(snap.cycleMode == 1);
+        if (snap.windLevel >= 0 && snap.windLevel <= 7) adas.setAcWindLevel(snap.windLevel);
+        if (snap.acOn == 0) adas.acStop();
+        pulseRefreshAfter(this, "cabin refresh RESTORE (" + why + ")", 0);
+        mainH.post(() -> Toast.makeText(getApplicationContext(),
+                "Cabin Refresh done — prior climate restored", Toast.LENGTH_SHORT).show());
+    }
+
+    interface SelfTestCallback {
+        void onStep(int index, String label, int verdict, String detail);
+        void onFinished(int passed, int total, boolean aborted, String summary);
+    }
+
+    /**
+     * Runs the safe Park-only "Check Settings" self-test on a background thread.
+     * Re-checks Seats.mayMove before EVERY step, verifies read-back, and ALWAYS restores original.
+     */
+    static void pulseRunSelfTest(final Context c, final java.util.concurrent.atomic.AtomicBoolean cancelFlag,
+                                 final SelfTestCallback cb) {
+        final NagService s = self;
+        if (s == null) {
+            if (cb != null) cb.onFinished(0, SelfTest.CHECKS.length, true, "Service not running");
+            return;
+        }
+        Thread t = new Thread(() -> {
+            if (!s.adas.isReady()) s.adas.connect();
+            int passed = 0;
+            boolean aborted = false;
+            StringBuilder sum = new StringBuilder();
+            for (int i = 0; i < SelfTest.CHECKS.length; i++) {
+                SelfTest.Check ck = SelfTest.CHECKS[i];
+                if (cancelFlag != null && cancelFlag.get()) {
+                    aborted = true;
+                    if (cb != null) cb.onStep(i, ck.label, SelfTest.ABORTED, "Stopped by driver");
+                    break;
+                }
+                int gear = s.adas.gear();
+                float spd = live != null ? live.speed : 0f;
+                if (!SelfTest.mayRun(gear, spd)) {
+                    aborted = true;
+                    if (cb != null) cb.onStep(i, ck.label, SelfTest.ABORTED, "Not in Park");
+                    break;
+                }
+                int orig = readSelfTestValue(s.adas, ck.id);
+                int alt = SelfTest.alternateValue(ck, orig);
+                int verdict;
+                String detail;
+                if (alt < 0) {
+                    verdict = SelfTest.UNSUPPORTED;
+                    detail = "Unreadable (" + orig + ")";
+                } else {
+                    writeSelfTestValue(s.adas, ck.id, alt);
+                    SystemClock.sleep(350L);
+                    int after = readSelfTestValue(s.adas, ck.id);
+                    writeSelfTestValue(s.adas, ck.id, orig);
+                    SystemClock.sleep(250L);
+                    int restored = readSelfTestValue(s.adas, ck.id);
+                    verdict = SelfTest.evaluate(orig, alt, after, restored);
+                    detail = orig + "→" + alt + " (read " + after + ", restored " + restored + ")";
+                }
+                if (verdict == SelfTest.PASS) passed++;
+                if (sum.length() > 0) sum.append('\n');
+                sum.append(SelfTest.statusIcon(verdict)).append(' ').append(ck.label)
+                        .append(": ").append(SelfTest.statusLabel(verdict)).append(" (").append(detail).append(')');
+                if (cb != null) cb.onStep(i, ck.label, verdict, detail);
+            }
+            if (cb != null) cb.onFinished(passed, SelfTest.CHECKS.length, aborted, sum.toString());
+        }, "bydpulse-selftest");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static int readSelfTestValue(AdasClient a, String id) {
+        switch (id) {
+            case "welcome_lights": return a.welcomeLights();
+            case "headlight_level": return a.headlightLevel();
+            case "hud_mode": return a.hudMode();
+            case "hud_brightness": return a.hudBrightness();
+            case "defrost_front": return a.defrostFront();
+            case "defrost_rear": return a.defrostRear();
+            case "ac_recirc": return a.acCycleMode();
+            case "adaptive_lights": return a.adaptiveLights();
+            default: return -1;
+        }
+    }
+
+    private static void writeSelfTestValue(AdasClient a, String id, int val) {
+        switch (id) {
+            case "welcome_lights": a.setWelcomeLights(val == 1); break;
+            case "headlight_level": a.setHeadlightLevel(val); break;
+            case "hud_mode": a.setHudMode(val); break;
+            case "hud_brightness": a.setHudBrightness(val); break;
+            case "defrost_front": a.setDefrostFront(val == 1); break;
+            case "defrost_rear": a.setDefrostRear(val == 1); break;
+            case "ac_recirc": a.setAcCycleMode(val == 1); break;
+            case "adaptive_lights": a.setAdaptiveLights(val == 1); break;
+            default: break;
+        }
+    }
 
     static boolean isAutoPm25Recirc(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_AUTO_PM25_RECIRC, false);
@@ -4256,6 +5169,28 @@ public class NagService extends Service implements DmsClient.Listener {
             if (targetBr >= PulseExtras.MIN_BRIGHTNESS_PCT) {
                 pulseSetScreenBrightness(this, targetBr);
             }
+        }
+
+        // 5. Automatic HUD Brightness (ambient light / headlights -> per-driver Min..Max)
+        if (isHudAuto(this)) {
+            startHudLightSensor();
+            boolean hudOn = t.hudState != 0;
+            int targetHud = hudAuto.eval(now, true, hudOn, pulseLastLux, t.lampsOn,
+                    hudAutoMin(this), hudAutoMax(this), t.hudBrightness);
+            if (targetHud >= HudAuto.BRIGHT_MIN) {
+                int r = adas.setHudBrightness(targetHud);
+                Log.w(TAG, "hud-auto: lux=" + pulseLastLux + " lamps=" + t.lampsOn
+                        + " -> bright " + targetHud + " (reply=" + r + ")");
+                t.hudBrightness = targetHud;
+            }
+        } else {
+            stopHudLightSensor();
+        }
+
+        // 6. Cabin Refresh / Rapid Defog 2-min auto-restore
+        CabinSmart.CabinRefreshSnapshot expired = cabinSmart.checkCabinRefreshExpiry(now);
+        if (expired != null) {
+            restoreCabinRefresh(expired, "2 min timer");
         }
     }
 
@@ -4842,9 +5777,14 @@ public class NagService extends Service implements DmsClient.Listener {
     // ever from a tap on the app's own screen (never at a start, never from another app: this
     // is a plain method, not a service action), and only with the car in Park, standing still.
     static final int MOVE_SENT = 0, MOVE_NOT_PARKED = 1, MOVE_NO_CAR = 2;
+    /** Recall only: the seat is still moving (or the last recall was under 2 s ago), nothing
+     *  sent; read back after a recall: the seat moved / stayed where it was. */
+    static final int MOVE_BUSY = 3, MOVE_MOVED = 4, MOVE_STAYED = 5;
 
     interface SeatMoved {
-        /** On the main thread: MOVE_SENT, MOVE_NOT_PARKED or MOVE_NO_CAR. */
+        /** On the main thread: MOVE_SENT, MOVE_NOT_PARKED, MOVE_NO_CAR or MOVE_BUSY; after a
+         *  recall that was sent, once more with MOVE_MOVED or MOVE_STAYED when the positions
+         *  could be read back. */
         void done(int result);
     }
 
@@ -4872,9 +5812,18 @@ public class NagService extends Service implements DmsClient.Listener {
             cb.done(MOVE_NO_CAR);
             return;
         }
+        final Recalled toMain = res -> s.mainH.post(() -> cb.done(res));
         boolean posted = s.h.post(new Runnable() {
             @Override
             public void run() {
+                if (!save && s.adas.isReady()) {
+                    // A tap: no waiting for a moving seat (the owner sees why and taps again).
+                    int gear = s.adas.gear();
+                    if (gear < 0) toMain.done(MOVE_NO_CAR);
+                    else if (!Seats.mayMove(gear, s.adas.speed())) toMain.done(MOVE_NOT_PARKED);
+                    else s.recallWhenStill(slot, "tapped", 0, ++s.recallGen, toMain);
+                    return;
+                }
                 int result;
                 if (!s.adas.isReady()) {
                     s.adas.connect();
@@ -4986,6 +5935,7 @@ public class NagService extends Service implements DmsClient.Listener {
 
     private void tick() {
         sleepCheck();
+        adbKeepCheck();   // a cheap settings read; the observer usually got there first
         adasTick();
         wifiNudge();
         wifiJoinTick();
@@ -5317,9 +6267,14 @@ public class NagService extends Service implements DmsClient.Listener {
             unregisterReceiver(panelRx);
         } catch (Throwable ignored) {
         }
+        try {
+            if (adbObserver != null) getContentResolver().unregisterContentObserver(adbObserver);
+        } catch (Throwable ignored) {
+        }
         h.removeCallbacksAndMessages(null);
         mainH.removeCallbacksAndMessages(null);
         SteeringKeys.stop();
+        stopHudLightSensor();
         startupWifi.changed();
         client.disconnect();
         adas.disconnect();

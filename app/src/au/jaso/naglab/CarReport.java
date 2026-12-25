@@ -53,6 +53,8 @@ final class CarReport {
                     + "|vehicle\\.type|autotype|hut\\.variant");
     /** Command names that have to do with seats (positions, memory, the motors). */
     static final Pattern SEAT_CMD = Pattern.compile("(?i)seat|chair|mechanism|memory");
+    /** Command names that have to do with headlights / high beam / stalk (read-only names dump). */
+    static final Pattern LIGHT_CMD = Pattern.compile("(?i)light|lamp|beam|stalk|overtake|flash|hma|ihbc");
     /** Settings.Global names that have to do with the dash (moet_extension_navi_* on the Sealion 7). */
     static final Pattern DASH_SETTING = Pattern.compile("(?i)moet|cluster|instrument|navi|dashboard");
     /** Never in the report, whatever the value: a navigation setting can hold a place. */
@@ -347,6 +349,7 @@ final class CarReport {
         }
 
         top.append("\nApp state:\n");
+        top.append("  steering keys  ").append(SteeringKeys.diagLine(c)).append('\n');
         StringBuilder kept = new StringBuilder();
         for (String n : NagService.NAGS) if (NagService.killed(c, n)) kept.append(n).append(' ');
         top.append("  kept off       ").append(kept.length() == 0 ? "nothing" : kept.toString().trim()).append('\n');
@@ -360,6 +363,12 @@ final class CarReport {
         String helperErr = c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getString(HelperSetup.KEY_LAST_ERROR, null);
         if (helperErr != null) top.append("  helper setup   ").append(helperErr.replace("\n", "\n                 ")).append('\n');
         top.append("  start at boot  ").append(bootReceiver(c)).append('\n');
+        Integer adbFlag = NagService.adbFlag(c);
+        top.append("  keep debugging ").append(NagService.adbKeepOn(c) ? "on" : "off")
+                .append(", grant ").append(NagService.adbPermitted(c) ? "yes" : "no")
+                .append(", debugging now ").append(AdbKeep.reads(adbFlag)).append('\n');
+        String adbLast = c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getString(AdbKeep.KEY_LAST, null);
+        if (adbLast != null) top.append("  keep debugging last  ").append(adbLast).append('\n');
         String crash = EventLog.lastCrash(c.getFilesDir(), 30);
         if (crash != null) top.append("  last crash     ").append(crash.split("\n", 2)[0].replace("time", "").trim()).append('\n');
         String listeners = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
@@ -454,6 +463,22 @@ final class CarReport {
         }
         if (seat.isEmpty()) rest.append("  none found\n");
         for (Map.Entry<String, Integer> e : seat.entrySet()) {
+            rest.append("  ").append(e.getValue()).append(' ').append(e.getKey()).append('\n');
+        }
+
+        // Light / high-beam / stalk commands (names and numbers only, nothing called)
+        rest.append("\nLight / high-beam commands on this car (names only, nothing called):\n");
+        java.util.TreeMap<String, Integer> lights = new java.util.TreeMap<>();
+        String[] lightWhere = {"body", "setting", "assist"};
+        Map<?, ?>[] lightLists = {codes.body, codes.setting, codes.assist};
+        for (int i = 0; i < lightLists.length; i++) {
+            for (Map.Entry<?, ?> e : lightLists[i].entrySet()) {
+                String k = String.valueOf(e.getKey());
+                if (LIGHT_CMD.matcher(k).find()) lights.put(lightWhere[i] + "." + k, (Integer) e.getValue());
+            }
+        }
+        if (lights.isEmpty()) rest.append("  none found\n");
+        for (Map.Entry<String, Integer> e : lights.entrySet()) {
             rest.append("  ").append(e.getValue()).append(' ').append(e.getKey()).append('\n');
         }
         // ...and the screens and dash settings, for Live on the dash on a car whose dash isn't

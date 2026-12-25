@@ -433,10 +433,10 @@
     <!-- first go: needs checking -->
     <string name="main_profiles_note">"Dodaj drugiego kierowcę, a każdy z Was będzie miał własne ustawienie fotela, ogrzewanie foteli, wyłączone ostrzeżenia, szybki przycisk i aplikacje przy starcie. Zmiana jednym dotknięciem."</string>
     <string name="main_driver_button">"Przycisk kierowcy"</string>
-    <string name="main_driver_button_sub">"Wyświetla się nad mapą. Dotknij, aby zmienić kierowcę."</string>
+    <string name="main_driver_button_sub">"„Tylko ekran główny” ukrywa go nad CarPlay i mapami."</string>
     <!-- Driver box: a switch. At each car start, show the Who's driving box (issue #38). -->
     <string name="main_start_box">"Okno „Kto prowadzi” przy starcie"</string>
-    <string name="main_start_box_sub">"Zamiast paska z imieniem. Dotknij kierowcy, aby zmienić."</string>
+    <string name="main_start_box_sub">"Zamknij, by zostawić kierowcę."</string>
     <!-- Under the switch above: how long the box waits for a tap before closing by itself (issue #66). -->
     <string name="main_start_box_time">"Okno zostaje otwarte"</string>
     <!-- %1$d = seconds, on a small button -->
@@ -481,6 +481,68 @@
     <string name="main_follow">"Za kierowcą"</string>
     <!-- first go: needs checking -->
     <string name="main_follow_sub">"Oświetlenie, HUD, temperatura"</string>
+    <!-- driver page (#67) -->
+    <string name="dp_own">"Każdy kierowca ma własne"</string>
+    <string name="dp_own_sub">"Wyłączone: wspólne, bez zmian przy zmianie"</string>
+    <!-- driver page (#67) -->
+    <string name="dp_switch_to">"Przełącz na: %1$s"</string>
+    <string name="dp_switched">"Przełączono na: %1$s"</string>
+    <string name="dp_setup">"Ustawienia kierowców"</string>
+    <!-- driver page (#67) -->
+    <string name="dp_open">"Ustawienia kierowcy"</string>
+    <string name="dp_driving_now">"Teraz prowadzi"</string>
+    <string name="dp_next_time">"Gdy %1$s będzie prowadzić"</string>
+    <string name="dp_lights">"Światło kabiny"</string>
+    <string name="dp_temp">"Temperatura"</string>
+    <string name="dp_hud">"Wyświetlacz HUD"</string>
+    <string name="dp_seat">"Fotel"</string>
+    <string name="dp_drive">"Jazda"</string>
+    <string name="dp_height">"Wysokość"</string>
+    <string name="dp_brightness">"Jasność"</string>
+    <string name="dp_no_reading">"Brak odczytu"</string>
+    <string name="dp_not_kept">"Jeszcze nie zapisano"</string>
+    <string name="dp_shared">"Wspólne dla obu"</string>
+    <string name="dp_temp_note">"Strona kierowcy, przy włączonej klimatyzacji"</string>
+    <string name="dp_seat_saved">"Zapisano jako pozycję %1$d"</string>
+    <string name="dp_seat_not_saved">"Jeszcze nie zapisano"</string>
+    <string name="dp_seat_note">"Ustawia się po zmianie na %1$s, na P"</string>
+    <string name="dp_seat_other">"%1$s zapisuje go z fotela kierowcy"</string>
+    <string name="dp_seat_sent">"Wysłano jako pozycję %1$d. Auto tego nie potwierdza"</string>
+    <string name="dp_set_in_park">"Ustawiane na P"</string>
+    <string name="dp_change">"Zmień"</string>
+    <string name="dp_car_own">"Jak w aucie"</string>
+    <string name="dp_phone_off">"Wyłączone dla obu"</string>
+    <string name="dp_phone_note">"Łączy się, gdy prowadzi %1$s, na P"</string>
+    <string name="dp_car_colour">"Kolor auta %1$d"</string>
+    <string name="drv_box_title">"Kto prowadzi?"</string>
+    <string name="drv_box_tap">"Dotknij, aby zmienić"</string>
+    <string name="drv_box_stays">"%1$s zostaje za %2$d s"</string>
+    <string name="drv_box_close_spoken">"Zamknij, %1$s prowadzi dalej"</string>
+    <string name="main_button_home">"Tylko ekran główny"</string>
+    <string name="main_button_always">"Zawsze"</string>
+    <string name="dp_more_colours">"Więcej kolorów"</string>
+    <string name="dp_colour_title">"Kolor światła kabiny"</string>
+    <string name="dp_colour_note">"Przeciągnij po pasku. Światło zmienia się od razu: wybierz po tym, co widzisz w aucie."</string>
+    <string name="dp_colour_note_blind">"Przeciągnij po pasku, potem zachowaj."</string>
+    <string name="dp_colour_of">"%1$d z 127"</string>
+    <string name="dp_keep_for">"Zachowaj dla: %1$s"</string>
+    <string name="dp_step_back">"Krok wstecz"</string>
+    <string name="dp_step_on">"Krok dalej"</string>
+    <string name="dp_cooler">"Chłodniej"</string>
+    <string name="dp_warmer">"Cieplej"</string>
+    <string name="dp_lower">"Niżej"</string>
+    <string name="dp_higher">"Wyżej"</string>
+    <string name="dp_dimmer">"Ciemniej"</string>
+    <string name="dp_brighter">"Jaśniej"</string>
+    <string name="dp_back">"Wstecz"</string>
+    <string name="dp_didnt_take">"Auto tego nie przyjęło"</string>
+    <string name="dp_not_read">"Wysłano. Auto nie podało, czy przyjęło"</string>
+    <string name="dp_kept">"Zapisano dla: %1$s. Ustawi się, gdy %1$s prowadzi"</string>
+    <string name="dp_wait_ac">"Ustawi się po włączeniu klimatyzacji"</string>
+    <string name="dp_wait_hot">"Ustawi się po minucie chłodzenia"</string>
+    <string name="dp_wait_moving">"Ustawi się na postoju"</string>
+    <string name="dp_wait_no_reading">"Czeka: auto nie podało odczytu"</string>
+    <string name="dp_no_car">"Auto jeszcze nie odpowiada. Spróbuj za chwilę"</string>
     <!-- first go: needs checking -->
     <string name="main_ambient">"Oświetlenie ambientowe w kolorze kierowcy"</string>
     <!-- first go: needs checking -->
@@ -666,7 +728,19 @@
     <string name="live_dash_on">"Na zegarach"</string>
     <string name="live_top">"Maks."</string>
     <string name="live_mini_home">"Tylko ekran główny"</string>
+    <!-- comfort buttons on the home screen (#86, Comfort) -->
+    <string name="comfort_card">"Przyciski komfortu"</string>
+    <string name="comfort_card_sub">"Grzanie i wentylacja foteli oraz grzanie kierownicy na ekranie głównym. Dotknij, by zmienić, przytrzymaj, by przesunąć"</string>
+    <string name="comfort_driver">"Kierowca"</string>
+    <string name="comfort_passenger">"Pasażer"</string>
+    <string name="comfort_d_heat">"Grzanie fotela kierowcy"</string>
+    <string name="comfort_d_fan">"Wentylacja fotela kierowcy"</string>
+    <string name="comfort_wheel">"Grzanie kierownicy"</string>
+    <string name="comfort_p_heat">"Grzanie fotela pasażera"</string>
+    <string name="comfort_p_fan">"Wentylacja fotela pasażera"</string>
+    <string name="comfort_spoken">"%1$s: %2$s"</string>
     <string name="live_dash_nav_wake">"Otwórz nawigację BYD przy starcie"</string>
+    <string name="live_dash_nav_wake_note">"Wymaga włączonego debugowania."</string>
     <string name="live_mini_solid">"Tło"</string>
     <!-- The button (and the box it opens) on the Live page with the mini window and Show on dash switches. -->
     <string name="live_settings">"Ustawienia"</string>
@@ -730,6 +804,9 @@
     <string name="main_auto_check">"Sprawdzaj przy każdym starcie"</string>
     <!-- first go: needs checking -->
     <string name="main_auto_check_sub">"Raz na jazdę, z powiadomieniem o nowej wersji."</string>
+    <string name="main_adb_keep">"Trzymaj debugowanie"</string>
+    <string name="main_adb_keep_sub">"Włącza debugowanie z powrotem po każdym wyłączeniu. Aktualizacje go potrzebują."</string>
+    <string name="main_adb_keep_sub_nogrant">"Potrzebne jedno połączenie: otwórz aplikację z włączonym debugowaniem albo uruchom instalator."</string>
     <string name="main_checking_update">"Sprawdzanie aktualizacji..."</string>
     <string name="main_update">"Aktualizacja"</string>
     <!-- first go: needs checking -->
@@ -862,6 +939,10 @@
     <string name="start_saved_as_position">"Zapisano jako pozycję %1$d."</string>
     <!-- first go: needs checking -->
     <string name="start_park_first">"Najpierw włącz tryb P."</string>
+    <string name="start_seat_busy">"Fotel jeszcze się przesuwa. Dotknij ponownie, gdy stanie."</string>
+    <string name="start_moved_to">"Przesunięto do: %1$s."</string>
+    <string name="start_moved_to_position">"Przesunięto do pozycji %1$d."</string>
+    <string name="start_seat_stayed">"Fotel się nie przesunął: już tam był albo samochód tego nie przyjął."</string>
     <!-- first go: needs checking -->
     <string name="start_move_seat_spoken">"Przesuń fotel kierowcy do ustawienia %1$s. Przytrzymaj, aby zapisać."</string>
     <!-- first go: needs checking -->
@@ -1019,6 +1100,13 @@
     <string name="batt_parked">"Postój %1$s – %2$s"</string>
     <string name="batt_charging_from">"Ładowanie od %1$s"</string>
     <string name="batt_charged_until">"Ładowanie do %1$s"</string>
+    <string name="batt_stop_2">"Auto podaje: zakończone"</string>
+    <string name="batt_stop_4">"Auto podaje: przerwane"</string>
+    <string name="batt_stop_5">"Auto podaje: błąd układu ładowania"</string>
+    <string name="batt_stop_6">"Auto podaje: błąd wtyczki"</string>
+    <string name="batt_stop_7">"Auto podaje: błąd ładowarki"</string>
+    <string name="batt_stop_8">"Auto podaje: błąd AC"</string>
+    <string name="batt_stop_10">"Auto podaje: przekroczono czas"</string>
     <string name="batt_kind_note">"AC: wallbox, ładowarka przenośna lub zwykłe gniazdko. DC: publiczna szybka ładowarka z grubym przewodem."</string>
     <string name="batt_paid_label">"Koszt tego ładowania, w zł"</string>
     <string name="batt_paid_hint">"pozostaw puste, aby użyć zwykłej ceny"</string>

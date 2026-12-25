@@ -19,9 +19,10 @@ final class PulseExtensions {
     static final int TAB_PULSE = 5;
     static final int TAB_PULSE_TELE = 6;
     static final int TAB_PULSE_SYS = 7;
+    static final int TAB_PULSE_TILES = 8;
 
     static boolean isPulseTab(int id) {
-        return id == TAB_PULSE || id == TAB_PULSE_TELE || id == TAB_PULSE_SYS;
+        return id == TAB_PULSE || id == TAB_PULSE_TELE || id == TAB_PULSE_SYS || id == TAB_PULSE_TILES;
     }
 
     interface Tab {
@@ -48,10 +49,12 @@ final class PulseExtensions {
         private final ScrollView scroller;
         private final TextView pageTitle;
         private LinearLayout winRow, tgRow;
-        private final TextView[] subTabBtns = new TextView[3];
-        private final LinearLayout[] subTabPanes = new LinearLayout[3];
+        private final TextView[] subTabBtns = new TextView[4];
+        private final LinearLayout[] subTabPanes = new LinearLayout[4];
         private final TextView[] ctrlTabBtns = new TextView[3];
         private final LinearLayout[] ctrlTabPanes = new LinearLayout[3];
+        private final TextView[] parkTileBtns = new TextView[HomeTiles.SLOT_COUNT];
+        private final TextView[] driveTileBtns = new TextView[HomeTiles.SLOT_COUNT];
         private int activeSubTab = 0;
         private int activeCtrlTab = 0;
         private final TextView[] regenSegs = new TextView[DriverKeys.REGEN_WORDS.length];
@@ -60,9 +63,12 @@ final class PulseExtensions {
         private final TextView modeVal, regenVal, shadeVal, v12Val, tempVal;
         private final TextView realRangeVal, cityRangeVal, hwyRangeVal;
         private final TextView adbStdVal, adbWireVal, adbPermVal, adbDiag, backupStatus;
-        private final TextView keyBindVal, keyActionVal, keyStatusVal;
+        private final TextView keyStatusVal;
+        private final LinearLayout keyBindingsBox;
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
-        private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn;
+        private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn;
+        private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
+        private TextView hudAutoBtn, hudAutoRangeVal;
         private final TextView[] ambAreaBtns = new TextView[3];
         private final TextView[] ambBrightBtns = new TextView[6];
         private List<Trips.Trip> cachedTrips;
@@ -80,7 +86,7 @@ final class PulseExtensions {
             // Sub-tab bar kept hidden because System/Telemetry/Controls are driven from MainActivity
             LinearLayout subBar = new LinearLayout(a);
             subBar.setVisibility(View.GONE);
-            String[] subLabels = {"Controls", "Telemetry", "System"};
+            String[] subLabels = {"Controls", "Telemetry", "System", "Home Tiles"};
             for (int i = 0; i < subLabels.length; i++) {
                 final int idx = i;
                 TextView tb = a.text(subLabels[i], 15, MainActivity.TEXT, true);
@@ -494,7 +500,7 @@ final class PulseExtensions {
                     () -> DriverShortcutInstaller.install(a, () -> onRender()), false);
             lnCard.addView(lnRow2, lrp2);
 
-            // ---- Card 5b: Steering-Wheel Key Mapping (DiLink 5) ----
+            // ---- Card 5b: Steering-Wheel Key Mapping (DiLink 5 — Multi-Button) ----
             LinearLayout keyCard = a.card();
             keyCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
             LinearLayout keyHead = new LinearLayout(a);
@@ -502,7 +508,7 @@ final class PulseExtensions {
             LinearLayout keyTitles = new LinearLayout(a);
             keyTitles.setOrientation(LinearLayout.VERTICAL);
             keyTitles.addView(a.text("Steering-Wheel Key Mapping", 21, MainActivity.TEXT, true));
-            keyTitles.addView(a.text("Map a steering-wheel button (short or long press) to a BYD Pulse action.",
+            keyTitles.addView(a.text("Map ANY steering-wheel button (short press, long press, or scroll wheel) to BYD Pulse actions.",
                     14, MainActivity.SUB, false));
             keyHead.addView(keyTitles, new LinearLayout.LayoutParams(0, -2, 1f));
             keyToggle = new Toggle(a);
@@ -516,29 +522,25 @@ final class PulseExtensions {
             keyHead.addView(keyToggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
             keyCard.addView(keyHead, new LinearLayout.LayoutParams(-1, -2));
 
-            keyBindVal = a.text("Not mapped", 15, BrandConfig.ACCENT, true);
-            keyActionVal = a.text("Kill Nags", 15, MainActivity.TEXT, true);
-            LinearLayout keyInfoRow = new LinearLayout(a);
-            keyInfoRow.addView(metricTile("MAPPED BUTTON", keyBindVal), new LinearLayout.LayoutParams(0, -2, 1f));
-            LinearLayout.LayoutParams kap = new LinearLayout.LayoutParams(0, -2, 1f);
-            kap.leftMargin = a.dp(8);
-            keyInfoRow.addView(metricTile("ACTION", keyActionVal), kap);
-            LinearLayout.LayoutParams kirp = new LinearLayout.LayoutParams(-1, -2);
-            kirp.topMargin = a.dp(12);
-            keyCard.addView(keyInfoRow, kirp);
-
             keyStatusVal = a.text("", 13, MainActivity.SUB, false);
-            keyStatusVal.setPadding(0, a.dp(8), 0, a.dp(10));
+            keyStatusVal.setPadding(0, a.dp(8), 0, a.dp(8));
             keyCard.addView(keyStatusVal);
 
+            keyBindingsBox = new LinearLayout(a);
+            keyBindingsBox.setOrientation(LinearLayout.VERTICAL);
+            keyCard.addView(keyBindingsBox, new LinearLayout.LayoutParams(-1, -2));
+
             LinearLayout keyBtns = new LinearLayout(a);
-            addActionBtn(keyBtns, "Learn Button", BrandConfig.ACCENT, BrandConfig.BG, () -> {
-                toast("Press any steering-wheel button within 15 s...");
+            LinearLayout.LayoutParams kbp = new LinearLayout.LayoutParams(-1, -2);
+            kbp.topMargin = a.dp(10);
+            addActionBtn(keyBtns, "+ Learn & Map Button", BrandConfig.ACCENT, BrandConfig.BG, () -> {
+                toast("Press any steering-wheel button (short/long/wheel) within 15 s…");
                 SteeringKeys.beginLearn(a, new SteeringKeys.LearnCallback() {
                     @Override
                     public void onLearned(int keyValue, int click) {
                         onRender();
-                        toast("Mapped " + SteeringKeys.describeBinding(keyValue, click));
+                        String desc = new KeyBindings.Binding(keyValue, click, KeyBindings.ACT_KILL_NAGS).describeKey();
+                        showKeyActionPicker(desc, keyValue, click, -1);
                     }
 
                     @Override
@@ -549,33 +551,25 @@ final class PulseExtensions {
                 });
                 onRender();
             }, false);
-            addActionBtn(keyBtns, "Pick Action", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                new android.app.AlertDialog.Builder(a)
-                        .setTitle("Steering-Wheel Action")
-                        .setItems(SteeringKeys.ACTION_LABELS, (d, which) -> {
-                            SteeringKeys.setAction(a, which);
-                            onRender();
-                            toast("Action → " + SteeringKeys.actionLabel(which));
-                        })
-                        .show();
-            }, true);
-            addActionBtn(keyBtns, "Clear", MainActivity.RAISED, BrandConfig.WARN, () -> {
+            addActionBtn(keyBtns, "Clear All", MainActivity.RAISED, BrandConfig.WARN, () -> {
                 SteeringKeys.cancelLearn();
-                SteeringKeys.clearBinding(a);
+                SteeringKeys.clearAllBindings(a);
                 onRender();
-                toast("Key mapping cleared");
+                toast("All key mappings cleared");
             }, true);
-            keyCard.addView(keyBtns, new LinearLayout.LayoutParams(-1, -2));
+            keyCard.addView(keyBtns, kbp);
 
             // ---- Card 6: Local Backup & Restore ----
             LinearLayout bkCard = a.card();
             bkCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
             bkCard.addView(a.text("Local Backup & Restore", 21, MainActivity.TEXT, true));
-            bkCard.addView(a.text("Save and restore settings, dock shortcuts, driver profiles, and trip history locally.",
-                    14, MainActivity.SUB, false));
+            TextView bkSub = a.text("Back up settings, driver profiles, dock & trips to local storage (bydpulse-backup.json).",
+                    14, MainActivity.SUB, false);
+            bkSub.setPadding(0, a.dp(3), 0, a.dp(8));
+            bkCard.addView(bkSub);
 
             backupStatus = a.text("", 13, MainActivity.SUB, false);
-            backupStatus.setPadding(0, a.dp(8), 0, a.dp(12));
+            backupStatus.setPadding(0, a.dp(4), 0, a.dp(12));
             bkCard.addView(backupStatus);
             LinearLayout bkRow1 = new LinearLayout(a);
             addActionBtn(bkRow1, "Backup Now", BrandConfig.ACCENT, BrandConfig.BG, () -> {
@@ -681,13 +675,14 @@ final class PulseExtensions {
             }
             extrasCard.addView(ambAreaRow, new LinearLayout.LayoutParams(-1, -2));
 
-            TextView ambBrLbl = a.eyebrow("AMBIENT BRIGHTNESS (0–5)");
+            TextView ambBrLbl = a.eyebrow("AMBIENT BRIGHTNESS (OFF / 1–5)");
             ambBrLbl.setPadding(0, a.dp(12), 0, a.dp(6));
             extrasCard.addView(ambBrLbl);
             LinearLayout ambBrRow = new LinearLayout(a);
             for (int i = 0; i < 6; i++) {
                 final int step = i;
-                TextView bb = a.text(String.valueOf(step), 14, MainActivity.TEXT, true);
+                final String lbl = i == 0 ? "Off" : String.valueOf(step);
+                TextView bb = a.text(lbl, 14, MainActivity.TEXT, true);
                 bb.setGravity(Gravity.CENTER);
                 bb.setClickable(true);
                 ambBrightBtns[i] = bb;
@@ -699,7 +694,7 @@ final class PulseExtensions {
                     int area = t != null && t.ambientArea > 0 ? t.ambientArea : PulseExtras.AMBIENT_AREA_WHOLE;
                     int col = t != null && t.ambientColor > 0 ? t.ambientColor : 16;
                     NagService.pulseSetAmbient(a, area, col, step, null, null);
-                    toast("Ambient brightness -> " + step);
+                    toast("Ambient brightness -> " + lbl);
                 });
             }
             extrasCard.addView(ambBrRow, new LinearLayout.LayoutParams(-1, -2));
@@ -869,9 +864,190 @@ final class PulseExtensions {
             autoRow.addView(hlDimBtn, hldLp);
             phoneSmartCard.addView(autoRow, new LinearLayout.LayoutParams(-1, -2));
 
+            cabinRefreshBtn = a.text("Cabin Refresh / Rapid Defog (2 min)", 14, BrandConfig.BG, true);
+            cabinRefreshBtn.setGravity(Gravity.CENTER);
+            cabinRefreshBtn.setBackground(MainActivity.round(BrandConfig.ACCENT, a.dp(10)));
+            cabinRefreshBtn.setClickable(true);
+            cabinRefreshBtn.setOnClickListener(v -> {
+                NagService.pulseToggleCabinRefresh(a);
+                onRender();
+            });
+            LinearLayout.LayoutParams crLp = new LinearLayout.LayoutParams(-1, a.dp(46));
+            crLp.topMargin = a.dp(8);
+            phoneSmartCard.addView(cabinRefreshBtn, crLp);
+
+            // HUD Controls + Automatic HUD Brightness card (Controls -> Cabin & Lights)
+            LinearLayout hudCard = a.card();
+            hudCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            hudCard.addView(a.text("Head-Up Display (HUD)", 21, MainActivity.TEXT, true));
+            TextView hudSub = a.text("Full HUD controls plus ambient-light automatic HUD brightness (per driver).",
+                    14, MainActivity.SUB, false);
+            hudSub.setPadding(0, a.dp(3), 0, a.dp(10));
+            hudCard.addView(hudSub);
+
+            LinearLayout hudRow1 = new LinearLayout(a);
+            hudPowerBtn = a.text("HUD: —", 14, MainActivity.TEXT, true);
+            hudPowerBtn.setGravity(Gravity.CENTER);
+            hudPowerBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            hudPowerBtn.setClickable(true);
+            hudPowerBtn.setOnClickListener(v -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                boolean next = !(t != null && t.hudState == 1);
+                NagService.pulseSetHudState(a, next);
+                toast("HUD → " + (next ? "ON" : "OFF"));
+            });
+            hudRow1.addView(hudPowerBtn, new LinearLayout.LayoutParams(0, a.dp(44), 1f));
+
+            hudModeBtn = a.text("Mode: —", 14, MainActivity.TEXT, true);
+            hudModeBtn.setGravity(Gravity.CENTER);
+            hudModeBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            hudModeBtn.setClickable(true);
+            hudModeBtn.setOnClickListener(v -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int next = (t != null && t.hudMode == HudAuto.MODE_SNOW) ? HudAuto.MODE_CLASSIC : HudAuto.MODE_SNOW;
+                NagService.pulseSetHudMode(a, next);
+                toast("HUD Mode → " + HudAuto.modeLabel(next));
+            });
+            LinearLayout.LayoutParams hmLp = new LinearLayout.LayoutParams(0, a.dp(44), 1f);
+            hmLp.leftMargin = a.dp(8);
+            hudRow1.addView(hudModeBtn, hmLp);
+
+            hudNavBtn = a.text("Nav: —", 14, MainActivity.TEXT, true);
+            hudNavBtn.setGravity(Gravity.CENTER);
+            hudNavBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            hudNavBtn.setClickable(true);
+            hudNavBtn.setOnClickListener(v -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                boolean next = !(t != null && t.hudNav == 1);
+                NagService.pulseSetHudNav(a, next);
+                toast("HUD Nav → " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams hnLp = new LinearLayout.LayoutParams(0, a.dp(44), 1f);
+            hnLp.leftMargin = a.dp(8);
+            hudRow1.addView(hudNavBtn, hnLp);
+
+            hudDriverBtn = a.text("Driver: —", 14, MainActivity.TEXT, true);
+            hudDriverBtn.setGravity(Gravity.CENTER);
+            hudDriverBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            hudDriverBtn.setClickable(true);
+            hudDriverBtn.setOnClickListener(v -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                boolean next = !(t != null && t.hudDriver == 1);
+                NagService.pulseSetHudDriver(a, next);
+                toast("HUD Driver Info → " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams hdLp = new LinearLayout.LayoutParams(0, a.dp(44), 1f);
+            hdLp.leftMargin = a.dp(8);
+            hudRow1.addView(hudDriverBtn, hdLp);
+            hudCard.addView(hudRow1, new LinearLayout.LayoutParams(-1, -2));
+
+            // Height & Rotation Angle steppers
+            LinearLayout hudRow2 = new LinearLayout(a);
+            hudRow2.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams hr2Lp = new LinearLayout.LayoutParams(-1, -2);
+            hr2Lp.topMargin = a.dp(10);
+            addActionBtn(hudRow2, "H -", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = (t != null && t.hudHeight > 0) ? t.hudHeight : 11;
+                int next = HudAuto.clampHeight(cur - 1);
+                NagService.pulseSetHudHeight(a, next);
+                toast("HUD Height → " + HudAuto.heightLabel(next));
+            }, false);
+            hudHeightVal = a.text("H: —", 14, MainActivity.TEXT, true);
+            hudHeightVal.setGravity(Gravity.CENTER);
+            hudRow2.addView(hudHeightVal, new LinearLayout.LayoutParams(0, a.dp(44), 1f));
+            addActionBtn(hudRow2, "H +", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = (t != null && t.hudHeight > 0) ? t.hudHeight : 11;
+                int next = HudAuto.clampHeight(cur + 1);
+                NagService.pulseSetHudHeight(a, next);
+                toast("HUD Height → " + HudAuto.heightLabel(next));
+            }, true);
+            addActionBtn(hudRow2, "Rot -", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = (t != null && t.hudAngle > 0) ? t.hudAngle : 6;
+                int next = HudAuto.clampAngle(cur - 1);
+                NagService.pulseSetHudAngle(a, next);
+                toast("HUD Rotation → " + HudAuto.angleLabel(next));
+            }, true);
+            hudAngleVal = a.text("Rot: —", 14, MainActivity.TEXT, true);
+            hudAngleVal.setGravity(Gravity.CENTER);
+            hudRow2.addView(hudAngleVal, new LinearLayout.LayoutParams(0, a.dp(44), 1f));
+            addActionBtn(hudRow2, "Rot +", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = (t != null && t.hudAngle > 0) ? t.hudAngle : 6;
+                int next = HudAuto.clampAngle(cur + 1);
+                NagService.pulseSetHudAngle(a, next);
+                toast("HUD Rotation → " + HudAuto.angleLabel(next));
+            }, true);
+            hudCard.addView(hudRow2, hr2Lp);
+
+            // Manual Brightness + Auto HUD Brightness (per-driver Min..Max)
+            LinearLayout hudRow3 = new LinearLayout(a);
+            hudRow3.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams hr3Lp = new LinearLayout.LayoutParams(-1, -2);
+            hr3Lp.topMargin = a.dp(10);
+            addActionBtn(hudRow3, "Bri -", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = (t != null && t.hudBrightness > 0) ? t.hudBrightness : 6;
+                int next = HudAuto.clampBright(cur - 1);
+                NagService.pulseSetHudBrightness(a, next);
+                toast("HUD Brightness → " + next);
+            }, false);
+            hudBrightVal = a.text("Bri: —", 14, MainActivity.TEXT, true);
+            hudBrightVal.setGravity(Gravity.CENTER);
+            hudRow3.addView(hudBrightVal, new LinearLayout.LayoutParams(0, a.dp(44), 1f));
+            addActionBtn(hudRow3, "Bri +", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                int cur = (t != null && t.hudBrightness > 0) ? t.hudBrightness : 6;
+                int next = HudAuto.clampBright(cur + 1);
+                NagService.pulseSetHudBrightness(a, next);
+                toast("HUD Brightness → " + next);
+            }, true);
+            hudAutoBtn = a.text("Auto HUD: —", 14, MainActivity.TEXT, true);
+            hudAutoBtn.setGravity(Gravity.CENTER);
+            hudAutoBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            hudAutoBtn.setClickable(true);
+            hudAutoBtn.setOnClickListener(v -> {
+                boolean next = !NagService.isHudAuto(a);
+                NagService.setHudAuto(a, next);
+                onRender();
+                toast("Auto HUD Brightness → " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams haLp = new LinearLayout.LayoutParams(0, a.dp(44), 1.6f);
+            haLp.leftMargin = a.dp(8);
+            hudRow3.addView(hudAutoBtn, haLp);
+            hudCard.addView(hudRow3, hr3Lp);
+
+            LinearLayout hudRow4 = new LinearLayout(a);
+            hudRow4.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams hr4Lp = new LinearLayout.LayoutParams(-1, -2);
+            hr4Lp.topMargin = a.dp(8);
+            addActionBtn(hudRow4, "Min -", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                NagService.setHudAutoRange(a, NagService.hudAutoMin(a) - 1, NagService.hudAutoMax(a));
+                onRender();
+            }, false);
+            addActionBtn(hudRow4, "Min +", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                NagService.setHudAutoRange(a, NagService.hudAutoMin(a) + 1, NagService.hudAutoMax(a));
+                onRender();
+            }, true);
+            hudAutoRangeVal = a.text("Range: 3..10", 13, MainActivity.SUB, true);
+            hudAutoRangeVal.setGravity(Gravity.CENTER);
+            hudRow4.addView(hudAutoRangeVal, new LinearLayout.LayoutParams(0, a.dp(40), 1.6f));
+            addActionBtn(hudRow4, "Max -", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                NagService.setHudAutoRange(a, NagService.hudAutoMin(a), NagService.hudAutoMax(a) - 1);
+                onRender();
+            }, true);
+            addActionBtn(hudRow4, "Max +", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                NagService.setHudAutoRange(a, NagService.hudAutoMin(a), NagService.hudAutoMax(a) + 1);
+                onRender();
+            }, true);
+            hudCard.addView(hudRow4, hr4Lp);
+
             LinearLayout ctrlLightsPane = new LinearLayout(a);
             ctrlLightsPane.setOrientation(LinearLayout.VERTICAL);
             ctrlLightsPane.addView(extrasCard, new LinearLayout.LayoutParams(-1, -2));
+            ctrlLightsPane.addView(hudCard, gap);
 
             LinearLayout ctrlPhonePane = new LinearLayout(a);
             ctrlPhonePane.setOrientation(LinearLayout.VERTICAL);
@@ -889,16 +1065,37 @@ final class PulseExtensions {
             telePane.setOrientation(LinearLayout.VERTICAL);
             telePane.addView(tele, new LinearLayout.LayoutParams(-1, -2));
 
+            // ---- Safe "Check Settings" Self-Test Card (Park-only, read-back + auto-restore) ----
+            LinearLayout testCard = a.card();
+            testCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            testCard.addView(a.text("Check Settings (Safe Self-Test)", 21, MainActivity.TEXT, true));
+            TextView testSub = a.text("Park-only diagnostic: tests 8 non-safety settings one at a time, verifies read-back, and restores every original value automatically.",
+                    14, MainActivity.SUB, false);
+            testSub.setPadding(0, a.dp(4), 0, a.dp(12));
+            testCard.addView(testSub);
+            LinearLayout testRow = new LinearLayout(a);
+            addActionBtn(testRow, "Run Check Settings Self-Test…", BrandConfig.ACCENT, BrandConfig.BG,
+                    this::showSelfTestSheet, false);
+            testCard.addView(testRow, new LinearLayout.LayoutParams(-1, -2));
+
             LinearLayout sysPane = new LinearLayout(a);
             sysPane.setOrientation(LinearLayout.VERTICAL);
             sysPane.addView(lnCard, new LinearLayout.LayoutParams(-1, -2));
             sysPane.addView(bkCard, gap);
+            sysPane.addView(keyCard, gap);
+            sysPane.addView(testCard, gap);
             sysPane.addView(adbCard, gap);
             sysPane.addView(unCard, gap);
+
+            LinearLayout tilesPane = new LinearLayout(a);
+            tilesPane.setOrientation(LinearLayout.VERTICAL);
+            tilesPane.addView(buildHomeTilesCard(false, parkTileBtns), new LinearLayout.LayoutParams(-1, -2));
+            tilesPane.addView(buildHomeTilesCard(true, driveTileBtns), gap);
 
             subTabPanes[0] = controlsPane;
             subTabPanes[1] = telePane;
             subTabPanes[2] = sysPane;
+            subTabPanes[3] = tilesPane;
             for (LinearLayout pane : subTabPanes) {
                 pg.addView(pane, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -923,18 +1120,130 @@ final class PulseExtensions {
 
         @Override
         public void selectSubTab(int idx) {
-            int clamped = Math.max(0, Math.min(2, idx));
+            int clamped = Math.max(0, Math.min(3, idx));
             activeSubTab = clamped;
-            String[] titles = {"Controls", "Telemetry", "System"};
+            String[] titles = {"Controls", "Telemetry", "System", "Home Tiles"};
             if (pageTitle != null) pageTitle.setText(titles[clamped]);
             for (int i = 0; i < subTabBtns.length; i++) {
-                MainActivity.paintPick(subTabBtns[i], i == clamped);
-                subTabPanes[i].setVisibility(i == clamped ? View.VISIBLE : View.GONE);
+                if (subTabBtns[i] != null) MainActivity.paintPick(subTabBtns[i], i == clamped);
+                if (subTabPanes[i] != null) subTabPanes[i].setVisibility(i == clamped ? View.VISIBLE : View.GONE);
             }
             if (scroller != null) scroller.scrollTo(0, 0);
             if (clamped == 1) NagService.pulseRefreshTelemetry(a);
             if (clamped == 2) refreshBackupStatus();
+            if (clamped == 3) refreshHomeTileButtons();
             onRender();
+        }
+
+        private LinearLayout buildHomeTilesCard(final boolean driving, final TextView[] btns) {
+            LinearLayout card = a.card();
+            card.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            LinearLayout hdr = new LinearLayout(a);
+            hdr.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout titles = new LinearLayout(a);
+            titles.setOrientation(LinearLayout.VERTICAL);
+            titles.addView(a.text(driving ? "While Driving — Quick Tiles (2×3)" : "In Park — Quick Tiles (2×3)",
+                    21, MainActivity.TEXT, true));
+            titles.addView(a.text(driving
+                            ? "Non-gated controls only (safe while moving). Tap any slot to change."
+                            : "Any hardware control, Mode, or non-gated toggle. Tap any slot to change.",
+                    14, MainActivity.SUB, false));
+            hdr.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView resetBtn = a.text("Reset Defaults", 13, BrandConfig.ACCENT, true);
+            resetBtn.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8));
+            resetBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(10)));
+            resetBtn.setClickable(true);
+            resetBtn.setOnClickListener(v -> {
+                LauncherStore.resetHomeTiles(a, driving);
+                refreshHomeTileButtons();
+                toast("Reset " + (driving ? "Driving" : "Park") + " quick tiles to defaults");
+            });
+            hdr.addView(resetBtn, new LinearLayout.LayoutParams(-2, -2));
+            card.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
+
+            for (int r = 0; r < 2; r++) {
+                LinearLayout row = new LinearLayout(a);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+                rlp.topMargin = a.dp(r == 0 ? 14 : 8);
+                for (int c = 0; c < 3; c++) {
+                    final int slot = r * 3 + c;
+                    TextView b = a.text("", 14, MainActivity.TEXT, true);
+                    b.setGravity(Gravity.CENTER);
+                    b.setPadding(a.dp(8), a.dp(12), a.dp(8), a.dp(12));
+                    b.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+                    b.setClickable(true);
+                    b.setOnClickListener(v -> showHomeTileSlotMenu(slot, driving));
+                    btns[slot] = b;
+                    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, a.dp(76), 1f);
+                    if (c > 0) blp.leftMargin = a.dp(8);
+                    row.addView(b, blp);
+                }
+                card.addView(row, rlp);
+            }
+            return card;
+        }
+
+        private void refreshHomeTileButtons() {
+            for (int i = 0; i < HomeTiles.SLOT_COUNT; i++) {
+                if (parkTileBtns[i] != null) {
+                    HomeTiles.Item tap = HomeTiles.find(LauncherStore.getHomeTile(a, i, false));
+                    HomeTiles.Item hold = HomeTiles.findHold(LauncherStore.getHomeTileHold(a, i, false));
+                    String tapLbl = tap != null ? tap.shortLabel : "—";
+                    String holdLbl = (hold != null && !HomeTiles.NONE.equals(hold.id)) ? hold.shortLabel : "—";
+                    parkTileBtns[i].setText("Slot " + (i + 1) + " · " + tapLbl + "\nHold: " + holdLbl);
+                }
+                if (driveTileBtns[i] != null) {
+                    HomeTiles.Item tap = HomeTiles.find(LauncherStore.getHomeTile(a, i, true));
+                    HomeTiles.Item hold = HomeTiles.findHold(LauncherStore.getHomeTileHold(a, i, true));
+                    String tapLbl = tap != null ? tap.shortLabel : "—";
+                    String holdLbl = (hold != null && !HomeTiles.NONE.equals(hold.id)) ? hold.shortLabel : "—";
+                    driveTileBtns[i].setText("Slot " + (i + 1) + " · " + tapLbl + "\nHold: " + holdLbl);
+                }
+            }
+        }
+
+        private void showHomeTileSlotMenu(final int slot, final boolean driving) {
+            HomeTiles.Item tap = HomeTiles.find(LauncherStore.getHomeTile(a, slot, driving));
+            HomeTiles.Item hold = HomeTiles.findHold(LauncherStore.getHomeTileHold(a, slot, driving));
+            String[] choices = {
+                    "Tap Action: " + (tap != null ? tap.shortLabel : "—"),
+                    "Hold Action: " + (hold != null ? hold.shortLabel : "None")
+            };
+            new android.app.AlertDialog.Builder(a)
+                    .setTitle("Slot " + (slot + 1) + (driving ? " (While Driving)" : " (In Park)"))
+                    .setItems(choices, (d, which) -> {
+                        if (which == 0) showHomeTilePicker(slot, driving, false);
+                        else showHomeTilePicker(slot, driving, true);
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+        }
+
+        private void showHomeTilePicker(final int slot, final boolean driving, final boolean isHold) {
+            final String curId = isHold
+                    ? LauncherStore.getHomeTileHold(a, slot, driving)
+                    : LauncherStore.getHomeTile(a, slot, driving);
+            final java.util.List<HomeTiles.Item> opts = isHold
+                    ? HomeTiles.holdOptionsFor(driving)
+                    : HomeTiles.optionsFor(driving);
+            final String[] labels = new String[opts.size()];
+            for (int i = 0; i < opts.size(); i++) {
+                HomeTiles.Item it = opts.get(i);
+                labels[i] = it.pickerLabel + (it.id.equals(curId) ? "  ✓" : "");
+            }
+            new android.app.AlertDialog.Builder(a)
+                    .setTitle("Slot " + (slot + 1) + (isHold ? " Hold" : " Tap")
+                            + (driving ? " (While Driving)" : " (In Park)"))
+                    .setItems(labels, (d, which) -> {
+                        HomeTiles.Item picked = opts.get(which);
+                        if (isHold) LauncherStore.setHomeTileHold(a, slot, driving, picked.id);
+                        else LauncherStore.setHomeTile(a, slot, driving, picked.id);
+                        refreshHomeTileButtons();
+                        toast("Slot " + (slot + 1) + (isHold ? " Hold" : " Tap") + " → " + picked.shortLabel);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
         }
 
         private LinearLayout metricTile(String label, TextView value) {
@@ -1018,9 +1327,8 @@ final class PulseExtensions {
             homeKeepToggle.setOn(LauncherStore.isKeepDefaultHome(a), false);
             if (keyToggle != null) {
                 keyToggle.setOn(SteeringKeys.isEnabled(a), false);
-                keyBindVal.setText(SteeringKeys.describeBinding(SteeringKeys.boundKey(a), SteeringKeys.boundClick(a)));
-                keyActionVal.setText(SteeringKeys.actionLabel(SteeringKeys.boundAction(a)));
                 keyStatusVal.setText("Status: " + SteeringKeys.statusLine(a));
+                renderKeyBindingsList();
             }
             adbStdVal.setText(st.adbEnabled == 1 ? "ON (1)" : st.adbEnabled == 0 ? "OFF (0)" : "—");
             adbStdVal.setTextColor(st.adbEnabled == 1 ? BrandConfig.GREEN : BrandConfig.WARN);
@@ -1063,6 +1371,42 @@ final class PulseExtensions {
                 hlDimBtn.setText("Headlight Dim: " + (on ? "ON" : "OFF"));
                 MainActivity.paintPick(hlDimBtn, on);
             }
+            if (cabinRefreshBtn != null) {
+                boolean on = NagService.isCabinRefreshActive();
+                int sec = NagService.cabinSmart.cabinRefreshRemainingSec(android.os.SystemClock.elapsedRealtime());
+                cabinRefreshBtn.setText(on ? ("Cabin Refresh ACTIVE (" + sec + "s) — Tap to Restore")
+                        : "Cabin Refresh / Rapid Defog (2 min)");
+            }
+            if (hudPowerBtn != null) {
+                hudPowerBtn.setText("HUD: " + (t.hudState == 1 ? "ON" : t.hudState == 0 ? "OFF" : "—"));
+                MainActivity.paintPick(hudPowerBtn, t.hudState == 1);
+            }
+            if (hudModeBtn != null) {
+                hudModeBtn.setText("Mode: " + HudAuto.modeLabel(t.hudMode));
+                MainActivity.paintPick(hudModeBtn, t.hudMode == HudAuto.MODE_SNOW);
+            }
+            if (hudNavBtn != null) {
+                hudNavBtn.setText("Nav: " + (t.hudNav == 1 ? "ON" : t.hudNav == 0 ? "OFF" : "—"));
+                MainActivity.paintPick(hudNavBtn, t.hudNav == 1);
+            }
+            if (hudDriverBtn != null) {
+                hudDriverBtn.setText("Driver: " + (t.hudDriver == 1 ? "ON" : t.hudDriver == 0 ? "OFF" : "—"));
+                MainActivity.paintPick(hudDriverBtn, t.hudDriver == 1);
+            }
+            if (hudHeightVal != null) hudHeightVal.setText("H: " + HudAuto.heightLabel(t.hudHeight));
+            if (hudAngleVal != null) hudAngleVal.setText("Rot: " + HudAuto.angleLabel(t.hudAngle));
+            if (hudBrightVal != null) hudBrightVal.setText("Bri: " + (t.hudBrightness > 0 ? t.hudBrightness : "—"));
+            if (hudAutoBtn != null) {
+                boolean on = NagService.isHudAuto(a);
+                hudAutoBtn.setText("Auto HUD: " + (on ? "ON" : "OFF"));
+                MainActivity.paintPick(hudAutoBtn, on);
+            }
+            if (hudAutoRangeVal != null) {
+                float lx = NagService.pulseLastLux;
+                String lxStr = Float.isNaN(lx) ? "" : (" · " + Math.round(lx) + " lx");
+                hudAutoRangeVal.setText("D" + Drivers.current(a) + " "
+                        + NagService.hudAutoMin(a) + "–" + NagService.hudAutoMax(a) + lxStr);
+            }
             flVal.setText(PulseFeatures.tyreText(t.fl));
             frVal.setText(PulseFeatures.tyreText(t.fr));
             rlVal.setText(PulseFeatures.tyreText(t.rl));
@@ -1095,6 +1439,142 @@ final class PulseExtensions {
                     ? ("~" + rr.cityKm + " km\n" + PulseFeatures.effText(rr.cityEff)) : "—");
             hwyRangeVal.setText(rr.hwyKm >= 0
                     ? ("~" + rr.hwyKm + " km\n" + PulseFeatures.effText(rr.hwyEff)) : "—");
+        }
+
+        private void renderKeyBindingsList() {
+            if (keyBindingsBox == null) return;
+            keyBindingsBox.removeAllViews();
+            final java.util.List<KeyBindings.Binding> list = SteeringKeys.bindings(a);
+            if (list.isEmpty()) {
+                TextView empty = a.text("No buttons mapped yet — tap + Learn & Map Button to add one.",
+                        13, MainActivity.SUB, false);
+                empty.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(4));
+                keyBindingsBox.addView(empty);
+                return;
+            }
+            for (int i = 0; i < list.size(); i++) {
+                final int idx = i;
+                final KeyBindings.Binding b = list.get(i);
+                TextView row = a.text(b.describeKey() + " → " + friendlyKeyActionLabel(b.actionId), 14, MainActivity.TEXT, true);
+                row.setPadding(a.dp(14), a.dp(10), a.dp(14), a.dp(10));
+                row.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+                row.setClickable(true);
+                row.setOnClickListener(v -> showKeyActionPicker(b.describeKey(), b.keyCode, b.click, idx));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                if (i > 0) lp.topMargin = a.dp(6);
+                keyBindingsBox.addView(row, lp);
+            }
+        }
+
+        private String friendlyKeyActionLabel(String actionId) {
+            String pkg = KeyBindings.appPackageOf(actionId);
+            if (pkg != null) {
+                try {
+                    android.content.pm.PackageManager pm = a.getPackageManager();
+                    CharSequence lbl = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+                    if (lbl != null && lbl.length() > 0) return "Launch App: " + lbl;
+                } catch (Throwable ignored) {}
+                return "Launch App: " + pkg;
+            }
+            return KeyBindings.actionLabel(actionId);
+        }
+
+        private void showKeyActionPicker(final String desc, final int keyCode, final int click, final int editIndex) {
+            String[] builtIn = KeyBindings.actionLabels();
+            String[] items = new String[builtIn.length + 1];
+            items[0] = "Launch Installed App…";
+            System.arraycopy(builtIn, 0, items, 1, builtIn.length);
+            android.app.AlertDialog.Builder bld = new android.app.AlertDialog.Builder(a)
+                    .setTitle("Action for " + desc)
+                    .setItems(items, (d, which) -> {
+                        if (which == 0) {
+                            showInstalledAppKeyPicker(desc, keyCode, click);
+                            return;
+                        }
+                        KeyBindings.Action act = KeyBindings.ACTIONS[which - 1];
+                        SteeringKeys.upsertBinding(a, keyCode, click, act.id);
+                        if (!SteeringKeys.isEnabled(a)) SteeringKeys.setEnabled(a, true);
+                        onRender();
+                        toast(desc + " → " + act.label);
+                    })
+                    .setNegativeButton("Cancel", null);
+            if (editIndex >= 0) {
+                bld.setNeutralButton("Remove", (d, w) -> {
+                    SteeringKeys.removeBindingAt(a, editIndex);
+                    onRender();
+                    toast("Removed " + desc);
+                });
+            }
+            bld.show();
+        }
+
+        private void showInstalledAppKeyPicker(final String desc, final int keyCode, final int click) {
+            android.content.pm.PackageManager pm = a.getPackageManager();
+            android.content.Intent q = new android.content.Intent(android.content.Intent.ACTION_MAIN, null);
+            q.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+            java.util.List<android.content.pm.ResolveInfo> apps = pm.queryIntentActivities(q, 0);
+            java.util.Collections.sort(apps, (x, y) ->
+                    String.valueOf(x.loadLabel(pm)).compareToIgnoreCase(String.valueOf(y.loadLabel(pm))));
+            final String[] names = new String[apps.size()];
+            final String[] pkgs = new String[apps.size()];
+            for (int i = 0; i < apps.size(); i++) {
+                names[i] = String.valueOf(apps.get(i).loadLabel(pm));
+                pkgs[i] = apps.get(i).activityInfo.packageName;
+            }
+            if (names.length == 0) {
+                toast("No launchable apps found");
+                return;
+            }
+            new android.app.AlertDialog.Builder(a)
+                    .setTitle("Pick App for " + desc)
+                    .setItems(names, (d, which) -> {
+                        String actId = KeyBindings.appActionId(pkgs[which]);
+                        if (actId == null) return;
+                        SteeringKeys.upsertBinding(a, keyCode, click, actId);
+                        if (!SteeringKeys.isEnabled(a)) SteeringKeys.setEnabled(a, true);
+                        onRender();
+                        toast(desc + " → Launch " + names[which]);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }
+
+        private void showSelfTestSheet() {
+            final java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean(false);
+            final TextView logTv = a.text("Checking Park & running 8 safe setting probes…\n"
+                    + "Each setting is read, nudged, verified, and restored automatically.\n", 14, MainActivity.TEXT, false);
+            logTv.setTypeface(android.graphics.Typeface.MONOSPACE);
+            final StringBuilder buf = new StringBuilder();
+            Sheet sh = new Sheet(a, "Check Settings (Self-Test)");
+            sh.view(logTv)
+                    .button("Stop", false, () -> {
+                        cancel.set(true);
+                        toast("Stopping self-test…");
+                    })
+                    .button("Close", true, () -> cancel.set(true))
+                    .show();
+            NagService.pulseRunSelfTest(a, cancel, new NagService.SelfTestCallback() {
+                @Override
+                public void onStep(int index, String label, int verdict, String detail) {
+                    a.runOnUiThread(() -> {
+                        buf.append(SelfTest.statusIcon(verdict)).append(' ')
+                                .append(label).append(": ").append(SelfTest.statusLabel(verdict))
+                                .append("  (").append(detail).append(")\n");
+                        logTv.setText(buf.toString());
+                    });
+                }
+
+                @Override
+                public void onFinished(int passed, int total, boolean aborted, String summary) {
+                    a.runOnUiThread(() -> {
+                        buf.append('\n')
+                                .append(aborted ? "Stopped: " : "Done: ")
+                                .append(passed).append('/').append(total).append(" verified & restored.");
+                        logTv.setText(buf.toString());
+                        onRender();
+                    });
+                }
+            });
         }
 
         private void showSpokenAlertsDialog() {

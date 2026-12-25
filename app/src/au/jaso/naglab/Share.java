@@ -30,7 +30,8 @@ final class Share {
 
     static final String KEY_ON = "share_on", KEY_ID = "share_id", KEY_SENT = "share_sent",
             KEY_DUE = "share_due", KEY_DUE_FOR = "share_due_for", KEY_PACK = "share_pack",
-            KEY_REPLY = "share_reply", KEY_FORGET = "share_forget";
+            KEY_REPLY = "share_reply", KEY_FORGET = "share_forget",
+            KEY_PULSE_COLLECTOR_URL = "pulse_report_collector_url";
     /** From the notice first being on screen to the result going: time to say "Don't share". */
     static final long WAIT_MS = 60_000;
     /** After a failed try (the car is often offline) leave it this long. */

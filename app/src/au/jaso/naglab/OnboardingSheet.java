@@ -224,7 +224,7 @@ final class OnboardingSheet {
             body.addView(banner, blp);
         }
 
-        // Restore Settings card (local backup file in app dir or /sdcard/Download)
+        // Restore Settings card (local backup file)
         File existingBackup = PulseBackup.findExisting(a);
         LinearLayout restoreCard = sectionCard(a);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
@@ -232,8 +232,8 @@ final class OnboardingSheet {
 
         restoreCard.addView(a.text("Restore Previous Settings", 18, BrandConfig.TEXT, true));
         String sub = existingBackup != null
-                ? "Local backup found (" + existingBackup.getName() + "). Restore your dock, driver settings, and trips in one tap."
-                : "Have a bydpulse-backup.json in /sdcard/Download? Tap Check Local Backup to import your settings.";
+                ? "Local backup found (" + existingBackup.getName() + "). Tap below to restore your settings, dock, and trips."
+                : "Restore from a local bydpulse-backup.json file saved on this head unit.";
         TextView rSub = a.text(sub, 14, existingBackup != null ? BrandConfig.GREEN : BrandConfig.SUB, false);
         rSub.setPadding(0, a.dp(4), 0, a.dp(12));
         restoreCard.addView(rSub);

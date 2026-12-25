@@ -845,10 +845,7 @@ public class LauncherActivity extends Activity {
                 final int slot = r * 3 + col;
                 IconTile tile = new IconTile(R.drawable.ic_window_closed, "", "", () -> onHomeTileTap(slot));
                 tile.setIconSize(26);
-                tile.setOnLongClickListener(v -> {
-                    showHomeTilePicker(slot);
-                    return true;
-                });
+                tile.setOnLongClickListener(v -> onHomeTileHold(slot));
                 homeTileBtns[slot] = tile;
                 LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -1, 1f);
                 if (col > 0) tlp.leftMargin = dp(6);
@@ -867,6 +864,22 @@ public class LauncherActivity extends Activity {
         boolean parkOk = isParkControlReady();
         String id = LauncherStore.getHomeTile(this, slot, !parkOk);
         executeHomeTile(id, parkOk);
+    }
+
+    private boolean onHomeTileHold(int slot) {
+        boolean parkOk = isParkControlReady();
+        String holdId = LauncherStore.getHomeTileHold(this, slot, !parkOk);
+        if (HomeTiles.NONE.equals(holdId)) return false;
+        if (HomeTiles.WINDOWS_FULL.equals(holdId)) {
+            if (!parkOk) {
+                toast("Available in Park only");
+                return true;
+            }
+            onWinDynHold();
+            return true;
+        }
+        executeHomeTile(holdId, parkOk);
+        return true;
     }
 
     private void executeHomeTile(String id, boolean parkOk) {
@@ -974,41 +987,16 @@ public class LauncherActivity extends Activity {
             case HomeTiles.WHEEL_HEAT:
                 onExtraSeatTap();
                 return;
+            case HomeTiles.CABIN_REFRESH:
+                NagService.pulseToggleCabinRefresh(this);
+                renderDynamicControls();
+                return;
             case HomeTiles.LIVE_DASH:
                 startActivity(new Intent(this, LiveActivity.class));
                 return;
             default:
                 break;
         }
-    }
-
-    private void showHomeTilePicker(final int slot) {
-        final boolean driving = !isParkControlReady();
-        final String curId = LauncherStore.getHomeTile(this, slot, driving);
-        final java.util.List<HomeTiles.Item> opts = HomeTiles.optionsFor(driving);
-        final String[] labels = new String[opts.size()];
-        for (int i = 0; i < opts.size(); i++) {
-            HomeTiles.Item it = opts.get(i);
-            labels[i] = it.pickerLabel + (it.id.equals(curId) ? "  ✓" : "");
-        }
-        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
-                .setTitle("Pin Quick Tile " + (slot + 1) + (driving ? " (While Driving)" : " (In Park)"))
-                .setItems(labels, (d, which) -> {
-                    HomeTiles.Item picked = opts.get(which);
-                    LauncherStore.setHomeTile(this, slot, driving, picked.id);
-                    renderDynamicControls();
-                    toast("Slot " + (slot + 1) + (driving ? " (Driving)" : " (Park)") + " → " + picked.shortLabel);
-                })
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Reset Defaults", (d, w) -> {
-                    LauncherStore.resetHomeTiles(this, driving);
-                    renderDynamicControls();
-                    toast("Reset " + (driving ? "Driving" : "Park") + " tiles to defaults");
-                });
-        if (!driving && HomeTiles.WINDOWS.equals(curId)) {
-            b.setNeutralButton("Open Windows 100%", (d, w) -> onWinDynHold());
-        }
-        b.show();
     }
 
     private void onMirrorDynTap() {
@@ -1596,8 +1584,11 @@ public class LauncherActivity extends Activity {
             heroRangeSub.setText("Drive 10+ km with Trips on for real-world range");
         }
         if (heroBar != null) {
-            heroBar.setLow(soc >= 0 && soc <= BatteryScreen.LOW_PCT);
-            heroBar.set(-1, Math.max(0, soc), false);
+            boolean plugged = NagService.plugged;
+            boolean activeChg = NagService.isActivelyCharging();
+            heroBar.setLow(!plugged && soc >= 0 && soc <= BatteryScreen.LOW_PCT);
+            heroBar.setPlugged(plugged);
+            heroBar.set(-1, Math.max(0, soc), activeChg);
         }
         if (r != null && r.speed > 0.5f) {
             heroSpeed.setText(Math.round(r.speed) + " km/h");
@@ -1706,26 +1697,29 @@ public class LauncherActivity extends Activity {
             powerSection.setVisibility(View.GONE);
             chargeSection.setVisibility(View.VISIBLE);
             float ckw = NagService.chargeKw;
+            boolean activeChg = NagService.isActivelyCharging();
             if (NagService.chargeDone) {
                 chargeTitleTv.setText("⚡ CHARGE COMPLETE");
-            } else if (!Float.isNaN(ckw) && ckw > 0.1f) {
+            } else if (activeChg) {
                 chargeTitleTv.setText(String.format(Locale.US, "⚡ CHARGING  ·  %.1f kW", ckw));
             } else {
                 chargeTitleTv.setText("⚡ PLUGGED IN");
             }
+            chargeTitleTv.setTextColor(activeChg ? BrandConfig.GREEN : BrandConfig.ORANGE);
             String eta = PulseFeatures.formatEta(NagService.chargeRestMin);
             Trips.Reading r = NagService.live;
             int soc = r != null ? r.soc : -1;
             chargeEtaTv.setText(!eta.isEmpty() ? (eta + " to 100%") : (soc >= 0 ? soc + "%" : ""));
             if (chargeBar != null) {
                 chargeBar.setLow(false);
-                chargeBar.set(-1, Math.max(0, soc), true);
+                chargeBar.setPlugged(true);
+                chargeBar.set(-1, Math.max(0, soc), activeChg);
             }
             if (tyreCar != null) tyreCar.setDrive(Float.NaN, false, BrandConfig.ACCENT);
             if (liveMiniVal != null) {
-                liveMiniVal.setText(!Float.isNaN(ckw) && ckw > 0.1f
+                liveMiniVal.setText(activeChg
                         ? String.format(Locale.US, "⚡ %.1f kW", ckw) : "⚡ Plugged in");
-                liveMiniVal.setTextColor(BrandConfig.GREEN);
+                liveMiniVal.setTextColor(activeChg ? BrandConfig.GREEN : BrandConfig.ORANGE);
             }
             return;
         }
@@ -2036,6 +2030,14 @@ public class LauncherActivity extends Activity {
                 btn.setCaption("Wheel");
                 btn.set(R.drawable.ic_steering, 0, 0, 0, BrandConfig.WARN, on,
                         "Steering wheel heat " + (on ? "ON" : "OFF"));
+                return;
+            }
+            case HomeTiles.CABIN_REFRESH: {
+                boolean on = NagService.isCabinRefreshActive();
+                int sec = NagService.cabinSmart.cabinRefreshRemainingSec(android.os.SystemClock.elapsedRealtime());
+                btn.setCaption(on && sec > 0 ? ("Defog " + sec + "s") : "Defog");
+                btn.set(R.drawable.ic_defrost_rear, 0, 0, 0, BrandConfig.ACCENT, on,
+                        on ? "Cancel Cabin Refresh" : "Cabin Refresh / Rapid Defog (2 min)");
                 return;
             }
             case HomeTiles.LIVE_DASH:

@@ -374,6 +374,91 @@ final class AdasClient {
                 + brightness + " (reply " + wb + ", reads " + now[1] + ")");
     }
 
+    /** Full HUD controls (ISettingService, verified on DiLink 5 Sealion 7). Always reads back. */
+    int hudState() {
+        int v = settingCall("getHudState", null);
+        return v == 2 ? 1 : v == 1 ? 0 : -1;
+    }
+
+    int setHudState(boolean on) {
+        int val = on ? 2 : 1;
+        int r = settingCall("setHudState", val);
+        Log.w(TAG, "hud: setHudState(" + val + ") reply=" + r + ", reads=" + hudState());
+        return r;
+    }
+
+    int hudHeight() {
+        int v = settingCall("getHudHeight", null);
+        return (v >= HudAuto.HEIGHT_MIN && v <= HudAuto.HEIGHT_MAX) ? v : -1;
+    }
+
+    int setHudHeight(int height) {
+        int h = HudAuto.clampHeight(height);
+        int r = settingCall("setHudHeight", h);
+        Log.w(TAG, "hud: setHudHeight(" + h + ") reply=" + r + ", reads=" + hudHeight());
+        return r;
+    }
+
+    int hudBrightness() {
+        int v = settingCall("getHudBrightness", null);
+        return (v >= HudAuto.BRIGHT_MIN && v <= HudAuto.BRIGHT_MAX) ? v : -1;
+    }
+
+    int setHudBrightness(int bright) {
+        int b = HudAuto.clampBright(bright);
+        int r = settingCall("setHudBrightness", b);
+        Log.w(TAG, "hud: setHudBrightness(" + b + ") reply=" + r + ", reads=" + hudBrightness());
+        return r;
+    }
+
+    int hudRotationAngle() {
+        int v = settingCall("getHudRotationAngle", null);
+        return (v >= HudAuto.ANGLE_MIN && v <= HudAuto.ANGLE_MAX) ? v : -1;
+    }
+
+    int setHudRotationAngle(int angle) {
+        int a = HudAuto.clampAngle(angle);
+        int r = settingCall("setHudRotationAngle", a);
+        Log.w(TAG, "hud: setHudRotationAngle(" + a + ") reply=" + r + ", reads=" + hudRotationAngle());
+        return r;
+    }
+
+    int hudMode() {
+        int v = settingCall("getHudMode", null);
+        return (v == HudAuto.MODE_CLASSIC || v == HudAuto.MODE_SNOW) ? v : -1;
+    }
+
+    int setHudMode(int mode) {
+        int m = (mode == HudAuto.MODE_SNOW) ? HudAuto.MODE_SNOW : HudAuto.MODE_CLASSIC;
+        int r = settingCall("setHudMode", m);
+        Log.w(TAG, "hud: setHudMode(" + m + ") reply=" + r + ", reads=" + hudMode());
+        return r;
+    }
+
+    int hudNavContent() {
+        int v = settingCall("getHudDisplayContentNavigation", null);
+        return v == 2 ? 1 : v == 1 ? 0 : -1;
+    }
+
+    int setHudNavContent(boolean on) {
+        int val = on ? 2 : 1;
+        int r = settingCall("setHudDisplayContentNavigation", val);
+        Log.w(TAG, "hud: setHudDisplayContentNavigation(" + val + ") reply=" + r + ", reads=" + hudNavContent());
+        return r;
+    }
+
+    int hudDriverContent() {
+        int v = settingCall("getHudDisplayContentDriver", null);
+        return v == 2 ? 1 : v == 1 ? 0 : -1;
+    }
+
+    int setHudDriverContent(boolean on) {
+        int val = on ? 2 : 1;
+        int r = settingCall("setHudDisplayContentDriver", val);
+        Log.w(TAG, "hud: setHudDisplayContentDriver(" + val + ") reply=" + r + ", reads=" + hudDriverContent());
+        return r;
+    }
+
     /** Front ambient light brightness (1..6 on the wire; BYD's slider goes 0..5). Checks
      *  ISettingService.getIALBrightnessFront first (verified AU Sealion 7), then ICarBodyService. */
     int ambientBrightness() {
@@ -859,8 +944,31 @@ final class AdasClient {
         int val = on ? 2 : 1; // BYD ICarAssistAdapterService: 2=on, 1=off
         int r = call(assist, ASSIST_DESC, c.code(c.assist, "setAiDistanceLightState"),
                 "setAiDistanceLightState", val);
-        Log.w(TAG, "pulse: setAiDistanceLightState(" + val + ") reply " + r);
+        Log.w(TAG, "pulse: setAiDistanceLightState(" + val + ") reply " + r + ", reads=" + adaptiveLights());
         return r;
+    }
+
+    int aiDistanceLight2B4() {
+        Codes c = Codes.get();
+        int v = call(assist, ASSIST_DESC, c.code(c.assist, "getAiDistanceLight2B4State"),
+                "getAiDistanceLight2B4State", null);
+        return v >= 0 ? v : -1;
+    }
+
+    int aiDistanceLight316() {
+        Codes c = Codes.get();
+        int v = call(assist, ASSIST_DESC, c.code(c.assist, "getAiDistanceLight316State"),
+                "getAiDistanceLight316State", null);
+        return v >= 0 ? v : -1;
+    }
+
+    /** Live high-beam lamp state: 1 = ON, 0 = OFF, -1 = unknown. */
+    int highBeamState() {
+        Codes c = Codes.get();
+        int high = call(body, BODY_DESC, c.code(c.body, "getLightHighBeam"), "getLightHighBeam", null);
+        if (high == 1) return 1;
+        if (high == 0) return 0;
+        return -1;
     }
 
     /** Hill Descent Control (HDC) via ICarAssistAdapterService (per BydCarSystemUI HillDescentControl):
@@ -1255,6 +1363,14 @@ final class AdasClient {
      *  rather than wait for the service's slower trip poll (#53: 30 s behind the car). -1 = none. */
     int socNow() {
         return Trips.Reading.soc(orMinus(settingCall("getSocValue", null)));
+    }
+
+    /** getBatteryManagementDeviceState alone, plug or not (the start-up read of why the last
+     *  charge stopped, Trips.ChargeStops.atStart). -1 = no answer. */
+    int bmsState() {
+        Codes c = Codes.get();
+        return orMinus(call(body, BODY_DESC, c.code(c.body, "getBatteryManagementDeviceState"),
+                "getBatteryManagementDeviceState", null));
     }
 
     float[] readCharge() {
@@ -1792,10 +1908,18 @@ final class AdasClient {
         t.ambientBrightness = PulseExtras.ambientBrightnessFromWire(ambientBrightness());
         t.ambientDynamic = ambientDynamic();
         t.ambientRhythm = ambientRhythm();
+        t.hudState = hudState();
+        t.hudHeight = hudHeight();
+        t.hudBrightness = hudBrightness();
+        t.hudAngle = hudRotationAngle();
+        t.hudMode = hudMode();
+        t.hudNav = hudNavContent();
+        t.hudDriver = hudDriverContent();
         int win = call(body, BODY_DESC, c.code(c.body, "getWindowOpenPercentLeftFront"), "getWindowOpenPercentLeftFront", null);
         t.windowOpenPct = (win >= 0 && win <= 100) ? win : -1;
         t.gear = gear();
         t.adaptiveLights = adaptiveLights();
+        t.highBeam = highBeamState();
         t.hillControl = hillControl();
         t.wirelessCharging = wirelessCharging();
         int[] pm = pm25Values();

@@ -61,6 +61,18 @@ public final class CabinSmartTest {
         eq(cs.toggleManualNightDim(5), 75);
         eq(cs.isManualNightDim(), false);
 
+        // 5. Cabin Refresh / Rapid Defog 2-min routine
+        CabinSmart.CabinRefreshSnapshot prior = new CabinSmart.CabinRefreshSnapshot(0, 0, 0, 2, 1);
+        eq(cs.isCabinRefreshActive(), false);
+        eq(cs.startCabinRefresh(100_000, prior), true);
+        eq(cs.isCabinRefreshActive(), true);
+        eq(cs.startCabinRefresh(101_000, prior), false); // already active
+        eq(cs.cabinRefreshRemainingSec(160_000), 60);
+        eq(cs.checkCabinRefreshExpiry(219_999), null);
+        CabinSmart.CabinRefreshSnapshot restored = cs.checkCabinRefreshExpiry(220_000);
+        eq(restored != null && restored.acOn == 0 && restored.windLevel == 2 && restored.cycleMode == 1, true);
+        eq(cs.isCabinRefreshActive(), false);
+
         if (fails > 0) {
             System.out.println("CabinSmartTest: " + fails + " FAILED");
             System.exit(1);

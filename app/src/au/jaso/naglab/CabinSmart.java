@@ -195,4 +195,64 @@ final class CabinSmart {
         }
         return -1;
     }
+
+    // ---- 5. Quick "Cabin Refresh" / Rapid Defog Routine (2-min auto-restore) ----
+    static final long CABIN_REFRESH_MS = 120_000L;
+    static final int CABIN_REFRESH_FAN = 6;
+
+    static final class CabinRefreshSnapshot {
+        final int acOn;        // 1=on, 0=off, -1=unknown
+        final int frontDef;    // 1=on, 0=off, -1=unknown
+        final int rearDef;     // 1=on, 0=off, -1=unknown
+        final int windLevel;   // 0..7 or -1=unknown
+        final int cycleMode;   // 1=recirc, 0=fresh, -1=unknown
+
+        CabinRefreshSnapshot(int acOn, int frontDef, int rearDef, int windLevel, int cycleMode) {
+            this.acOn = acOn;
+            this.frontDef = frontDef;
+            this.rearDef = rearDef;
+            this.windLevel = windLevel;
+            this.cycleMode = cycleMode;
+        }
+    }
+
+    private boolean cabinRefreshActive;
+    private long cabinRefreshUntilMs = Long.MIN_VALUE;
+    private CabinRefreshSnapshot cabinRefreshPrior;
+
+    synchronized boolean isCabinRefreshActive() {
+        return cabinRefreshActive;
+    }
+
+    synchronized int cabinRefreshRemainingSec(long nowMs) {
+        if (!cabinRefreshActive || cabinRefreshUntilMs == Long.MIN_VALUE) return 0;
+        long rem = cabinRefreshUntilMs - nowMs;
+        return rem > 0 ? (int) ((rem + 999L) / 1000L) : 0;
+    }
+
+    /** Starts Cabin Refresh and saves the prior state. Returns true if started (false if already active). */
+    synchronized boolean startCabinRefresh(long nowMs, CabinRefreshSnapshot prior) {
+        if (cabinRefreshActive) return false;
+        cabinRefreshActive = true;
+        cabinRefreshUntilMs = nowMs + CABIN_REFRESH_MS;
+        cabinRefreshPrior = prior != null ? prior : new CabinRefreshSnapshot(1, 0, 0, 2, 0);
+        return true;
+    }
+
+    /** Cancels Cabin Refresh early and returns the saved snapshot to restore, or null if not active. */
+    synchronized CabinRefreshSnapshot stopCabinRefresh() {
+        if (!cabinRefreshActive) return null;
+        cabinRefreshActive = false;
+        cabinRefreshUntilMs = Long.MIN_VALUE;
+        CabinRefreshSnapshot snap = cabinRefreshPrior;
+        cabinRefreshPrior = null;
+        return snap;
+    }
+
+    /** Returns the saved snapshot to restore once the 2-min timer expires, else null. */
+    synchronized CabinRefreshSnapshot checkCabinRefreshExpiry(long nowMs) {
+        if (!cabinRefreshActive || cabinRefreshUntilMs == Long.MIN_VALUE) return null;
+        if (nowMs < cabinRefreshUntilMs) return null;
+        return stopCabinRefresh();
+    }
 }

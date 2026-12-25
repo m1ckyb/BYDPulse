@@ -402,10 +402,23 @@ final class LauncherStore {
                 .putString(HomeTiles.prefKey(slot, driving), resolved).apply();
     }
 
+    static String getHomeTileHold(Context ctx, int slot, boolean driving) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String saved = sp.getString(HomeTiles.holdPrefKey(slot, driving), null);
+        return HomeTiles.resolveHold(slot, driving, saved);
+    }
+
+    static void setHomeTileHold(Context ctx, int slot, boolean driving, String id) {
+        String resolved = HomeTiles.resolveHold(slot, driving, id);
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(HomeTiles.holdPrefKey(slot, driving), resolved).apply();
+    }
+
     static void resetHomeTiles(Context ctx, boolean driving) {
         SharedPreferences.Editor ed = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         for (int i = 0; i < HomeTiles.SLOT_COUNT; i++) {
             ed.remove(HomeTiles.prefKey(i, driving));
+            ed.remove(HomeTiles.holdPrefKey(i, driving));
         }
         ed.apply();
     }

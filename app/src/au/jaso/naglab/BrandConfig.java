@@ -7,7 +7,7 @@ package au.jaso.naglab;
  */
 final class BrandConfig {
     static final String APP_NAME = "BYD Pulse";
-    static final String NAG_KILLER_BASE = "0.10.23";
+    static final String NAG_KILLER_BASE = "0.10.25";
     static final String PACKAGE_ID = "au.m1ckyb.bydpulse";
     static final String REPO_URL = "https://github.com/m1ckyb/BYDPulse";
     static final String REPO_DISPLAY = "github.com/m1ckyb/BYDPulse";
@@ -32,6 +32,7 @@ final class BrandConfig {
     static final int ACCENT_TEXT = 0xFF38BDF8;    // --accent-blue (readable cyan text)
     static final int ACCENT_DEEP = 0xFF0C2D42;    // cyan-tinted active surface
     static final int GREEN = 0xFF10B981;          // --accent-emerald
+    static final int ORANGE = 0xFFF97316;         // --accent-orange (plugged in, not charging)
     static final int WARN = 0xFFF59E0B;           // --accent-amber
 
     private BrandConfig() {

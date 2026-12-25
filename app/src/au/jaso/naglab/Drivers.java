@@ -26,7 +26,8 @@ final class Drivers {
             KEY_AMBIENT_SYNC = "driver_ambient_sync", KEY_AMBIENT_BEFORE = "driver_ambient_before",
             KEY_HUD_SYNC = "driver_hud_sync", KEY_HUD_HEIGHT = "driver_hud_height_",
             KEY_HUD_BRIGHT = "driver_hud_bright_", KEY_TEMP_SYNC = "driver_temp_sync",
-            KEY_TEMP = "driver_temp_", KEY_AMBIENT_BRIGHT = "driver_ambient_bright_";
+            KEY_TEMP = "driver_temp_", KEY_AMBIENT_BRIGHT = "driver_ambient_bright_",
+            KEY_AMBIENT_COLOUR = "driver_ambient_colour_";
     static final String STORE = "naglab_driver_";
 
     private static SharedPreferences prefs(Context c) {
@@ -57,15 +58,23 @@ final class Drivers {
         return s != null && !s.trim().isEmpty();
     }
 
-    /** Index into DriverKeys.COLOURS. */
+    /** Up to 0.10.25-exp1 each driver had a colour of their own (index into DriverKeys.COLOURS),
+     *  and with the cabin light following the driver a switch showed its nearest shade until
+     *  a light was kept for them. Drivers are told apart by their initials now; the colour is
+     *  only still read for that one thing, on a car that picked one back then. */
+    static boolean hadColour(Context c, int n) {
+        return prefs(c).contains(KEY_COLOUR + n);
+    }
+
     static int colourIndex(Context c, int n) {
         int i = prefs(c).getInt(KEY_COLOUR + n, n == 2 ? 3 : 0);
         return i >= 0 && i < DriverKeys.COLOURS.length ? i : 0;
     }
 
+    /** The badge behind a driver's initials: the same plain tone for everyone. */
     static int colour(Context c, int n) {
         if (n == 1 && !two(c) && !named(c, 1)) return DriverKeys.UNNAMED;
-        return DriverKeys.COLOURS[colourIndex(c, n)];
+        return DriverKeys.BADGE;
     }
 
     static String initials(Context c, int n) {
@@ -196,6 +205,18 @@ final class Drivers {
         if (DriverKeys.ambientBrightOk(b)) prefs(c).edit().putInt(KEY_AMBIENT_BRIGHT + n, b).apply();
     }
 
+    /** Driver n's ambient light colour as the car numbers it (1-127), kept when they last drove
+     *  or set on their page (#67), or 0 = not kept (a switch then sends their profile colour's
+     *  nearest shade). A reading the car didn't give is never kept. */
+    static int ambientColour(Context c, int n) {
+        int v = prefs(c).getInt(KEY_AMBIENT_COLOUR + n, 0);
+        return DriverPage.colourOk(v) ? v : 0;
+    }
+
+    static void saveAmbientColour(Context c, int n, int raw) {
+        if (DriverPage.colourOk(raw)) prefs(c).edit().putInt(KEY_AMBIENT_COLOUR + n, raw).apply();
+    }
+
     /** The colour the car had before the lights first followed a driver (raw 1-127), or 0. */
     static int ambientBefore(Context c) {
         return prefs(c).getInt(KEY_AMBIENT_BEFORE, 0);
@@ -206,7 +227,6 @@ final class Drivers {
         else prefs(c).edit().remove(KEY_AMBIENT_BEFORE).apply();
     }
 
-    /** The driver button floats over other apps: on when a second driver is added. */
     /** At a car start: the Who's driving box instead of the "Driving: name" bar (issue #38). */
     static final String KEY_START_BOX = "driver_start_box";
 
@@ -214,33 +234,37 @@ final class Drivers {
         return prefs(c).getBoolean(KEY_START_BOX, false);
     }
 
-    static void setStartBox(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_START_BOX, on).apply();
-    }
-
     /** How long the box at start waits for a tap before it closes by itself (issue #66). */
     static final String KEY_START_BOX_SECS = "driver_start_box_secs";
     static final int[] START_BOX_SECS = {10, 20, 30, 60};
 
-    static int startBoxSecs(Context c) {
-        int s = prefs(c).getInt(KEY_START_BOX_SECS, START_BOX_SECS[0]);
-        for (int k : START_BOX_SECS) if (k == s) return s;
-        return START_BOX_SECS[0];
+    /** How long the Who's driving box waits at a start, 0 = no box (DriverStart.BOX_SECS). */
+    static int boxSecs(Context c) {
+        return DriverStart.boxSecs(startBox(c), prefs(c).getInt(KEY_START_BOX_SECS, START_BOX_SECS[0]));
     }
 
-    static void setStartBoxSecs(Context c, int secs) {
-        prefs(c).edit().putInt(KEY_START_BOX_SECS, secs).apply();
+    static void setBoxSecs(Context c, int secs) {
+        SharedPreferences.Editor e = prefs(c).edit().putBoolean(KEY_START_BOX, secs > 0);
+        if (secs > 0) e.putInt(KEY_START_BOX_SECS, secs);
+        e.apply();
     }
 
-    static boolean buttonWanted(Context c) {
-        return two(c) && prefs(c).getBoolean(KEY_BUTTON, true);
+    /** Where the driver button floats, since 0.10.25: KEY_BUTTON stays its on/off switch. */
+    static final String KEY_BUTTON_WHERE = "driver_button_where";
+
+    /** DriverStart.BUTTON_OFF / _HOME / _ALWAYS. Off with one driver. */
+    static int buttonMode(Context c) {
+        if (!two(c)) return DriverStart.BUTTON_OFF;
+        return DriverStart.button(prefs(c).getBoolean(KEY_BUTTON, true), prefs(c).getInt(KEY_BUTTON_WHERE, Integer.MIN_VALUE));
     }
 
-    static void setButton(Context c, boolean on) {
-        android.content.SharedPreferences.Editor e = prefs(c).edit().putBoolean(KEY_BUTTON, on);
+    static void setButtonMode(Context c, int mode) {
+        boolean on = mode != DriverStart.BUTTON_OFF;
+        SharedPreferences.Editor e = prefs(c).edit().putBoolean(KEY_BUTTON, on);
+        if (on) e.putInt(KEY_BUTTON_WHERE, mode);
         // Discussion #76: a button dragged under the car's bottom bar can't be touched again.
         // Switching it off forgets the saved spot, so on again puts it back beside the quick button.
-        if (!on) e.remove(DriverOverlay.KEY_X).remove(DriverOverlay.KEY_Y);
+        else e.remove(DriverOverlay.KEY_X).remove(DriverOverlay.KEY_Y);
         e.apply();
         NagService.send(c, NagService.ACTION_SYNC);
     }
@@ -256,22 +280,29 @@ final class Drivers {
     }
 
     /** Add the second driver, starting from a copy of the current settings except the safety
-     *  systems (those stay on until driver 2 confirms them: docs/adr/0002). Names and colours
-     *  for both: until now the only driver had none. */
-    static synchronized void add(Context c, String name1, int colour1, String name2, int colour2) {
+     *  systems (those stay on until driver 2 confirms them: docs/adr/0002). Names for both:
+     *  until now the only driver had none. */
+    static synchronized void add(Context c, String name1, String name2) {
         if (two(c)) return;
         write(c.getSharedPreferences(STORE + 2, Context.MODE_PRIVATE), DriverKeys.forNewDriver(prefs(c).getAll()));
         prefs(c).edit()
-                .putString(KEY_NAME + 1, DriverKeys.clean(name1, 1)).putInt(KEY_COLOUR + 1, colour1)
-                .putString(KEY_NAME + 2, DriverKeys.clean(name2, 2)).putInt(KEY_COLOUR + 2, colour2)
+                .putString(KEY_NAME + 1, DriverKeys.clean(name1, 1)).putString(KEY_NAME + 2, DriverKeys.clean(name2, 2))
                 .putInt(KEY_CURRENT, 1).putBoolean(KEY_BUTTON, true).putBoolean(KEY_SEAT_SAVED + 2, false)
+                // From 0.10.25 a new second driver gets the Who's driving box at each start, and
+                // the driver button on the home screen only. Cars that already had two drivers
+                // keep the box as they had it.
+                .putBoolean(KEY_START_BOX, true).putInt(KEY_START_BOX_SECS, DriverStart.NEW_BOX_SECS)
+                .putInt(KEY_BUTTON_WHERE, DriverStart.BUTTON_HOME)
+                // Driver page (#67): a driver added from now on has their own lights, HUD and
+                // temperature. Cars that already had two drivers keep what they had.
+                .putBoolean(KEY_AMBIENT_SYNC, true).putBoolean(KEY_HUD_SYNC, true).putBoolean(KEY_TEMP_SYNC, true)
                 .putInt(KEY_COUNT, 2).commit();
         Log.w(NagService.TAG, "drivers: second driver added");
         NagService.send(c, NagService.ACTION_SYNC);
     }
 
-    static void rename(Context c, int n, String name, int colour) {
-        prefs(c).edit().putString(KEY_NAME + n, DriverKeys.clean(name, n)).putInt(KEY_COLOUR + n, colour).commit();
+    static void rename(Context c, int n, String name) {
+        prefs(c).edit().putString(KEY_NAME + n, DriverKeys.clean(name, n)).commit();
         NagService.send(c, NagService.ACTION_SYNC);
     }
 
@@ -283,7 +314,9 @@ final class Drivers {
         if (current(c) == 2) swapTo(c, 1);
         c.getSharedPreferences(STORE + 2, Context.MODE_PRIVATE).edit().clear().commit();
         prefs(c).edit().putInt(KEY_COUNT, 1).putInt(KEY_CURRENT, 1).remove(KEY_NAME + 2).remove(KEY_COLOUR + 2).remove(KEY_SEAT_SAVED + 2)
-                .remove(KEY_PHONE_MAC + 2).remove(KEY_PHONE_NAME + 2).commit();
+                .remove(KEY_PHONE_MAC + 2).remove(KEY_PHONE_NAME + 2)
+                .remove(KEY_AMBIENT_COLOUR + 2).remove(KEY_AMBIENT_BRIGHT + 2).remove(KEY_TEMP + 2)
+                .remove(KEY_HUD_HEIGHT + 2).remove(KEY_HUD_BRIGHT + 2).commit();
         Log.w(NagService.TAG, "drivers: second driver removed");
         NagService.send(c, NagService.ACTION_SYNC);
     }

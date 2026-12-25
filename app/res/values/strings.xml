@@ -433,10 +433,10 @@
     <string name="main_profiles_note">"Add a second driver and each of you keeps your own seat position, seat heat, nags kept off, quick button and start-up apps. Switch with one tap."</string>
     <!-- A small round button that floats over the map. -->
     <string name="main_driver_button">"Driver button"</string>
-    <string name="main_driver_button_sub">"Floats over the map. Tap it to change driver."</string>
+    <string name="main_driver_button_sub">"Home only hides it over CarPlay and maps."</string>
     <!-- Driver box: a switch. At each car start, show the Who's driving box (issue #38). -->
     <string name="main_start_box">"Who's driving box at start"</string>
-    <string name="main_start_box_sub">"Instead of the name bar. Tap a driver to switch."</string>
+    <string name="main_start_box_sub">"Close it to keep who's driving."</string>
     <!-- Under the switch above: how long the box waits for a tap before closing by itself (issue #66). -->
     <string name="main_start_box_time">"Box stays open for"</string>
     <!-- %1$d = seconds, on a small button -->
@@ -472,6 +472,72 @@
     <string name="main_driving_feel_sub">"Drive mode, regen, steering, brakes"</string>
     <string name="main_follow">"Follow the driver"</string>
     <string name="main_follow_sub">"Ambient lights, HUD, temperature"</string>
+    <!-- driver page (#67) -->
+    <string name="dp_own">"Each driver has their own"</string>
+    <string name="dp_own_sub">"Off: shared by both, left as it is when you switch"</string>
+    <!-- driver page (#67) -->
+    <string name="dp_switch_to">"Switch to %1$s"</string>
+    <string name="dp_switched">"Switched to %1$s"</string>
+    <string name="dp_setup">"Driver set-up"</string>
+    <!-- driver page (#67) -->
+    <string name="dp_open">"Driver settings"</string>
+    <string name="dp_driving_now">"Driving now"</string>
+    <string name="dp_next_time">"When %1$s drives next"</string>
+    <string name="dp_lights">"Cabin light"</string>
+    <string name="dp_temp">"Temperature"</string>
+    <string name="dp_hud">"Head-up display"</string>
+    <string name="dp_seat">"Seat"</string>
+    <string name="dp_drive">"Driving"</string>
+    <string name="dp_height">"Height"</string>
+    <string name="dp_brightness">"Brightness"</string>
+    <string name="dp_no_reading">"No reading"</string>
+    <string name="dp_not_kept">"Not kept yet"</string>
+    <string name="dp_shared">"Shared by both"</string>
+    <string name="dp_temp_note">"Driver's side, while the A/C is on"</string>
+    <string name="dp_seat_saved">"Saved as Position %1$d"</string>
+    <string name="dp_seat_not_saved">"Not saved yet"</string>
+    <string name="dp_seat_note">"Moves there when you switch to %1$s, in Park"</string>
+    <string name="dp_seat_other">"%1$s saves it from the driver's seat"</string>
+    <string name="dp_seat_sent">"Sent as Position %1$d. The car doesn't say back"</string>
+    <string name="dp_set_in_park">"Set in Park"</string>
+    <string name="dp_change">"Change"</string>
+    <string name="dp_car_own">"Car's own"</string>
+    <string name="dp_phone_off">"Off for both drivers"</string>
+    <string name="dp_phone_note">"Connects when %1$s drives, in Park"</string>
+    <string name="dp_car_colour">"Car colour %1$d"</string>
+    <!-- ===== Who's driving box (floats over the car's screen) and the cabin light colours ===== -->
+    <string name="drv_box_title">"Who's driving?"</string>
+    <string name="drv_box_tap">"Tap to switch"</string>
+    <!-- %1$s = the driver's name, %2$d = seconds left before the box closes by itself. -->
+    <string name="drv_box_stays">"%1$s stays in %2$d s"</string>
+    <string name="drv_box_close_spoken">"Close, %1$s keeps driving"</string>
+    <!-- A choice for the driver button: only while the car's home screen is showing. Keep it short. -->
+    <string name="main_button_home">"Home only"</string>
+    <string name="main_button_always">"Always"</string>
+    <string name="dp_more_colours">"More colours"</string>
+    <string name="dp_colour_title">"Cabin light colour"</string>
+    <string name="dp_colour_note">"Drag along the strip. The cabin changes as you go, so pick by what you see in the car."</string>
+    <string name="dp_colour_note_blind">"Drag along the strip, then keep it."</string>
+    <!-- %1$d = the colour's number, out of the car's 127 cabin light colours. -->
+    <string name="dp_colour_of">"%1$d of 127"</string>
+    <string name="dp_keep_for">"Keep for %1$s"</string>
+    <string name="dp_step_back">"One step back"</string>
+    <string name="dp_step_on">"One step on"</string>
+    <string name="dp_cooler">"Cooler"</string>
+    <string name="dp_warmer">"Warmer"</string>
+    <string name="dp_lower">"Lower"</string>
+    <string name="dp_higher">"Higher"</string>
+    <string name="dp_dimmer">"Dimmer"</string>
+    <string name="dp_brighter">"Brighter"</string>
+    <string name="dp_back">"Back"</string>
+    <string name="dp_didnt_take">"The car didn't take it"</string>
+    <string name="dp_not_read">"Sent. The car didn't say if it took it"</string>
+    <string name="dp_kept">"Kept for %1$s: set when %1$s drives"</string>
+    <string name="dp_wait_ac">"Goes in when the A/C is on"</string>
+    <string name="dp_wait_hot">"Goes in after the cool-down minute"</string>
+    <string name="dp_wait_moving">"Goes in when the car stands still"</string>
+    <string name="dp_wait_no_reading">"Waiting: the car didn't give a reading"</string>
+    <string name="dp_no_car">"The car isn't answering yet. Try again in a moment"</string>
     <string name="main_ambient">"Ambient lights in driver colour"</string>
     <string name="main_ambient_sub">"Colour and brightness follow whoever is driving."</string>
     <string name="main_hud">"HUD for each driver"</string>
@@ -635,7 +701,20 @@
     <string name="live_dash_on">"On dash"</string>
     <string name="live_top">"Top"</string>
     <string name="live_mini_home">"Home screen only"</string>
+    <!-- comfort buttons on the home screen (#86, Comfort) -->
+    <string name="comfort_card">"Comfort buttons"</string>
+    <string name="comfort_card_sub">"Seat heat, seat fans and wheel heat on the home screen. Tap to step, hold to move"</string>
+    <string name="comfort_driver">"Driver"</string>
+    <string name="comfort_passenger">"Passenger"</string>
+    <string name="comfort_d_heat">"Driver\'s seat heat"</string>
+    <string name="comfort_d_fan">"Driver\'s seat fan"</string>
+    <string name="comfort_wheel">"Steering wheel heat"</string>
+    <string name="comfort_p_heat">"Passenger seat heat"</string>
+    <string name="comfort_p_fan">"Passenger seat fan"</string>
+    <string name="comfort_spoken">"%1$s: %2$s"</string>
     <string name="live_dash_nav_wake">"Open BYD navigation at start"</string>
+    <!-- The small line under that switch. "Debugging" = Android's USB / wireless debugging setting. Keep it short: one line. -->
+    <string name="live_dash_nav_wake_note">"Needs debugging left on."</string>
     <string name="live_mini_solid">"Background"</string>
     <!-- The button (and the box it opens) on the Live page with the mini window and Show on dash switches. -->
     <string name="live_settings">"Settings"</string>
@@ -695,6 +774,9 @@
     <string name="main_install">"Install"</string>
     <string name="main_auto_check">"Check at every start"</string>
     <string name="main_auto_check_sub">"Once per drive, and a notification when there's a new version."</string>
+    <string name="main_adb_keep">"Keep debugging on"</string>
+    <string name="main_adb_keep_sub">"Switches debugging back on whenever it's switched off. Updates need it."</string>
+    <string name="main_adb_keep_sub_nogrant">"Needs one connection: open the app with debugging on, or run the installer."</string>
     <!-- A short pop-up message. -->
     <string name="main_checking_update">"Checking for an update..."</string>
     <!-- Box title when the update check failed. -->
@@ -824,6 +906,11 @@
     <string name="start_saved_as">"Saved as %1$s."</string>
     <string name="start_saved_as_position">"Saved as position %1$d."</string>
     <string name="start_park_first">"Put the car in Park first."</string>
+    <!-- Seat memory, after a tap: a second move would stop a moving seat; "moved" is read back from the seat's position. -->
+    <string name="start_seat_busy">"The seat is still moving. Tap again once it stops."</string>
+    <string name="start_moved_to">"Moved to %1$s."</string>
+    <string name="start_moved_to_position">"Moved to position %1$d."</string>
+    <string name="start_seat_stayed">"The seat didn't move: it was already there, or the car didn't take it."</string>
     <!-- Spoken by the screen reader. %1$s = whose seat or "Position 1" -->
     <string name="start_move_seat_spoken">"Move the driver's seat to %1$s. Hold to save."</string>
     <!-- Box title. %1$d = 1 or 2 -->
@@ -973,6 +1060,14 @@
     <string name="batt_parked">"Parked %1$s – %2$s"</string>
     <string name="batt_charging_from">"Charging from %1$s"</string>
     <string name="batt_charged_until">"Charged until %1$s"</string>
+    <!-- Why a charge stopped, the car's own answer (getBatteryManagementDeviceState). A line under a charge row. -->
+    <string name="batt_stop_2">"Car says: finished"</string>
+    <string name="batt_stop_4">"Car says: stopped"</string>
+    <string name="batt_stop_5">"Car says: charging system fault"</string>
+    <string name="batt_stop_6">"Car says: plug fault"</string>
+    <string name="batt_stop_7">"Car says: charger fault"</string>
+    <string name="batt_stop_8">"Car says: AC fault"</string>
+    <string name="batt_stop_10">"Car says: timed out"</string>
     <string name="batt_kind_note">"AC: a wallbox, a portable charger or a power point. DC: a public fast charger, the thick cable."</string>
     <string name="batt_paid_label">"What this charge cost you, in dollars"</string>
     <!-- Grey hint inside the empty box. -->

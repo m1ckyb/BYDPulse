@@ -201,6 +201,7 @@ final class PulseFeatures {
         int windowOpenPct = -1;   // 0..100 or -1 = unknown
         int gear = -1;            // 1 = P, 2 = R, 3 = N, 4 = D, -1 = unknown
         int adaptiveLights = -1;  // 1 = on, 0 = off, -1 = unknown
+        int highBeam = -1;        // 1 = on, 0 = off, -1 = unknown
         int hillControl = -1;     // 1 = on, 0 = off, -1 = unknown
         int wirelessCharging = -1;// 1 = on, 0 = off, -1 = unknown
         int pm25In = -1, pm25Out = -1; // ug/m3, -1 = unknown
@@ -220,6 +221,13 @@ final class PulseFeatures {
         int ambientBrightness = -1; // 0..5 UI step, -1=unknown
         int ambientDynamic = -1;  // 1=on, 0=off, -1=unknown
         int ambientRhythm = -1;   // 1=on, 0=off, -1=unknown
+        int hudState = -1;        // 1=on, 0=off, -1=unknown
+        int hudHeight = -1;       // 1..21, -1=unknown
+        int hudBrightness = -1;   // 1..11, -1=unknown
+        int hudAngle = -1;        // 1..11, -1=unknown
+        int hudMode = -1;         // 1=Classic, 2=Snow, -1=unknown
+        int hudNav = -1;          // 1=on, 0=off, -1=unknown
+        int hudDriver = -1;       // 1=on, 0=off, -1=unknown
         float outsideTemp = Float.NaN;
         float livePowerKw = Float.NaN;
         int mainTemp = -1, deputyTemp = -1;

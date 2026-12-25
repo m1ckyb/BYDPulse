@@ -189,9 +189,17 @@ public class MainActivity extends Activity {
             outer.addView(buildBottomBar(), new LinearLayout.LayoutParams(-1, dp(80)));
         } else {
             outer.setOrientation(LinearLayout.HORIZONTAL);
-            outer.addView(buildMenu(), new LinearLayout.LayoutParams(dp(MENU_W), -1));
-            rightWrap.setPadding(dp(37), dp(20), dp(43), dp(8));
-            outer.addView(rightWrap, new LinearLayout.LayoutParams(0, -1, 1f));
+            menuRight = !LiveActivity.sideLeft(this);
+            View menu = buildMenu();
+            if (menuRight) {
+                rightWrap.setPadding(dp(43), dp(20), dp(37), dp(8));
+                outer.addView(rightWrap, new LinearLayout.LayoutParams(0, -1, 1f));
+                outer.addView(menu, new LinearLayout.LayoutParams(dp(MENU_W), -1));
+            } else {
+                rightWrap.setPadding(dp(37), dp(20), dp(43), dp(8));
+                outer.addView(menu, new LinearLayout.LayoutParams(dp(MENU_W), -1));
+                outer.addView(rightWrap, new LinearLayout.LayoutParams(0, -1, 1f));
+            }
         }
         setContentView(outer);
         boolean showOnboarding = Onboarding.shouldAutoShow(
@@ -242,7 +250,7 @@ public class MainActivity extends Activity {
     };
     private FrameLayout contentBox;
     private LinearLayout pulseMenuBox, sysSubBar;
-    private TextView sysTabSystemBtn, sysTabTeleBtn, sysTabHealthBtn;
+    private TextView sysTabSystemBtn, sysTabTilesBtn, sysTabTeleBtn, sysTabHealthBtn;
     private ScrollView menuScroll;
     private TextView menuArrowUp, menuArrowDown;
     private final LinearLayout[] pulseEntries = new LinearLayout[PULSE_MENU_IDS.length];
@@ -269,6 +277,15 @@ public class MainActivity extends Activity {
         sysTabSystemBtn.setClickable(true);
         sysTabSystemBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_SYS));
         bar.addView(sysTabSystemBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        sysTabTilesBtn = text("Home Tiles", 15, TEXT, true);
+        sysTabTilesBtn.setGravity(Gravity.CENTER);
+        sysTabTilesBtn.setSingleLine(true);
+        sysTabTilesBtn.setClickable(true);
+        sysTabTilesBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_TILES));
+        LinearLayout.LayoutParams tlp0 = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        tlp0.leftMargin = dp(8);
+        bar.addView(sysTabTilesBtn, tlp0);
 
         sysTabTeleBtn = text("Telemetry", 15, TEXT, true);
         sysTabTeleBtn.setGravity(Gravity.CENTER);
@@ -392,6 +409,8 @@ public class MainActivity extends Activity {
     private int tab = PulseExtensions.TAB_PULSE;
     /** The screen is upright (taller than wide). */
     boolean portrait;
+    /** Landscape: the menu is on the right (right-hand drive). */
+    boolean menuRight;
 
     /** Two columns side by side, or, upright, one over the other in a page that scrolls. */
     View twoPane(View left, float lw, View right, float rw) {
@@ -522,7 +541,7 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    /** The page label, and with two drivers whose settings these are: "NAGS · ● JASO'S SETTINGS". */
+    /** The page label, and with two drivers whose settings these are: "NAGS · JASO'S SETTINGS". */
     View ownerEyebrow(String label) {
         if (!Drivers.two(this)) return eyebrow(label);
         int n = Drivers.current(this);
@@ -531,86 +550,171 @@ public class MainActivity extends Activity {
         row.addView(eyebrow(label));
         TextView sep = eyebrow("  \u00B7  ");
         row.addView(sep);
-        View dot = new View(this);
-        dot.setBackground(round(Drivers.colour(this, n), dp(4)));
-        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(9), dp(9));
-        dl.rightMargin = dp(7);
-        row.addView(dot, dl);
         row.addView(eyebrow(Words.f("main_owner_settings", Drivers.name(this, n).toUpperCase(java.util.Locale.ROOT))));
         return row;
     }
 
-    /** Who's driving: the two drivers (or the one, and Add driver), the driver button switch,
-     *  and Edit drivers. */
+    /** The way in to driver profiles. Two drivers: straight to the driver page (owner, 25 Dec:
+     *  the Who's driving box in front of it was an extra step). One driver: their tile and Add
+     *  driver. */
     void driverSheet() {
-        final boolean two = Drivers.two(this);
-        final Sheet sh = new Sheet(this, two ? Words.t("main_who_title") : Words.t("main_profiles_title"));
-        if (!two) {
-            sh.note(Words.t("main_profiles_note"));
+        if (Drivers.two(this)) {
+            driverPage();
+            return;
         }
+        final Sheet sh = new Sheet(this, Words.t("main_profiles_title"));
+        sh.note(Words.t("main_profiles_note"));
         final Sheet[] self = {sh};
-        LinearLayout t = DriverOverlay.tiles(this, n -> {
-            self[0].dismiss();
-            if (n != Drivers.current(this)) {
-                NagService.switchDriver(this, n, "app");
-                ui.postDelayed(this::recreate, 150);
-            }
-        }, () -> {
+        LinearLayout t = DriverOverlay.tiles(this, n -> self[0].dismiss(), () -> {
             self[0].dismiss();
             addDriverSheet();
         });
-        // At least this tall, taller when a driver's safety line needs the room (upright it wraps).
         t.setMinimumHeight(dp(168));
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
-        tp.topMargin = dp(two ? 0 : 6);
+        tp.topMargin = dp(6);
         sh.body().addView(t, tp);
-        if (two) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(56));
-            TextView tt = text(Words.t("main_driver_button"), 18, TEXT, true);
-            LinearLayout words = new LinearLayout(this);
-            words.setOrientation(LinearLayout.VERTICAL);
-            words.addView(tt);
-            words.addView(text(Words.t("main_driver_button_sub"), 15, SUB, false));
-            row.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
-            final Toggle tg = new Toggle(this);
-            tg.setLabel(Words.t("main_driver_button"));
-            tg.setOn(Drivers.buttonWanted(this), false);
-            tg.setOnChange(on -> Drivers.setButton(this, on));
-            row.addView(tg, new LinearLayout.LayoutParams(dp(56), dp(30)));
-            row.setClickable(true);
-            row.setOnClickListener(v -> tg.flip());
-            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-            rp.topMargin = dp(14);
-            sh.body().addView(row, rp);
-            // Issue #38: the Who's driving box at each start, one tap to switch.
-            // Issue #66: and how long it waits for a tap. Only while the box is on.
-            final LinearLayout secs = startBoxSecsRow();
-            secs.setVisibility(Drivers.startBox(this) ? View.VISIBLE : View.GONE);
-            sh.body().addView(aboutSwitch(Words.t("main_start_box"), Words.t("main_start_box_sub"),
-                    Drivers.startBox(this), on -> {
-                        Drivers.setStartBox(this, on);
-                        secs.setVisibility(on ? View.VISIBLE : View.GONE);
-                    }), new LinearLayout.LayoutParams(-1, -2));
-            sh.body().addView(secs, new LinearLayout.LayoutParams(-1, -2));
-            final int cur = Drivers.current(this);
-            sh.button(Words.t("main_save_seat"), false, () -> NagService.saveSeat(cur, result -> new Sheet(this,
-                    result == NagService.MOVE_SENT ? Words.f("main_saved_as", seatName(cur)) : Words.t("main_seat_not_saved"))
-                    .text(result == NagService.MOVE_SENT
-                            ? Words.f("main_seat_switching_to", Drivers.name(this, cur))
-                            : result == NagService.MOVE_NOT_PARKED ? Words.t("main_park_first")
-                            : Words.t("no_answer"))
-                    .button(Words.t("btn_ok"), true, null).show()));
-            sh.button(Words.t("main_edit_drivers"), false, this::editDriversSheet);
-        }
         sh.button(Words.t("btn_done"), true, null).show();
     }
 
-    /** One name field and a row of colour dots. Returns {field, chosen colour holder}. When
-     *  this is the current driver and the ambient lights follow the driver, a tap on a dot
-     *  shows it in the cabin straight away (put back by the sheet if it isn't saved). */
-    private Object[] nameAndColour(LinearLayout into, String label, String name, int colour, final boolean preview) {
+    /** Driver set-up, from the gear on the driver page: both names, whether the cabin light /
+     *  HUD / temperature are each driver's own, the Who's driving box at start, the driver
+     *  button, and Remove. One box instead of Who's driving + Edit drivers + Follow the
+     *  driver, which doubled up the driver page (owner, 25 Dec). Kept until Save. */
+    void driverSetupSheet() {
+        driverSetupSheet(null);
+    }
+
+    void driverSetupSheet(final Runnable saved) {
+        if (!Drivers.two(this)) return;
+        final Sheet sh = new Sheet(this, Words.t("dp_setup"));
+        LinearLayout cols = new LinearLayout(this);
+        LinearLayout a = new LinearLayout(this), b = new LinearLayout(this);
+        a.setOrientation(LinearLayout.VERTICAL);
+        b.setOrientation(LinearLayout.VERTICAL);
+        final android.widget.EditText one = nameField(a, Words.t("main_position_1"), Drivers.name(this, 1));
+        final android.widget.EditText two = nameField(b, Words.t("main_position_2"), Drivers.name(this, 2));
+        cols.addView(a, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1f);
+        bl.leftMargin = dp(28);
+        cols.addView(b, bl);
+        sh.body().addView(cols, new LinearLayout.LayoutParams(-1, -2));
+        final boolean[] lights = {Drivers.ambientSync(this)}, hud = {Drivers.hudSync(this)}, temp = {Drivers.tempSync(this)};
+        final int[] box = {Drivers.boxSecs(this)}, button = {Drivers.buttonMode(this)};
+        // #38: the Who's driving box at each start, and (#66) how long it waits: one choice
+        String[] secs = new String[DriverStart.BOX_SECS.length];
+        for (int i = 0; i < secs.length; i++) {
+            secs[i] = DriverStart.BOX_SECS[i] == 0 ? Words.t("off") : Words.f("main_secs", DriverStart.BOX_SECS[i]);
+        }
+        int at = 0;
+        for (int i = 0; i < secs.length; i++) if (DriverStart.BOX_SECS[i] == box[0]) at = i;
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.topMargin = dp(16);
+        sh.body().addView(choiceRow(Words.t("main_start_box"), Words.t("main_start_box_sub"), secs, at,
+                i -> box[0] = DriverStart.BOX_SECS[i]), sp);
+        // the driver button: off, on the car's home screen only (like the mini window), or always
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = dp(10);
+        sh.body().addView(choiceRow(Words.t("main_driver_button"), Words.t("main_driver_button_sub"),
+                new String[]{Words.t("off"), Words.t("main_button_home"), Words.t("main_button_always")}, button[0],
+                i -> button[0] = i), bp);
+        // Each driver's own cabin light / HUD / temperature: one row of three, lit = their own
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2);
+        op.topMargin = dp(20);
+        LinearLayout ownHead = new LinearLayout(this);
+        ownHead.setOrientation(LinearLayout.VERTICAL);
+        ownHead.addView(text(Words.t("dp_own"), 19, TEXT, true));
+        ownHead.addView(text(Words.t("dp_own_sub"), 15, SUB, false));
+        sh.body().addView(ownHead, op);
+        LinearLayout own = new LinearLayout(this);
+        final boolean[][] flags = {lights, hud, temp};
+        final String[] names = {Words.t("dp_lights"), Words.t("dp_hud"), Words.t("dp_temp")};
+        for (int i = 0; i < flags.length; i++) {
+            final boolean[] f = flags[i];
+            final TextView c = text(names[i], 18, TEXT, true);
+            c.setGravity(Gravity.CENTER);
+            c.setSingleLine(true);
+            c.setPadding(dp(6), 0, dp(6), 0);   // "Affichage tête haute" upright needs the room
+            c.setClickable(true);
+            paintPick(c, f[0]);
+            c.setOnClickListener(v -> {
+                f[0] = !f[0];
+                paintPick(c, f[0]);
+            });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(56), 1f);
+            if (i > 0) cl.leftMargin = dp(10);
+            own.addView(c, cl);
+        }
+        LinearLayout.LayoutParams owl = new LinearLayout.LayoutParams(-1, -2);
+        owl.topMargin = dp(10);
+        sh.body().addView(own, owl);
+        final String second = Drivers.name(this, 2);
+        sh.button(Words.f("main_remove_driver", second), false, () -> new Sheet(this, Words.f("main_remove_driver_title", second))
+                .text(Words.f("main_remove_driver_body", second))
+                .button(Words.t("btn_cancel"), false, null)
+                .button(Words.t("main_remove"), true, () -> {
+                    if (driverScreen != null) driverScreen.close();
+                    NagService.removeSecondDriver(this);
+                    ui.postDelayed(this::recreate, 150);
+                }).show());
+        sh.button(Words.t("btn_save"), true, () -> {
+            Drivers.rename(this, 1, one.getText().toString());
+            Drivers.rename(this, 2, two.getText().toString());
+            if (button[0] != Drivers.buttonMode(this)) Drivers.setButtonMode(this, button[0]);
+            if (box[0] != Drivers.boxSecs(this)) Drivers.setBoxSecs(this, box[0]);
+            if (hud[0] != Drivers.hudSync(this)) NagService.hudFollow(this, hud[0]);
+            if (temp[0] != Drivers.tempSync(this)) NagService.tempFollow(this, temp[0]);
+            if (lights[0] != Drivers.ambientSync(this)) NagService.ambientFollow(this, lights[0]);
+            if (saved != null) saved.run();
+            else ui.postDelayed(this::recreate, 150);
+        }).show();
+    }
+
+    interface Chosen {
+        void chosen(int i);
+    }
+
+    /** A setting that is one of a few things: its name and a line about it, and the choices
+     *  as a row with the chosen one white (beside the words sideways, under them upright). */
+    private LinearLayout choiceRow(String name, String sub, String[] choices, int chosen, final Chosen picked) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(64));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text(name, 19, TEXT, true));
+        words.addView(text(sub, 15, SUB, false));
+        row.addView(words, portrait ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout seg = new LinearLayout(this);
+        final TextView[] b = new TextView[choices.length];
+        for (int i = 0; i < choices.length; i++) {
+            final int ii = i;
+            b[i] = text(choices[i], 18, TEXT, true);
+            b[i].setGravity(Gravity.CENTER);
+            b[i].setSingleLine(true);
+            // upright the choices share the row's width, so the words get all but a sliver of it
+            // ("Nur Startbildschirm" was 5 px short with the sideways padding)
+            b[i].setPadding(dp(portrait ? 6 : 14), 0, dp(portrait ? 6 : 14), 0);
+            b[i].setMinWidth(dp(64));
+            b[i].setClickable(true);
+            paintPick(b[i], i == chosen);
+            b[i].setOnClickListener(v -> {
+                for (int k = 0; k < b.length; k++) paintPick(b[k], k == ii);
+                picked.chosen(ii);
+            });
+            LinearLayout.LayoutParams lp = portrait ? new LinearLayout.LayoutParams(0, dp(52), 1f) : new LinearLayout.LayoutParams(-2, dp(52));
+            if (i > 0) lp.leftMargin = dp(8);
+            seg.addView(b[i], lp);
+        }
+        LinearLayout.LayoutParams sl = portrait ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(-2, -2);
+        if (portrait) sl.topMargin = dp(8);
+        else sl.leftMargin = dp(16);
+        row.addView(seg, sl);
+        return row;
+    }
+
+    /** A label and a name field under it. */
+    private android.widget.EditText nameField(LinearLayout into, String label, String name) {
         into.addView(eyebrow(label));
         final android.widget.EditText f = new android.widget.EditText(this);
         f.setText(name);
@@ -626,36 +730,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, dp(56));
         fl.topMargin = dp(8);
         into.addView(f, fl);
-        final int[] chosen = {colour};
-        final LinearLayout dots = new LinearLayout(this);
-        final Runnable[] paint = new Runnable[1];
-        paint[0] = () -> {
-            dots.removeAllViews();
-            for (int i = 0; i < DriverKeys.COLOURS.length; i++) {
-                final int ci = i;
-                View d = new View(this);
-                GradientDrawable g = new GradientDrawable();
-                g.setShape(GradientDrawable.OVAL);
-                g.setColor(DriverKeys.COLOURS[i]);
-                if (i == chosen[0]) g.setStroke(dp(3), TEXT);
-                d.setBackground(g);
-                d.setContentDescription(i == chosen[0] ? Words.f("main_colour_chosen", DriverKeys.colourName(i)) : DriverKeys.colourName(i));
-                d.setClickable(true);
-                d.setOnClickListener(v -> {
-                    chosen[0] = ci;
-                    paint[0].run();
-                    if (preview && Drivers.ambientSync(this)) NagService.applyAmbientColor(this, ci);
-                });
-                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(44), dp(44));
-                if (i > 0) dl.leftMargin = dp(14);
-                dots.addView(d, dl);
-            }
-        };
-        paint[0].run();
-        LinearLayout.LayoutParams dpl = new LinearLayout.LayoutParams(-2, -2);
-        dpl.topMargin = dp(12);
-        into.addView(dots, dpl);
-        return new Object[]{f, chosen};
+        return f;
     }
 
     private void addDriverSheet() {
@@ -665,9 +740,8 @@ public class MainActivity extends Activity {
         LinearLayout a = new LinearLayout(this), b = new LinearLayout(this);
         a.setOrientation(LinearLayout.VERTICAL);
         b.setOrientation(LinearLayout.VERTICAL);
-        final Object[] you = nameAndColour(a, Words.t("main_you"), Drivers.named(this, 1) ? Drivers.name(this, 1) : "",
-                Drivers.colourIndex(this, 1), false);
-        final Object[] them = nameAndColour(b, Words.t("main_new_driver"), "", 3, false);
+        final android.widget.EditText you = nameField(a, Words.t("main_you"), Drivers.named(this, 1) ? Drivers.name(this, 1) : "");
+        final android.widget.EditText them = nameField(b, Words.t("main_new_driver"), "");
         cols.addView(a, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1f);
         bl.leftMargin = dp(28);
@@ -678,61 +752,18 @@ public class MainActivity extends Activity {
         sh.note(Words.t("main_add_driver_seat_note"));
         sh.button(Words.t("btn_cancel"), false, null);
         sh.button(Words.t("main_add_driver"), true, () -> {
-            Drivers.add(this, ((android.widget.EditText) you[0]).getText().toString(), ((int[]) you[1])[0],
-                    ((android.widget.EditText) them[0]).getText().toString(), ((int[]) them[1])[0]);
+            Drivers.add(this, you.getText().toString(), them.getText().toString());
             ui.postDelayed(this::recreate, 150);
         }).show();
     }
 
-    private void editDriversSheet() {
-        final Sheet sh = new Sheet(this, Words.t("main_edit_drivers"));
-        final int cur = Drivers.current(this);
-        LinearLayout cols = new LinearLayout(this);
-        LinearLayout a = new LinearLayout(this), b = new LinearLayout(this);
-        a.setOrientation(LinearLayout.VERTICAL);
-        b.setOrientation(LinearLayout.VERTICAL);
-        final Object[] one = nameAndColour(a, Words.t("main_position_1"), Drivers.name(this, 1), Drivers.colourIndex(this, 1), cur == 1);
-        final Object[] two = nameAndColour(b, Words.t("main_position_2"), Drivers.name(this, 2), Drivers.colourIndex(this, 2), cur == 2);
-        cols.addView(a, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1f);
-        bl.leftMargin = dp(28);
-        cols.addView(b, bl);
-        sh.body().addView(cols, new LinearLayout.LayoutParams(-1, -2));
-        // Drive mode, regen, steering and brake feel have their own box (a table, both drivers
-        // side by side): in here they were below the fold and nobody found them.
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
-        flp.topMargin = dp(10);
-        sh.body().addView(linkRow(Words.t("main_driving_feel"), text(Words.t("main_driving_feel_sub"), 15, SUB, false),
-                this::drivingFeelSheet), flp);
-        // Ambient lights, HUD and temperature that follow the driver: their own box, three
-        // switches side by side in here split words upright and pushed Save below the fold.
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
-        alp.topMargin = dp(4);
-        sh.body().addView(linkRow(Words.t("main_follow"), text(Words.t("main_follow_sub"), 15, SUB, false),
-                this::followSheet), alp);
-        // A colour tapped but not saved was only a preview: put the saved one back.
-        final boolean[] saved = {false};
-        sh.onDismiss(() -> {
-            if (!saved[0] && Drivers.ambientSync(this)) {
-                NagService.applyAmbientColor(this, Drivers.colourIndex(this, Drivers.current(this)));
-            }
-        });
-        final String second = Drivers.name(this, 2);
-        sh.button(Words.f("main_remove_driver", second), false, () -> new Sheet(this, Words.f("main_remove_driver_title", second))
-                .text(Words.f("main_remove_driver_body", second))
-                .button(Words.t("btn_cancel"), false, null)
-                .button(Words.t("main_remove"), true, () -> {
-                    NagService.removeSecondDriver(this);
-                    ui.postDelayed(this::recreate, 150);
-                }).show());
-        sh.button(Words.t("btn_save"), true, () -> {
-            saved[0] = true;
-            Drivers.rename(this, 1, ((android.widget.EditText) one[0]).getText().toString(), ((int[]) one[1])[0]);
-            Drivers.rename(this, 2, ((android.widget.EditText) two[0]).getText().toString(), ((int[]) two[1])[0]);
-            int colour = Drivers.colourIndex(this, Drivers.current(this));
-            if (Drivers.ambientSync(this)) NagService.applyAmbientColor(this, colour);
-            ui.postDelayed(this::recreate, 150);
-        }).show();
+    /** The driver page (#67), over the app. Kept so a screen test can reach it. */
+    private DriverScreen driverScreen;
+
+    DriverScreen driverPage() {
+        driverScreen = new DriverScreen(this);
+        driverScreen.open();
+        return driverScreen;
     }
 
     /** "Drive mode" or "Regen" under a driver in Edit drivers (issue #29). Kept until Save. */
@@ -789,39 +820,6 @@ public class MainActivity extends Activity {
      * the car is told once, in Park (NagService.applyDriveInPark), if the driver at the wheel's
      * own changed.
      */
-    /** Ambient lights, HUD and temperature follow the driver: one switch each, kept until Save.
-     *  Switching the lights off puts the car's own colour back. */
-    void followSheet() {
-        final Sheet sh = new Sheet(this, Words.t("main_follow"));
-        final boolean[] follow = {Drivers.ambientSync(this)}, hud = {Drivers.hudSync(this)},
-                temp = {Drivers.tempSync(this)};
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        sh.body().addView(aboutSwitch(Words.t("main_ambient"), Words.t("main_ambient_sub"), follow[0],
-                on -> follow[0] = on), lp);
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, -2);
-        lp2.topMargin = dp(14);
-        sh.body().addView(aboutSwitch(Words.t("main_hud"), Words.t("main_hud_sub"), hud[0], on -> hud[0] = on), lp2);
-        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(-1, -2);
-        lp3.topMargin = dp(14);
-        sh.body().addView(aboutSwitch(Words.t("main_temp"), Words.t("main_temp_sub"), temp[0], on -> temp[0] = on), lp3);
-        // #50: its own sheet (a phone per driver needs a picker each)
-        LinearLayout.LayoutParams lp4 = new LinearLayout.LayoutParams(-1, -2);
-        lp4.topMargin = dp(6);
-        sh.body().addView(linkRow(Words.t("main_phone"), text(Words.t(Drivers.phoneSync(this) ? "main_phone_on" : "main_phone_off"),
-                15, SUB, false), () -> {
-            sh.dismiss();
-            phoneSheet();
-        }), lp4);
-        sh.button(Words.t("btn_cancel"), false, null);
-        sh.button(Words.t("btn_save"), true, () -> {
-            int colour = Drivers.colourIndex(this, Drivers.current(this));
-            if (hud[0] != Drivers.hudSync(this)) NagService.hudFollow(this, hud[0]);
-            if (temp[0] != Drivers.tempSync(this)) NagService.tempFollow(this, temp[0]);
-            if (follow[0] != Drivers.ambientSync(this)) NagService.ambientFollow(this, follow[0], colour);
-        });
-        sh.show();
-    }
-
     /** #50: the car's Bluetooth follows the driver. One switch, and each driver's phone picked
      *  from the phones the car knows. Kept until Save. */
     void phoneSheet() {
@@ -920,7 +918,7 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 0.9f));
         for (int n = 1; n <= 2; n++) {
-            TextView name = text(Drivers.name(this, n), 17, DriverKeys.COLOURS[Drivers.colourIndex(this, n)], true);
+            TextView name = text(Drivers.name(this, n), 17, TEXT, true);
             name.setSingleLine(true);
             name.setPadding(dp(12), 0, 0, 0);
             head.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1059,11 +1057,13 @@ public class MainActivity extends Activity {
         if (sysSubBar == null) return;
         boolean launcherOnly = NagService.isLauncherOnly(this);
         boolean inSysGroup = tab == PulseExtensions.TAB_PULSE_SYS
+                || tab == PulseExtensions.TAB_PULSE_TILES
                 || tab == PulseExtensions.TAB_PULSE_TELE
                 || (!launcherOnly && tab == TAB_HEALTH);
         sysSubBar.setVisibility(inSysGroup ? View.VISIBLE : View.GONE);
         if (inSysGroup) {
             paintPick(sysTabSystemBtn, tab == PulseExtensions.TAB_PULSE_SYS);
+            paintPick(sysTabTilesBtn, tab == PulseExtensions.TAB_PULSE_TILES);
             paintPick(sysTabTeleBtn, tab == PulseExtensions.TAB_PULSE_TELE);
             if (sysTabHealthBtn != null) {
                 sysTabHealthBtn.setVisibility(launcherOnly ? View.GONE : View.VISIBLE);
@@ -1102,7 +1102,7 @@ public class MainActivity extends Activity {
     private View buildMenu() {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
-        head.setPadding(dp(18), dp(18), dp(14), dp(4));
+        head.setPadding(dp(menuRight ? 14 : 18), dp(18), dp(menuRight ? 18 : 14), dp(4));
         head.addView(brand(), new LinearLayout.LayoutParams(-1, dp(40)));
 
         // The picture is a Sealion 7: on any other model (the Shark 6, discussion #57) there's
@@ -1182,7 +1182,7 @@ public class MainActivity extends Activity {
         // #73: footer stays anchored at the bottom so About is always reachable.
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.VERTICAL);
-        foot.setPadding(dp(18), 0, dp(14), dp(10));
+        foot.setPadding(dp(menuRight ? 14 : 18), 0, dp(menuRight ? 18 : 14), dp(10));
         helperLine = helperLine();
         foot.addView(helperLine, new LinearLayout.LayoutParams(-1, -2));
         TextView ab = text(Words.f("main_version_about", version()), 15, SUB, false);
@@ -1272,7 +1272,8 @@ public class MainActivity extends Activity {
             PulseExtensions.Tab et = extraTabById(tab);
             if (et != null) {
                 int subIdx = tab == PulseExtensions.TAB_PULSE_TELE ? 1
-                        : tab == PulseExtensions.TAB_PULSE_SYS ? 2 : 0;
+                        : tab == PulseExtensions.TAB_PULSE_SYS ? 2
+                        : tab == PulseExtensions.TAB_PULSE_TILES ? 3 : 0;
                 et.selectSubTab(subIdx);
             }
         }
@@ -1290,7 +1291,8 @@ public class MainActivity extends Activity {
         }
         for (int i = 0; i < PULSE_MENU_IDS.length; i++) {
             boolean on = PULSE_MENU_IDS[i] == tab
-                    || ((tab == TAB_HEALTH || tab == PulseExtensions.TAB_PULSE_TELE)
+                    || ((tab == TAB_HEALTH || tab == PulseExtensions.TAB_PULSE_TELE
+                    || tab == PulseExtensions.TAB_PULSE_TILES)
                     && PULSE_MENU_IDS[i] == PulseExtensions.TAB_PULSE_SYS);
             if (pulseEntryNames[i] != null) {
                 pulseEntryNames[i].setTextColor(on ? ACCENT : SUB);
@@ -1897,7 +1899,7 @@ public class MainActivity extends Activity {
         rp.topMargin = dp(10);
         sh.body().addView(pair, rp);
 
-        sh.note("Based on Nag Killer " + BrandConfig.NAG_KILLER_BASE + "\nFree and open source (MIT): " + REPO + "\nLogs: adb logcat -s NagLab:W" + CREDITS);
+        sh.note("Based on Nag Killer " + BrandConfig.NAG_KILLER_BASE + "\nFree and open source (GPL 3.0): " + REPO + "\nLogs: adb logcat -s NagLab:W" + CREDITS);
         if (D50fTest.here()) sh.button("Sealion 5 test", false, this::d50fSheet);
         sh.button(Words.t("main_car_report"), false, this::runReport).button(Words.t("main_check_update"), false, this::checkUpdate)
                 .button(Words.t("lang_button"), false, this::languages)
@@ -2025,39 +2027,6 @@ public class MainActivity extends Activity {
     }
 
     /** One of About's switches: its name, a line under it, the switch on the right. */
-    /** "Box stays open for" and one button per choice, the chosen one lit (issue #66). */
-    private LinearLayout startBoxSecsRow() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(0, dp(4), 0, dp(8));
-        col.addView(text(Words.t("main_start_box_time"), 15, SUB, false));
-        LinearLayout row = new LinearLayout(this);
-        final int[] choices = Drivers.START_BOX_SECS;
-        final TextView[] b = new TextView[choices.length];
-        final Runnable paint = () -> {
-            int now = Drivers.startBoxSecs(this);
-            for (int i = 0; i < choices.length; i++) paintPick(b[i], choices[i] == now);
-        };
-        for (int i = 0; i < choices.length; i++) {
-            final int s = choices[i];
-            b[i] = text(Words.f("main_secs", s), 18, TEXT, true);
-            b[i].setGravity(Gravity.CENTER);
-            b[i].setSingleLine(true);
-            b[i].setClickable(true);
-            b[i].setOnClickListener(v -> {
-                Drivers.setStartBoxSecs(this, s);
-                paint.run();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f);
-            if (i > 0) lp.leftMargin = dp(10);
-            row.addView(b[i], lp);
-        }
-        paint.run();
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-        rp.topMargin = dp(8);
-        col.addView(row, rp);
-        return col;
-    }
 
     private View aboutSwitch(String title, String sub, boolean on, Toggle.OnChange changed) {
         LinearLayout row = new LinearLayout(this);
@@ -2104,9 +2073,19 @@ public class MainActivity extends Activity {
     private void addAutoCheckSwitch(Sheet sh) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(10);
-        sh.body().addView(aboutSwitch(Words.t("main_auto_check"),
+        // Side by side, like About's pair: updates need debugging on, so "Keep debugging on"
+        // (AdbKeep) lives here too.
+        LinearLayout pair = new LinearLayout(this);
+        pair.setGravity(Gravity.TOP);
+        pair.addView(aboutSwitch(Words.t("main_auto_check"),
                 Words.t("main_auto_check_sub"),
-                Updater.autoCheck(this), on -> Updater.setAutoCheck(this, on)), lp);
+                Updater.autoCheck(this), on -> Updater.setAutoCheck(this, on)), new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1f);
+        second.leftMargin = dp(28);
+        pair.addView(aboutSwitch(Words.t("main_adb_keep"),
+                Words.t(NagService.adbPermitted(this) ? "main_adb_keep_sub" : "main_adb_keep_sub_nogrant"),
+                NagService.adbKeepOn(this), on -> NagService.setAdbKeepOn(this, on)), second);
+        sh.body().addView(pair, lp);
     }
 
     /** On a tap. (The app also goes online for a shared battery test, ShareClient, and for the
@@ -2117,15 +2096,39 @@ public class MainActivity extends Activity {
         Updater.check(this, have, (tag, url, name, err) -> ui.post(() -> {
             if (isFinishing() || isDestroyed()) return;   // the screen was turned or left meanwhile
             if (err != null) {
-                new Sheet(this, Words.t("main_update")).text(err).button(Words.t("btn_close"), true, null).show();
+                updateError(err);
             } else if (tag == null) {
-                Sheet up = new Sheet(this, Words.t("main_up_to_date")).text(Words.f("main_newest_version", have));
-                addAutoCheckSwitch(up);
-                up.button(Words.t("btn_close"), true, null).show();
+                upToDate();
             } else {
                 showUpdatePrompt(tag, url, name, have);
             }
         }));
+    }
+
+    /** The check got no answer (the car is offline, GitHub isn't answering). The two switches
+     *  are here as well: this is the only place Keep debugging on can be switched off, and
+     *  that mustn't wait for a check that gets through. */
+    private void updateError(String err) {
+        Sheet sh = new Sheet(this, Words.t("main_update")).text(err);
+        addAutoCheckSwitch(sh);
+        sh.button(Words.t("btn_close"), true, null).show();
+    }
+
+    /** That box as it looks with the car offline, for ScreensTest. */
+    private void updateErrorPreview() {
+        updateError(Words.t("svc_offline"));
+    }
+
+    /** "You have the newest", with the two switches (ScreensTest draws it). */
+    private void upToDate() {
+        Sheet up = new Sheet(this, Words.t("main_up_to_date")).text(Words.f("main_newest_version", version()));
+        addAutoCheckSwitch(up);
+        up.button(Words.t("btn_close"), true, null).show();
+    }
+
+    /** The update box as it looks with a newer version out, for ScreensTest. */
+    private void updatePromptPreview() {
+        showUpdatePrompt("v9.9.9", "https://github.com/", "Nag Killer 9.9.9", version());
     }
 
     private void runUpdate(String url) {
@@ -2417,19 +2420,52 @@ public class MainActivity extends Activity {
         }, 2500);
     }
 
-    /** Send the report the owner has just been shown, on their say-so: it is never sent by itself. */
+    /** Send the report the owner has just been shown, on their say-so: it is never sent by itself.
+     *  Offers a 2-button choice: Send to BYD Pulse (self-hosted collector) vs Send to Nag Killer. */
     private void confirmSendReport(final String full) {
+        String pulseUrl = ShareClient.pulseCollectorUrl(this);
+        String note = pulseUrl.isEmpty()
+                ? "BYD Pulse collector: not configured yet (tap Send to BYD Pulse to set your /v1/report URL)."
+                : "BYD Pulse collector: " + pulseUrl;
         new Sheet(this, Words.t("main_report_send_title")).text(Words.t("main_report_send_body"))
+                .note(note)
                 .button(Words.t("btn_cancel"), false, null)
-                .button(Words.t("main_report_send_go"), true, () -> sendReport(full)).show();
+                .button("Send to Nag Killer", false, () -> sendReportTo(full, Share.URL, "Nag Killer"))
+                .button("Send to BYD Pulse", true, () -> {
+                    String u = ShareClient.pulseCollectorUrl(this);
+                    if (u.isEmpty()) {
+                        promptPulseCollectorUrl(full);
+                    } else {
+                        sendReportTo(full, u, "BYD Pulse");
+                    }
+                }).show();
     }
 
-    private void sendReport(final String full) {
+    private void promptPulseCollectorUrl(final String full) {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("https://your-collector.example.com");
+        et.setSingleLine(true);
+        et.setText(ShareClient.pulseCollectorUrl(this));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("BYD Pulse Car Report Collector")
+                .setMessage("Enter your self-hosted /v1/report collector base URL:")
+                .setView(et)
+                .setNegativeButton(Words.t("btn_cancel"), null)
+                .setPositiveButton("Save & Send", (d, w) -> {
+                    String u = et.getText().toString().trim();
+                    if (u.isEmpty()) return;
+                    ShareClient.setPulseCollectorUrl(this, u);
+                    sendReportTo(full, u, "BYD Pulse");
+                })
+                .show();
+    }
+
+    private void sendReportTo(final String full, final String targetUrl, final String targetName) {
         if (reportBusy) return;
         reportBusy = true;
-        android.widget.Toast.makeText(this, Words.t("main_report_sending"), android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, "Sending to " + targetName + "…", android.widget.Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            final String code = ShareClient.sendReport(getApplicationContext(), full);
+            final String code = ShareClient.sendReportTo(getApplicationContext(), targetUrl, full);
             ui.post(() -> {
                 reportBusy = false;
                 if (isFinishing() || isDestroyed()) return;
@@ -2439,7 +2475,7 @@ public class MainActivity extends Activity {
                 } else if (code.isEmpty()) {
                     sh = new Sheet(this, Words.t("main_report_send_title")).text(Words.t("main_report_send_refused"));
                 } else {
-                    sh = new Sheet(this, Words.t("main_report_sent_title")).text(Words.t("main_report_sent_body"))
+                    sh = new Sheet(this, "Sent to " + targetName).text(Words.t("main_report_sent_body"))
                             .big(code).note(Words.t("main_report_sent_note"));
                 }
                 sh.button(Words.t("btn_close"), true, null).show();
@@ -2557,6 +2593,9 @@ public class MainActivity extends Activity {
         // dismiss call, so its 5-second "what Auto does now" refresh would run on for good,
         // holding this dead screen. Nothing queued for it is worth keeping.
         ui.removeCallbacksAndMessages(null);
+        // ...and a More colours box that went with it would leave its colour on trial in the
+        // cabin: the cabin gets the colour it had (nothing is sent when none was on trial)
+        NagService.lightBack(this);
         super.onDestroy();
     }
 
@@ -2617,8 +2656,11 @@ public class MainActivity extends Activity {
         menuReal.setText(second);
         menuReal.setVisibility(second.isEmpty() ? View.GONE : View.VISIBLE);
         if (menuBar != null) {
-            menuBar.setLow(soc >= 0 && soc <= BatteryScreen.LOW_PCT);
-            menuBar.set(-1, Math.max(0, soc), false);
+            boolean plugged = NagService.plugged;
+            boolean chg = NagService.isActivelyCharging();
+            menuBar.setLow(!plugged && soc >= 0 && soc <= BatteryScreen.LOW_PCT);
+            menuBar.setPlugged(plugged);
+            menuBar.set(-1, Math.max(0, soc), chg);
         }
         // Since 0.6 the notification-listener grant brings the app back on its own; the shell
         // helper is the fast path. So a dead helper is only amber when that grant is missing too:

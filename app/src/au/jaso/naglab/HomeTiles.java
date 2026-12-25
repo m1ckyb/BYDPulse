@@ -24,6 +24,11 @@ final class HomeTiles {
     static final String NIGHT_DIM = "night_dim";
     static final String WHEEL_HEAT = "wheel_heat";
     static final String LIVE_DASH = "live_dash";
+    static final String CABIN_REFRESH = "cabin_refresh";
+
+    // Optional hold-only special IDs
+    static final String NONE = "none";
+    static final String WINDOWS_FULL = "windows_full";
 
     // Park-only (hardware movement or parked Modes)
     static final String WINDOWS = "windows";
@@ -66,6 +71,7 @@ final class HomeTiles {
             new Item(AC_POWER, "A/C", "Climate A/C Power", false),
             new Item(NIGHT_DIM, "Night 5%", "Night Highway Dim (5%)", false),
             new Item(WHEEL_HEAT, "Wheel", "Heated Steering Wheel", false),
+            new Item(CABIN_REFRESH, "Defog", "Cabin Refresh / Rapid Defog (2 min)", false),
             new Item(LIVE_DASH, "Live", "Live Monitor / Dash", false),
     };
 
@@ -123,6 +129,43 @@ final class HomeTiles {
             if (!driving || !it.parkOnly) out.add(it);
         }
         return out;
+    }
+
+    static final Item ITEM_NONE = new Item(NONE, "None", "None (No Hold Action)", false);
+    static final Item ITEM_WINDOWS_FULL = new Item(WINDOWS_FULL, "Win 100%", "Windows 100% (Open / Close All)", true);
+
+    static String defaultHoldFor(int slot, boolean driving) {
+        if (!driving && clampSlot(slot) == 0) return WINDOWS_FULL;
+        return NONE;
+    }
+
+    static Item findHold(String id) {
+        if (id == null || NONE.equals(id)) return ITEM_NONE;
+        if (WINDOWS_FULL.equals(id)) return ITEM_WINDOWS_FULL;
+        return find(id);
+    }
+
+    static String resolveHold(int slot, boolean driving, String savedId) {
+        if (savedId == null) return defaultHoldFor(slot, driving);
+        if (NONE.equals(savedId)) return NONE;
+        Item it = findHold(savedId);
+        if (it == null) return defaultHoldFor(slot, driving);
+        if (driving && it.parkOnly) return NONE;
+        return it.id;
+    }
+
+    static List<Item> holdOptionsFor(boolean driving) {
+        List<Item> out = new ArrayList<>();
+        out.add(ITEM_NONE);
+        if (!driving) out.add(ITEM_WINDOWS_FULL);
+        for (Item it : ALL) {
+            if (!driving || !it.parkOnly) out.add(it);
+        }
+        return out;
+    }
+
+    static String holdPrefKey(int slot, boolean driving) {
+        return (driving ? "home_tile_hold_drive_" : "home_tile_hold_park_") + clampSlot(slot);
     }
 
     static String prefKey(int slot, boolean driving) {

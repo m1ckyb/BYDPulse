@@ -40,7 +40,8 @@ public class HomeTilesTest {
         String[] nonGatedIds = {
                 HomeTiles.ADAPTIVE, HomeTiles.REAR_DEF, HomeTiles.HILL_CTRL,
                 HomeTiles.FRONT_DEF, HomeTiles.RECIRC, HomeTiles.AC_POWER,
-                HomeTiles.NIGHT_DIM, HomeTiles.WHEEL_HEAT, HomeTiles.LIVE_DASH
+                HomeTiles.NIGHT_DIM, HomeTiles.WHEEL_HEAT, HomeTiles.CABIN_REFRESH,
+                HomeTiles.LIVE_DASH
         };
         for (String id : nonGatedIds) {
             check(HomeTiles.isAllowedWhileDriving(id), id + " allowed while driving");
@@ -60,6 +61,26 @@ public class HomeTilesTest {
         // Unknown / null saved IDs fall back safely
         check(HomeTiles.MIRRORS.equals(HomeTiles.resolve(1, false, null)), "null park fallback");
         check(HomeTiles.REAR_DEF.equals(HomeTiles.resolve(1, true, "bogus")), "unknown drive fallback");
+
+        // Hold (long-press) actions: defaults, safety gating, and options
+        check(HomeTiles.WINDOWS_FULL.equals(HomeTiles.defaultHoldFor(0, false)), "park slot 0 default hold is Win 100%");
+        check(HomeTiles.NONE.equals(HomeTiles.defaultHoldFor(1, false)), "park slot 1 default hold is None");
+        check(HomeTiles.NONE.equals(HomeTiles.defaultHoldFor(0, true)), "drive slot 0 default hold is None");
+        check(HomeTiles.NONE.equals(HomeTiles.resolveHold(0, true, HomeTiles.WINDOWS_FULL)),
+                "park-only hold Win 100% blocked while driving");
+        check(HomeTiles.NONE.equals(HomeTiles.resolveHold(1, true, HomeTiles.CAR_WASH)),
+                "park-only hold Car Wash blocked while driving");
+        check(HomeTiles.NIGHT_DIM.equals(HomeTiles.resolveHold(1, true, HomeTiles.NIGHT_DIM)),
+                "non-gated hold allowed while driving");
+        check(HomeTiles.VALET_MODE.equals(HomeTiles.resolveHold(2, false, HomeTiles.VALET_MODE)),
+                "park-only hold allowed in park");
+        check(HomeTiles.NONE.equals(HomeTiles.resolveHold(0, false, HomeTiles.NONE)),
+                "explicit None clears default hold");
+        List<HomeTiles.Item> driveHoldOpts = HomeTiles.holdOptionsFor(true);
+        for (HomeTiles.Item it : driveHoldOpts) {
+            check(!it.parkOnly, "no parkOnly item in driving hold picker: " + it.id);
+        }
+        check(HomeTiles.NONE.equals(driveHoldOpts.get(0).id), "None is first hold option");
 
         System.out.println("HomeTilesTest: ok");
     }

@@ -258,16 +258,40 @@ final class ShareClient {
      *  post, "" when the collector was reached but didn't take it, null when it couldn't be
      *  reached (the car is offline). Nothing is kept to try again later. */
     static String sendReport(Context c, String report) {
+        return sendReportTo(c, Share.URL, report);
+    }
+
+    static String pulseCollectorUrl(Context c) {
+        String saved = prefs(c).getString(Share.KEY_PULSE_COLLECTOR_URL, "").trim();
+        return saved;
+    }
+
+    static void setPulseCollectorUrl(Context c, String url) {
+        String clean = url == null ? "" : url.trim();
+        while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+        prefs(c).edit().putString(Share.KEY_PULSE_COLLECTOR_URL, clean).apply();
+    }
+
+    /** Send a Car Report to a chosen collector base URL (e.g. Nag Killer's worker or a self-hosted
+     *  BYD Pulse /v1/report collector). Returns the 6-char code, "OK" if accepted without code,
+     *  "" if refused, or null if offline/unreachable. */
+    static String sendReportTo(Context c, String baseUrl, String report) {
+        if (baseUrl == null || baseUrl.trim().isEmpty()) return "";
         String app;
         try {
             app = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
         } catch (Exception e) {
             app = "";
         }
-        String reply = post("/v1/report", Share.reportJson(report, app, CarModel.firmware(), Trips.CAR.name));
+        String clean = baseUrl.trim();
+        while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+        String fullUrl = clean.endsWith("/report") ? clean : (clean + "/v1/report");
+        String reply = postUrl(fullUrl, Share.reportJson(report, app, CarModel.firmware(), Trips.CAR.name));
         if (reply == null) return null;
         String code = Share.reportCode(reply);
-        Log.w(DmsClient.TAG, "car report: sent, " + (code != null ? "code " + code : "not taken: " + reply));
+        if (code == null && reply.contains("\"ok\":true")) code = "OK";
+        Log.w(DmsClient.TAG, "car report: sent to " + clean + ", "
+                + (code != null ? "code " + code : "not taken: " + reply));
         return code == null ? "" : code;
     }
 
@@ -361,9 +385,13 @@ final class ShareClient {
 
     /** The collector's answer as text, or null if it couldn't be reached. */
     private static String post(String path, String body) {
+        return postUrl(Share.URL + path, body);
+    }
+
+    private static String postUrl(String fullUrl, String body) {
         HttpURLConnection h = null;
         try {
-            h = (HttpURLConnection) new URL(Share.URL + path).openConnection();
+            h = (HttpURLConnection) new URL(fullUrl).openConnection();
             h.setConnectTimeout(10_000);
             h.setReadTimeout(15_000);
             h.setRequestMethod("POST");
