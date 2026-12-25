@@ -118,10 +118,14 @@ public final class DriverPageTest {
         p.sent(t2, 0);
         eq(t1 + "," + t2, "22,23");
         eq(p.over(carT).a, 23);                  // shows 23 straight away
+        eq(p.isLast(), false);
         eq(p.answered(), false);                 // first answer in: one still out, no re-read
         eq(p.over(carT).a, 23);
+        eq(p.isLast(), true);                    // the last one: the car is read first, and until
+        eq(p.over(carT).a, 23);                  // that's back the old 21 is never shown (PR #91)
         eq(p.answered(), true);                  // all in: read the car again
         eq(p.over(carT).a, 21);                  // and from then on the car's reading is shown
+        eq(p.isLast(), false);
         eq(p.answered(), false);                 // a stray answer never goes below zero
         // HUD: height and brightness steps pile up the same way
         DriverPage.Pending ph = new DriverPage.Pending();
@@ -170,6 +174,8 @@ public final class DriverPageTest {
         eq(DriverPage.line("Cabin light", DriverPage.KEPT, "Jess"), "Cabin light: Kept for Jess: set when Jess drives");
         eq(DriverPage.line("Temperature", DriverPage.WAIT_AC, "Jaso"), "Temperature: Goes in when the A/C is on");
         eq(DriverPage.line("HUD", DriverPage.WAIT_MOVING, "Jaso"), "HUD: Goes in when the car stands still");
+        eq(DriverPage.line("Cabin light", DriverPage.EFFECTS_OFF, "Jaso"), "Cabin light: BYD's multi-colour and music effects are off now");
+        eq(DriverPage.line("Cabin light", DriverPage.EFFECTS_ON, "Jaso"), "Cabin light: BYD's multi-colour or music effect is still on");
         eq(DriverPage.line("HUD", DriverPage.NO_CAR, "Jaso"), "HUD: The car isn't answering yet. Try again in a moment");
         // the words for it are gone from every language, so no screen can say them again
         java.io.File[] langs = new java.io.File("res").listFiles();

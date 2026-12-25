@@ -522,6 +522,8 @@
     <string name="dp_back">"Indietro"</string>
     <string name="dp_didnt_take">"L\'auto non l\'ha preso"</string>
     <string name="dp_not_read">"Inviato. L\'auto non ha detto se l\'ha preso"</string>
+    <string name="dp_effects_off">"Gli effetti multicolore e musica di BYD ora sono spenti"</string>
+    <string name="dp_effects_on">"L\'effetto multicolore o musica di BYD è ancora acceso"</string>
     <string name="dp_kept">"Salvato per %1$s: si imposta quando guida %1$s"</string>
     <string name="dp_wait_ac">"Parte quando il clima è acceso"</string>
     <string name="dp_wait_hot">"Parte dopo il minuto di raffreddamento"</string>
@@ -1380,7 +1382,7 @@
     <string name="main_phone">"Telefono"</string>
     <string name="main_phone_on">"Segue il guidatore"</string>
     <string name="main_phone_off">"Off"</string>
-    <string name="main_phone_note">"Versione di prova. In P, il Bluetooth dell\'auto passa al telefono del guidatore quando cambi guidatore e una volta a ogni avvio, e l\'altro telefono viene scollegato. Entrambi i telefoni devono essere associati all\'auto."</string>
+    <string name="main_phone_note">"Versione di prova. In P, CarPlay e il Bluetooth dell\'auto passano al telefono del guidatore quando cambi guidatore e una volta a ogni avvio. L\'altro telefono esce da CarPlay ma può restare collegato via Bluetooth. Entrambi i telefoni devono essere associati all\'auto."</string>
     <string name="main_phone_switch">"Il telefono segue il guidatore"</string>
     <string name="main_phone_switch_sub">"Solo in P. Le chiamate sull\'altro telefono cadono."</string>
     <string name="main_phone_none">"Nessun telefono"</string>

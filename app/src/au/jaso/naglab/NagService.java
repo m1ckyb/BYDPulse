@@ -293,8 +293,10 @@ public class NagService extends Service implements DmsClient.Listener {
         final NagService s = self;
         if (s == null || s.h == null || !CabinLight.ok(raw)) return;
         s.h.removeCallbacksAndMessages(PREVIEW);
-        s.h.postAtTime(() -> LIGHT_TRY.show(s.cabin, s.lightNote, raw, had),
-                PREVIEW, SystemClock.uptimeMillis() + 60);   // a drag sends the colour it settles on, not every one it crosses
+        s.h.postAtTime(() -> {
+            s.lightAsk++;
+            LIGHT_TRY.show(s.cabin, s.lightNote, raw, had);
+        }, PREVIEW, SystemClock.uptimeMillis() + 60);   // a drag sends the colour it settles on, not every one it crosses
     }
 
     /** More colours closed without a colour kept for the cabin, or its page went away with it
@@ -399,6 +401,7 @@ public class NagService extends Service implements DmsClient.Listener {
      *  the car's own colour put back): a trial, or a put-back still on its way, is over, and
      *  no later look may undo the new colour. Handler thread. */
     private void lightGiven() {
+        lightAsk++;
         LIGHT_TRY.kept(lightNote);
     }
 
@@ -445,6 +448,13 @@ public class NagService extends Service implements DmsClient.Listener {
         }
     }
 
+    /** Counts everything the cabin light is asked for, so a second send (LIGHT_AGAIN_MS) never
+     *  goes out over something newer. Handler thread. */
+    private int lightAsk;
+    /** BYD's effects need a moment to stop before the light holds what it's given: its own light
+     *  page sends a colour twice, this far apart. */
+    private static final long LIGHT_AGAIN_MS = 350L;
+
     /** Driver n's lights from their page: colour (car number 1-127) or brightness (1-6); the
      *  other one 0. */
     static void driverLights(Context c, final int n, final int colour, final int bright, final Answer cb) {
@@ -466,12 +476,23 @@ public class NagService extends Service implements DmsClient.Listener {
                 answer(cb, DriverPage.NO_CAR);
                 return;
             }
-            if (colour > 0) {
-                s.lightGiven();
-                s.adas.setAmbientRawIal(colour);
-            } else {
-                s.adas.setAmbientBrightness(bright);
-            }
+            // BYD's multi-colour and music effects run the light by themselves: they go off
+            // first, or the colour doesn't stay and an off light comes back on
+            final int[] fx = s.adas.lightEffects();
+            final boolean still = CabinLight.needsStill(colour, bright)
+                    && (CabinLight.effectOn(fx[0]) || CabinLight.effectOn(fx[1]));
+            if (still) s.adas.lightEffectsOff(fx);
+            s.lightAsk++;
+            if (colour > 0) s.lightGiven();
+            final Runnable send = () -> {
+                if (colour > 0) s.adas.setAmbientRawIal(colour);
+                else s.adas.setAmbientBrightness(bright);
+            };
+            send.run();
+            final int ask = s.lightAsk;
+            if (still) s.h.postDelayed(() -> {
+                if (ask == s.lightAsk && s.adas.isReady()) send.run();
+            }, LIGHT_AGAIN_MS);
             s.h.postDelayed(() -> {
                 // More colours opened on top of this within the second: the colour on trial
                 // there isn't the car's answer to this one (lightColour)
@@ -482,6 +503,14 @@ public class NagService extends Service implements DmsClient.Listener {
                     Drivers.saveAmbientBright(app, n, bright);
                 }
                 pageEvent(app, colour > 0 ? "light colour" : "light brightness", n, colour > 0 ? colour : bright, read, r);
+                if (still) {
+                    int[] after = s.adas.lightEffects();
+                    String line = "cabin light: BYD's multi-colour / music effects read " + fx[0] + "/" + fx[1]
+                            + ", sent off, read " + after[0] + "/" + after[1] + " (1 on, 2 off)";
+                    Log.w(TAG, line);
+                    event(app, line);
+                    r = CabinLight.verdict(r, true, after[0], after[1]);
+                }
                 answer(cb, r);
             }, PAGE_READ_BACK_MS);
         });
@@ -687,6 +716,7 @@ public class NagService extends Service implements DmsClient.Listener {
                         lightGiven();
                         adas.setAmbientColorIndex(Drivers.colourIndex(this, n));
                     }
+                    lightAsk++;
                     int b = Drivers.ambientBright(this, n);
                     if (b > 0) adas.setAmbientBrightness(b);
                 }
@@ -731,7 +761,8 @@ public class NagService extends Service implements DmsClient.Listener {
 
     /**
      * Handler thread. Phone follows the driver (#50): in Park, ask the car's phone service to
-     * make driver n's phone the favourite, connect it and drop the other phone. Not in Park: it
+     * make driver n's phone the favourite, connect it, drop the other phone and move CarPlay to
+     * it (PhoneFollow). Not in Park: it
      * waits for Park. The service calls block for seconds, so they run on their own thread.
      * False = not done (waiting for Park).
      */
@@ -745,8 +776,26 @@ public class NagService extends Service implements DmsClient.Listener {
         phoneBusy = true;
         final Context app = getApplicationContext();
         final String one = Drivers.phoneMac(this, 1), two = Drivers.phoneMac(this, 2);
-        new Thread(() -> PhoneFollow.run(new PhoneClient(app), mac, one, two, n, why, SystemClock::sleep,
-                line -> phoneLine(app, line), () -> phoneBusy = false), "phone-follow").start();
+        final PhoneFollow.Still still = new PhoneFollow.Still() {
+            @Override
+            public boolean driver() {
+                return Drivers.current(app) == n && Drivers.phoneSync(app);
+            }
+
+            @Override
+            public boolean parked() {
+                int g = adas.gear();
+                return g >= 0 && Seats.mayMove(g, adas.speed());
+            }
+        };
+        new Thread(() -> {
+            boolean through = PhoneFollow.run(new PhoneClient(app), mac, one, two, n, why, still, SystemClock::sleep,
+                    line -> phoneLine(app, line), () -> phoneBusy = false);
+            // driven off before the other phone was touched: the next Park does it
+            if (!through) h.post(() -> {
+                if (pendingPhone == 0 && still.driver()) pendingPhone = n;
+            });
+        }, "phone-follow").start();
         return true;
     }
 

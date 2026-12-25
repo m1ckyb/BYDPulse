@@ -397,6 +397,8 @@
     <string name="dp_back">"Zurück"</string>
     <string name="dp_didnt_take">"Das Auto hat es nicht übernommen"</string>
     <string name="dp_not_read">"Gesendet. Das Auto sagt nicht, ob es übernommen wurde"</string>
+    <string name="dp_effects_off">"BYDs Mehrfarben- und Musikeffekt sind jetzt aus"</string>
+    <string name="dp_effects_on">"BYDs Mehrfarben- oder Musikeffekt ist noch an"</string>
     <string name="dp_kept">"Für %1$s gespeichert: gesetzt, wenn %1$s fährt"</string>
     <string name="dp_wait_ac">"Wird gesetzt, sobald die Klimaanlage an ist"</string>
     <string name="dp_wait_hot">"Wird nach der Kühlminute gesetzt"</string>
@@ -1068,7 +1070,7 @@
     <string name="main_phone">"Handy"</string>
     <string name="main_phone_on">"Folgt dem Fahrer"</string>
     <string name="main_phone_off">"Aus"</string>
-    <string name="main_phone_note">"Testversion. In P wechselt das Bluetooth des Autos zum Handy des Fahrers, wenn du den Fahrer wechselst und einmal bei jedem Start. Das andere Handy wird getrennt. Beide Handys müssen mit dem Auto gekoppelt sein."</string>
+    <string name="main_phone_note">"Testversion. In P wechseln CarPlay und das Bluetooth des Autos zum Handy des Fahrers, wenn du den Fahrer wechselst und einmal bei jedem Start. CarPlay auf dem anderen Handy endet, es kann aber per Bluetooth verbunden bleiben. Beide Handys müssen mit dem Auto gekoppelt sein."</string>
     <string name="main_phone_switch">"Handy folgt dem Fahrer"</string>
     <string name="main_phone_switch_sub">"Nur in P. Anrufe auf dem anderen Handy brechen ab."</string>
     <string name="main_phone_none">"Kein Handy"</string>

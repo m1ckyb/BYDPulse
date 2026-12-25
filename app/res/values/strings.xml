@@ -532,6 +532,8 @@
     <string name="dp_back">"Back"</string>
     <string name="dp_didnt_take">"The car didn't take it"</string>
     <string name="dp_not_read">"Sent. The car didn't say if it took it"</string>
+    <string name="dp_effects_off">"BYD's multi-colour and music effects are off now"</string>
+    <string name="dp_effects_on">"BYD's multi-colour or music effect is still on"</string>
     <string name="dp_kept">"Kept for %1$s: set when %1$s drives"</string>
     <string name="dp_wait_ac">"Goes in when the A/C is on"</string>
     <string name="dp_wait_hot">"Goes in after the cool-down minute"</string>
@@ -1397,7 +1399,7 @@
     <string name="main_phone">"Phone"</string>
     <string name="main_phone_on">"Follows the driver"</string>
     <string name="main_phone_off">"Off"</string>
-    <string name="main_phone_note">"Test build. In Park, the car's Bluetooth moves to the driver's phone when you switch driver and once at each start, and the other phone is disconnected. Both phones must be paired with the car."</string>
+    <string name="main_phone_note">"Test build. In Park, CarPlay and the car's Bluetooth move to the driver's phone when you switch driver and once at each start. The other phone comes off CarPlay but can stay connected by Bluetooth. Both phones must be paired with the car."</string>
     <string name="main_phone_switch">"Phone follows the driver"</string>
     <string name="main_phone_switch_sub">"Only in Park. Calls on the other phone are cut."</string>
     <string name="main_phone_none">"No phone"</string>
