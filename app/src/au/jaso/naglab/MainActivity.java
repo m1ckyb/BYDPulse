@@ -271,14 +271,14 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, 0, 0, dp(12));
         bar.setVisibility(View.GONE);
-        sysTabSystemBtn = text("System", 15, TEXT, true);
+        sysTabSystemBtn = text("General", 15, TEXT, true);
         sysTabSystemBtn.setGravity(Gravity.CENTER);
         sysTabSystemBtn.setSingleLine(true);
         sysTabSystemBtn.setClickable(true);
         sysTabSystemBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_SYS));
         bar.addView(sysTabSystemBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
-        sysTabTilesBtn = text("Home Tiles", 15, TEXT, true);
+        sysTabTilesBtn = text("Tiles & Keys", 15, TEXT, true);
         sysTabTilesBtn.setGravity(Gravity.CENTER);
         sysTabTilesBtn.setSingleLine(true);
         sysTabTilesBtn.setClickable(true);

@@ -48,23 +48,21 @@ final class PulseExtensions {
         private final View root;
         private final ScrollView scroller;
         private final TextView pageTitle;
-        private LinearLayout winRow, tgRow;
         private final TextView[] subTabBtns = new TextView[4];
         private final LinearLayout[] subTabPanes = new LinearLayout[4];
-        private final TextView[] ctrlTabBtns = new TextView[3];
-        private final LinearLayout[] ctrlTabPanes = new LinearLayout[3];
+        private final TextView[] ctrlTabBtns = new TextView[2];
+        private final LinearLayout[] ctrlTabPanes = new LinearLayout[2];
         private final TextView[] parkTileBtns = new TextView[HomeTiles.SLOT_COUNT];
         private final TextView[] driveTileBtns = new TextView[HomeTiles.SLOT_COUNT];
         private int activeSubTab = 0;
         private int activeCtrlTab = 0;
-        private final TextView[] regenSegs = new TextView[DriverKeys.REGEN_WORDS.length];
-        private final TextView[] dmSegs = new TextView[DriverKeys.DRIVE_WORDS.length];
         private final TextView flVal, frVal, rlVal, rrVal;
         private final TextView modeVal, regenVal, shadeVal, v12Val, tempVal;
         private final TextView realRangeVal, cityRangeVal, hwyRangeVal;
         private final TextView adbStdVal, adbWireVal, adbPermVal, adbDiag, backupStatus;
         private final TextView keyStatusVal;
         private final LinearLayout keyBindingsBox;
+        private final LinearLayout wifiRow;
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
         private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn;
         private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
@@ -86,7 +84,7 @@ final class PulseExtensions {
             // Sub-tab bar kept hidden because System/Telemetry/Controls are driven from MainActivity
             LinearLayout subBar = new LinearLayout(a);
             subBar.setVisibility(View.GONE);
-            String[] subLabels = {"Controls", "Telemetry", "System", "Home Tiles"};
+            String[] subLabels = {"Controls", "Telemetry", "General", "Tiles & Keys"};
             for (int i = 0; i < subLabels.length; i++) {
                 final int idx = i;
                 TextView tb = a.text(subLabels[i], 15, MainActivity.TEXT, true);
@@ -100,130 +98,6 @@ final class PulseExtensions {
                 tb.setOnClickListener(v -> selectSubTab(idx));
             }
             pg.addView(subBar, new LinearLayout.LayoutParams(-1, -2));
-
-            // ---- Card 1: Comfort Scenes + Regen at Start ----
-            LinearLayout scenes = a.card();
-            scenes.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            scenes.addView(a.text("Comfort Scenes", 21, MainActivity.TEXT, true));
-            TextView scSub = a.text("One-tap cabin presets via native DiLink 5 controls.", 14, MainActivity.SUB, false);
-            scSub.setPadding(0, a.dp(3), 0, a.dp(12));
-            scenes.addView(scSub);
-
-            LinearLayout scRow = new LinearLayout(a);
-            addActionBtn(scRow, "Winter Warmup", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
-                NagService.pulseScene(a, "winter");
-                toast("Winter Warmup: Seat heat + Wheel heat + Sunshade open");
-            }, false);
-            addActionBtn(scRow, "Summer Cool", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
-                NagService.pulseScene(a, "summer");
-                toast("Summer Cool: Seat fan + Sunshade close + Vent windows");
-            }, true);
-            addActionBtn(scRow, "All Comfort Off", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseScene(a, "comfort_off");
-                toast("All seat & wheel heating/venting switched off");
-            }, true);
-            scenes.addView(scRow, new LinearLayout.LayoutParams(-1, -2));
-
-            TextView regLbl = a.eyebrow("REGENERATIVE BRAKING AT START");
-            regLbl.setPadding(0, a.dp(18), 0, a.dp(8));
-            scenes.addView(regLbl);
-            LinearLayout regRow = new LinearLayout(a);
-            for (int i = 0; i < DriverKeys.REGEN_WORDS.length; i++) {
-                final int pick = i;
-                TextView o = a.text(DriverKeys.REGEN_WORDS[i], 15, MainActivity.TEXT, true);
-                o.setGravity(Gravity.CENTER);
-                o.setSingleLine(true);
-                o.setClickable(true);
-                regenSegs[i] = o;
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
-                if (i > 0) lp.leftMargin = a.dp(6);
-                regRow.addView(o, lp);
-                o.setOnClickListener(v -> {
-                    NagService.setPulseRegenPick(a, pick);
-                    onRender();
-                });
-            }
-            scenes.addView(regRow, new LinearLayout.LayoutParams(-1, -2));
-
-            TextView dmLbl = a.eyebrow("DRIVE MODE AT START (PER DRIVER)");
-            dmLbl.setPadding(0, a.dp(16), 0, a.dp(8));
-            scenes.addView(dmLbl);
-            LinearLayout dmRow = new LinearLayout(a);
-            for (int i = 0; i < DriverKeys.DRIVE_WORDS.length; i++) {
-                final int pick = i;
-                TextView o = a.text(DriverKeys.DRIVE_WORDS[i], 14, MainActivity.TEXT, true);
-                o.setGravity(Gravity.CENTER);
-                o.setSingleLine(true);
-                o.setClickable(true);
-                dmSegs[i] = o;
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
-                if (i > 0) lp.leftMargin = a.dp(6);
-                dmRow.addView(o, lp);
-                o.setOnClickListener(v -> {
-                    NagService.setPulseDriveModePick(a, pick);
-                    onRender();
-                });
-            }
-            scenes.addView(dmRow, new LinearLayout.LayoutParams(-1, -2));
-
-            // ---- Card 2: Quick Body Controls ----
-            LinearLayout body = a.card();
-            body.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            body.addView(a.text("Quick Body Controls", 21, MainActivity.TEXT, true));
-
-            TextView shLbl = a.eyebrow("SUNSHADE");
-            shLbl.setPadding(0, a.dp(12), 0, a.dp(6));
-            body.addView(shLbl);
-            LinearLayout shRow = new LinearLayout(a);
-            addActionBtn(shRow, "Open", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseShade(a, PulseFeatures.SHADE_OPEN);
-                toast("Opening sunshade");
-            }, false);
-            addActionBtn(shRow, "50%", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseShade(a, PulseFeatures.SHADE_HALF);
-                toast("Setting sunshade to 50%");
-            }, true);
-            addActionBtn(shRow, "Close", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseShade(a, PulseFeatures.SHADE_CLOSE);
-                toast("Closing sunshade");
-            }, true);
-            addActionBtn(shRow, "Stop", BrandConfig.ACCENT_DEEP, BrandConfig.WARN, () -> {
-                NagService.pulseShade(a, PulseFeatures.SHADE_STOP);
-                toast("Stopped sunshade");
-            }, true);
-            body.addView(shRow, new LinearLayout.LayoutParams(-1, -2));
-
-            TextView winLbl = a.eyebrow("WINDOWS");
-            winLbl.setPadding(0, a.dp(14), 0, a.dp(6));
-            body.addView(winLbl);
-            winRow = new LinearLayout(a);
-            addActionBtn(winRow, "Vent (10%)", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseWindows(a, 10);
-                toast("Venting all 4 windows");
-            }, false);
-            addActionBtn(winRow, "Close All", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseWindows(a, 0);
-                toast("Closing all 4 windows");
-            }, true);
-            body.addView(winRow, new LinearLayout.LayoutParams(-1, -2));
-
-            TextView tgLbl = a.eyebrow("TAILGATE");
-            tgLbl.setPadding(0, a.dp(14), 0, a.dp(6));
-            body.addView(tgLbl);
-            tgRow = new LinearLayout(a);
-            addActionBtn(tgRow, "Open", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseTailgate(a, PulseFeatures.TAILGATE_OPEN);
-                toast("Opening tailgate");
-            }, false);
-            addActionBtn(tgRow, "Stop", BrandConfig.ACCENT_DEEP, BrandConfig.WARN, () -> {
-                NagService.pulseTailgate(a, PulseFeatures.TAILGATE_STOP);
-                toast("Stopped tailgate");
-            }, true);
-            addActionBtn(tgRow, "Close", MainActivity.RAISED, MainActivity.TEXT, () -> {
-                NagService.pulseTailgate(a, PulseFeatures.TAILGATE_CLOSE);
-                toast("Closing tailgate");
-            }, true);
-            body.addView(tgRow, new LinearLayout.LayoutParams(-1, -2));
 
             // ---- Card 3: Live Vehicle Telemetry ----
             LinearLayout tele = a.card();
@@ -302,22 +176,18 @@ final class PulseExtensions {
             tele.addView(rrRow, new LinearLayout.LayoutParams(-1, -2));
 
             // ---- Card 4: BYD ADB Rescue (DottoreTozzi/BYD-ADB-Unlock, MIT) ----
-            LinearLayout adbCard = a.card();
-            adbCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            LinearLayout adbContent = new LinearLayout(a);
+            adbContent.setOrientation(LinearLayout.VERTICAL);
             LinearLayout adbHead = new LinearLayout(a);
             adbHead.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout adbTitles = new LinearLayout(a);
-            adbTitles.setOrientation(LinearLayout.VERTICAL);
-            adbTitles.addView(a.text("ADB Rescue", 21, MainActivity.TEXT, true));
-            adbTitles.addView(a.text("Restores standard & BYD wireless ADB after reboots (BYD-ADB-Unlock, MIT).",
-                    14, MainActivity.SUB, false));
-            adbHead.addView(adbTitles, new LinearLayout.LayoutParams(0, -2, 1f));
+            adbHead.addView(a.text("Auto-restore ADB on boot", 16, MainActivity.TEXT, true),
+                    new LinearLayout.LayoutParams(0, -2, 1f));
             adbToggle = new Toggle(a);
             adbToggle.setLabel("Auto-restore ADB on boot");
             adbToggle.setOn(AdbRescue.isEnabled(a), false);
             adbToggle.setOnChange(on -> AdbRescue.setEnabled(a, on));
             adbHead.addView(adbToggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
-            adbCard.addView(adbHead, new LinearLayout.LayoutParams(-1, -2));
+            adbContent.addView(adbHead, new LinearLayout.LayoutParams(-1, -2));
 
             adbStdVal = a.text("—", 16, MainActivity.TEXT, true);
             adbWireVal = a.text("—", 16, MainActivity.TEXT, true);
@@ -332,11 +202,11 @@ final class PulseExtensions {
             adbRow.addView(metricTile("PERMISSION", adbPermVal), app);
             LinearLayout.LayoutParams arp = new LinearLayout.LayoutParams(-1, -2);
             arp.topMargin = a.dp(12);
-            adbCard.addView(adbRow, arp);
+            adbContent.addView(adbRow, arp);
 
             adbDiag = a.text("", 13, MainActivity.SUB, false);
             adbDiag.setPadding(0, a.dp(10), 0, a.dp(10));
-            adbCard.addView(adbDiag);
+            adbContent.addView(adbDiag);
 
             LinearLayout adbBtns = new LinearLayout(a);
             addActionBtn(adbBtns, "Enable both ADB modes", BrandConfig.ACCENT, BrandConfig.BG, () -> {
@@ -347,10 +217,11 @@ final class PulseExtensions {
                 }));
             }, false);
             addActionBtn(adbBtns, "Refresh", MainActivity.RAISED, MainActivity.TEXT, this::onRender, true);
-            adbCard.addView(adbBtns, new LinearLayout.LayoutParams(-1, -2));
+            adbContent.addView(adbBtns, new LinearLayout.LayoutParams(-1, -2));
 
-            // Keep Wi-Fi ON while CarPlay / Android Auto is connected (via local ADB)
-            LinearLayout wifiRow = new LinearLayout(a);
+            // Keep Wi-Fi ON while CarPlay / Android Auto is connected (shown in Launcher-Only mode;
+            // in full mode this already lives in Start-up so we avoid duplicating it)
+            wifiRow = new LinearLayout(a);
             wifiRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
             wlp.topMargin = a.dp(14);
@@ -371,7 +242,9 @@ final class PulseExtensions {
                 toast(on ? "Keep Wi-Fi ON enabled" : "Keep Wi-Fi ON disabled");
             });
             wifiRow.addView(keepWifiToggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
-            adbCard.addView(wifiRow, wlp);
+            adbContent.addView(wifiRow, wlp);
+            LinearLayout adbCard = collapsibleCard("ADB Rescue",
+                    "Restores standard & BYD wireless ADB after reboots (BYD-ADB-Unlock, MIT).", adbContent);
 
             // ---- Card 5: Custom Home Launcher ----
             LinearLayout lnCard = a.card();
@@ -597,30 +470,25 @@ final class PulseExtensions {
             }, true);
             bkCard.addView(bkRow1, new LinearLayout.LayoutParams(-1, -2));
 
-            // ---- Card 7: Uninstall / Dealer Prep ----
-            LinearLayout unCard = a.card();
-            unCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            unCard.addView(a.text("Uninstall " + BrandConfig.APP_NAME + " (Dealer Prep)", 21, MainActivity.TEXT, true));
-            TextView unSub = a.text("Saves a local backup of settings, driver profiles, dock & trips, removes the background helper, and uninstalls the app.",
-                    14, MainActivity.SUB, false);
-            unSub.setPadding(0, a.dp(3), 0, a.dp(12));
-            unCard.addView(unSub);
+            // ---- Card 7: Uninstall / Dealer Prep (collapsible maintenance card) ----
             LinearLayout unRow = new LinearLayout(a);
             addActionBtn(unRow, "Backup & Uninstall " + BrandConfig.APP_NAME, 0xFF7F1D1D, 0xFFFEE2E2,
                     () -> PulseUninstaller.show(a), false);
-            unCard.addView(unRow, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout unCard = collapsibleCard("Uninstall " + BrandConfig.APP_NAME + " (Dealer Prep)",
+                    "Backs up settings, driver profiles, dock & trips, removes the background helper, and uninstalls the app.",
+                    unRow);
 
-            // Group cards into 3 clean sub-tab panes: Controls (3 inner tabs) | Telemetry | System
+            // Group cards into clean sub-tab panes: Controls (2 focused tabs) | Telemetry | General | Tiles & Keys
             LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
             gap.topMargin = a.dp(16);
 
-            // Controls inner tab bar: Comfort & Body | Cabin & Lights | Phone & Smart
+            // Controls inner tab bar: Cabin, Lights & HUD | Automations & Phone
             LinearLayout controlsPane = new LinearLayout(a);
             controlsPane.setOrientation(LinearLayout.VERTICAL);
             LinearLayout ctrlBar = new LinearLayout(a);
             ctrlBar.setOrientation(LinearLayout.HORIZONTAL);
             ctrlBar.setPadding(0, 0, 0, a.dp(12));
-            String[] ctrlLabels = {"Comfort & Body", "Cabin & Lights", "Phone & Smart"};
+            String[] ctrlLabels = {"Cabin, Lights & HUD", "Automations & Phone"};
             for (int i = 0; i < ctrlLabels.length; i++) {
                 final int idx = i;
                 TextView cb = a.text(ctrlLabels[i], 15, MainActivity.TEXT, true);
@@ -635,13 +503,7 @@ final class PulseExtensions {
             }
             controlsPane.addView(ctrlBar, new LinearLayout.LayoutParams(-1, -2));
 
-            // Controls Tab 0: Comfort & Body
-            LinearLayout ctrlComfortPane = new LinearLayout(a);
-            ctrlComfortPane.setOrientation(LinearLayout.VERTICAL);
-            ctrlComfortPane.addView(scenes, new LinearLayout.LayoutParams(-1, -2));
-            ctrlComfortPane.addView(body, gap);
-
-            // Controls Tab 1: Cabin & Lights
+            // Controls Tab 0: Cabin, Lights & HUD
             LinearLayout extrasCard = a.card();
             extrasCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
             extrasCard.addView(a.text("Cabin & Exterior Lights", 21, MainActivity.TEXT, true));
@@ -703,8 +565,8 @@ final class PulseExtensions {
             ambColLbl.setPadding(0, a.dp(12), 0, a.dp(6));
             extrasCard.addView(ambColLbl);
             LinearLayout ambColRow = new LinearLayout(a);
-            final String[] colNames = {"Ice", "Blue", "Cyan", "Green", "Amber", "Red"};
-            final int[] colIdx = {1, 16, 32, 48, 80, 108};
+            final String[] colNames = {"Blue", "Teal", "Green", "Yellow", "Orange", "Red"};
+            final int[] colIdx = {12, 36, 56, 86, 94, 103};
             for (int i = 0; i < colNames.length; i++) {
                 final int ci = colIdx[i];
                 final String cn = colNames[i];
@@ -819,7 +681,7 @@ final class PulseExtensions {
             spRow.addView(btPhoneBtn, btLp);
             phoneSmartCard.addView(spRow, new LinearLayout.LayoutParams(-1, -2));
 
-            moveProjBtn = a.text("Move CarPlay / AA: —", 14, MainActivity.TEXT, true);
+            moveProjBtn = a.text("Wireless AA / CarPlay Follow-Up: —", 14, MainActivity.TEXT, true);
             moveProjBtn.setGravity(Gravity.CENTER);
             moveProjBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
             moveProjBtn.setClickable(true);
@@ -827,11 +689,15 @@ final class PulseExtensions {
                 boolean next = !NagService.isMoveProjection(a);
                 NagService.setMoveProjection(a, next);
                 onRender();
-                toast("Follow phone with Wireless CarPlay / AA -> " + (next ? "ON" : "OFF"));
+                toast("Wireless AA / CarPlay Follow-Up -> " + (next ? "ON" : "OFF"));
             });
             LinearLayout.LayoutParams mpLp = new LinearLayout.LayoutParams(-1, a.dp(44));
             mpLp.topMargin = a.dp(8);
             phoneSmartCard.addView(moveProjBtn, mpLp);
+            TextView mpNote = a.text("Complements Start-up → Phone (handles Android Auto & follow-up after setting off).",
+                    12, MainActivity.SUB, false);
+            mpNote.setPadding(0, a.dp(4), 0, 0);
+            phoneSmartCard.addView(mpNote);
 
             TextView autoLbl = a.eyebrow("SMART CABIN AUTOMATIONS");
             autoLbl.setPadding(0, a.dp(14), 0, a.dp(6));
@@ -1053,9 +919,8 @@ final class PulseExtensions {
             ctrlPhonePane.setOrientation(LinearLayout.VERTICAL);
             ctrlPhonePane.addView(phoneSmartCard, new LinearLayout.LayoutParams(-1, -2));
 
-            ctrlTabPanes[0] = ctrlComfortPane;
-            ctrlTabPanes[1] = ctrlLightsPane;
-            ctrlTabPanes[2] = ctrlPhonePane;
+            ctrlTabPanes[0] = ctrlLightsPane;
+            ctrlTabPanes[1] = ctrlPhonePane;
             for (LinearLayout cPane : ctrlTabPanes) {
                 controlsPane.addView(cPane, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -1065,32 +930,27 @@ final class PulseExtensions {
             telePane.setOrientation(LinearLayout.VERTICAL);
             telePane.addView(tele, new LinearLayout.LayoutParams(-1, -2));
 
-            // ---- Safe "Check Settings" Self-Test Card (Park-only, read-back + auto-restore) ----
-            LinearLayout testCard = a.card();
-            testCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            testCard.addView(a.text("Check Settings (Safe Self-Test)", 21, MainActivity.TEXT, true));
-            TextView testSub = a.text("Park-only diagnostic: tests 8 non-safety settings one at a time, verifies read-back, and restores every original value automatically.",
-                    14, MainActivity.SUB, false);
-            testSub.setPadding(0, a.dp(4), 0, a.dp(12));
-            testCard.addView(testSub);
+            // ---- Safe "Check Settings" Self-Test Card (collapsible maintenance card) ----
             LinearLayout testRow = new LinearLayout(a);
             addActionBtn(testRow, "Run Check Settings Self-Test…", BrandConfig.ACCENT, BrandConfig.BG,
                     this::showSelfTestSheet, false);
-            testCard.addView(testRow, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout testCard = collapsibleCard("Check Settings (Safe Self-Test)",
+                    "Park-only diagnostic: tests 8 non-safety settings one at a time, verifies read-back, and restores every original value automatically.",
+                    testRow);
 
             LinearLayout sysPane = new LinearLayout(a);
             sysPane.setOrientation(LinearLayout.VERTICAL);
             sysPane.addView(lnCard, new LinearLayout.LayoutParams(-1, -2));
             sysPane.addView(bkCard, gap);
-            sysPane.addView(keyCard, gap);
-            sysPane.addView(testCard, gap);
             sysPane.addView(adbCard, gap);
+            sysPane.addView(testCard, gap);
             sysPane.addView(unCard, gap);
 
             LinearLayout tilesPane = new LinearLayout(a);
             tilesPane.setOrientation(LinearLayout.VERTICAL);
             tilesPane.addView(buildHomeTilesCard(false, parkTileBtns), new LinearLayout.LayoutParams(-1, -2));
             tilesPane.addView(buildHomeTilesCard(true, driveTileBtns), gap);
+            tilesPane.addView(keyCard, gap);
 
             subTabPanes[0] = controlsPane;
             subTabPanes[1] = telePane;
@@ -1109,7 +969,7 @@ final class PulseExtensions {
         }
 
         private void selectControlsTab(int idx) {
-            int clamped = Math.max(0, Math.min(2, idx));
+            int clamped = Math.max(0, Math.min(1, idx));
             activeCtrlTab = clamped;
             for (int i = 0; i < ctrlTabBtns.length; i++) {
                 if (ctrlTabBtns[i] != null) MainActivity.paintPick(ctrlTabBtns[i], i == clamped);
@@ -1118,11 +978,38 @@ final class PulseExtensions {
             if (scroller != null) scroller.scrollTo(0, 0);
         }
 
+        private LinearLayout collapsibleCard(String title, String subtitle, final View content) {
+            LinearLayout card = a.card();
+            card.setPadding(a.dp(22), a.dp(16), a.dp(22), a.dp(16));
+            LinearLayout head = new LinearLayout(a);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.setClickable(true);
+            LinearLayout titles = new LinearLayout(a);
+            titles.setOrientation(LinearLayout.VERTICAL);
+            titles.addView(a.text(title, 20, MainActivity.TEXT, true));
+            titles.addView(a.text(subtitle, 13, MainActivity.SUB, false));
+            head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+            final TextView chev = a.text("\u25B8", 22, MainActivity.SUB, true);
+            chev.setPadding(a.dp(12), 0, 0, 0);
+            head.addView(chev, new LinearLayout.LayoutParams(-2, -2));
+            card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+            clp.topMargin = a.dp(12);
+            content.setVisibility(View.GONE);
+            card.addView(content, clp);
+            head.setOnClickListener(v -> {
+                boolean open = content.getVisibility() != View.VISIBLE;
+                content.setVisibility(open ? View.VISIBLE : View.GONE);
+                chev.setText(open ? "\u25BE" : "\u25B8");
+            });
+            return card;
+        }
+
         @Override
         public void selectSubTab(int idx) {
             int clamped = Math.max(0, Math.min(3, idx));
             activeSubTab = clamped;
-            String[] titles = {"Controls", "Telemetry", "System", "Home Tiles"};
+            String[] titles = {"Controls", "Telemetry", "General", "Tiles & Keys"};
             if (pageTitle != null) pageTitle.setText(titles[clamped]);
             for (int i = 0; i < subTabBtns.length; i++) {
                 if (subTabBtns[i] != null) MainActivity.paintPick(subTabBtns[i], i == clamped);
@@ -1306,23 +1193,11 @@ final class PulseExtensions {
 
         @Override
         public void onRender() {
-            int gear = NagService.pulseGear;
-            if (gear < 0 && NagService.pulseTelemetry != null) gear = NagService.pulseTelemetry.gear;
-            float speed = NagService.live != null ? NagService.live.speed : Float.NaN;
-            boolean parkOk = PulseFeatures.parkControlsEnabled(gear, speed);
-            setRowEnabled(tgRow, parkOk);
-            setRowEnabled(winRow, parkOk);
-
-            int regenPick = NagService.pulseRegenPick(a);
-            for (int i = 0; i < regenSegs.length; i++) {
-                MainActivity.paintPick(regenSegs[i], i == regenPick);
-            }
-            int dmPick = NagService.pulseDriveModePick(a);
-            for (int i = 0; i < dmSegs.length; i++) {
-                MainActivity.paintPick(dmSegs[i], i == dmPick);
-            }
             AdbRescue.Status st = AdbRescue.inspect(a);
             adbToggle.setOn(AdbRescue.isEnabled(a), false);
+            if (wifiRow != null) {
+                wifiRow.setVisibility(NagService.isLauncherOnly(a) ? View.VISIBLE : View.GONE);
+            }
             if (keepWifiToggle != null) keepWifiToggle.setOn(AdbRescue.isKeepWifiEnabled(a), false);
             homeKeepToggle.setOn(LauncherStore.isKeepDefaultHome(a), false);
             if (keyToggle != null) {
@@ -1358,7 +1233,7 @@ final class PulseExtensions {
             }
             if (moveProjBtn != null) {
                 boolean on = NagService.isMoveProjection(a);
-                moveProjBtn.setText("Move CarPlay / AA: " + (on ? "ON" : "OFF"));
+                moveProjBtn.setText("Wireless AA / CarPlay Follow-Up: " + (on ? "ON" : "OFF"));
                 MainActivity.paintPick(moveProjBtn, on);
             }
             if (pm25AutoBtn != null) {
