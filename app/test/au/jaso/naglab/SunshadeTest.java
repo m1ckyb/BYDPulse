@@ -70,6 +70,16 @@ public final class SunshadeTest {
         eq(Sunshade.nowLine(Sunshade.COOL, 24f, 20),
                 "It's 24°C outside (20°C or warmer), so the sunshade stays closed.");
 
+        // Driver switch sunshade decisions (byd-nag-killer#98)
+        eq(Sunshade.onDriverSwitch(Sunshade.OFF, 100, 20, Sunshade.OPEN, 18f, 100), Sunshade.SWITCH_CLOSE);
+        eq(Sunshade.onDriverSwitch(Sunshade.OFF, 100, 20, Sunshade.OPEN, 18f, 0), Sunshade.SWITCH_NONE);
+        eq(Sunshade.onDriverSwitch(Sunshade.OFF, 100, 20, Sunshade.OFF, 18f, 50), Sunshade.SWITCH_NONE);
+        eq(Sunshade.onDriverSwitch(Sunshade.OPEN, 100, 20, Sunshade.OFF, 25f, 0), 100);
+        eq(Sunshade.onDriverSwitch(Sunshade.OPEN, 50, 20, Sunshade.OPEN, 25f, 100), 50);
+        eq(Sunshade.onDriverSwitch(Sunshade.OPEN, 50, 20, Sunshade.OPEN, 25f, 52), Sunshade.SWITCH_NONE);
+        eq(Sunshade.onDriverSwitch(Sunshade.COOL, 100, 20, Sunshade.OPEN, 26f, 100), Sunshade.SWITCH_CLOSE);
+        eq(Sunshade.onDriverSwitch(Sunshade.COOL, 100, 20, Sunshade.OPEN, Float.NaN, 100), Sunshade.SWITCH_NONE);
+
         if (fails > 0) {
             System.out.println("SunshadeTest: " + fails + " FAILED");
             System.exit(1);

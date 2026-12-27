@@ -64,7 +64,7 @@ final class PulseExtensions {
         private final LinearLayout keyBindingsBox;
         private final LinearLayout wifiRow;
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
-        private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn;
+        private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn, avgSpeedBtn, avgSpeedDemoBtn, avgSpeedGrantBtn, avgSpeedStatusView;
         private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
         private TextView hudAutoBtn, hudAutoRangeVal;
         private final TextView[] ambAreaBtns = new TextView[3];
@@ -742,6 +742,67 @@ final class PulseExtensions {
             crLp.topMargin = a.dp(8);
             phoneSmartCard.addView(cabinRefreshBtn, crLp);
 
+            TextView asLbl = a.eyebrow("AVERAGE SPEED ZONES (NSW, ACT & VIC)");
+            asLbl.setPadding(0, a.dp(14), 0, a.dp(6));
+            phoneSmartCard.addView(asLbl);
+            LinearLayout asRow = new LinearLayout(a);
+            avgSpeedBtn = a.text("Avg Speed Tracker: —", 14, MainActivity.TEXT, true);
+            avgSpeedBtn.setGravity(Gravity.CENTER);
+            avgSpeedBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            avgSpeedBtn.setClickable(true);
+            avgSpeedBtn.setOnClickListener(v -> {
+                boolean next = !NagService.isAvgSpeedEnabled(a);
+                NagService.setAvgSpeedEnabled(a, next);
+                if (next && !NagService.hasAvgSpeedGpsPermission(a)) {
+                    NagService.pulseGrantLocationViaAdb(a);
+                    a.requestPermissions(new String[]{
+                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                            android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                    }, 901);
+                }
+                onRender();
+                toast("Average Speed Tracker → " + (next ? "ON" : "OFF"));
+            });
+            asRow.addView(avgSpeedBtn, new LinearLayout.LayoutParams(0, a.dp(46), 1.4f));
+
+            avgSpeedDemoBtn = a.text("Test Overlay", 14, BrandConfig.ACCENT, true);
+            avgSpeedDemoBtn.setGravity(Gravity.CENTER);
+            avgSpeedDemoBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(10)));
+            avgSpeedDemoBtn.setClickable(true);
+            avgSpeedDemoBtn.setOnClickListener(v -> {
+                NagService.pulseToggleAvgSpeedDemo(a);
+                onRender();
+            });
+            LinearLayout.LayoutParams asdLp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
+            asdLp.leftMargin = a.dp(8);
+            asRow.addView(avgSpeedDemoBtn, asdLp);
+            phoneSmartCard.addView(asRow, new LinearLayout.LayoutParams(-1, -2));
+
+            avgSpeedGrantBtn = a.text("Grant GPS Permission", 13, BrandConfig.BG, true);
+            avgSpeedGrantBtn.setGravity(Gravity.CENTER);
+            avgSpeedGrantBtn.setBackground(MainActivity.round(BrandConfig.ORANGE, a.dp(10)));
+            avgSpeedGrantBtn.setClickable(true);
+            avgSpeedGrantBtn.setOnClickListener(v -> {
+                NagService.pulseGrantLocationViaAdb(a);
+                a.requestPermissions(new String[]{
+                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                }, 901);
+                toast("Requesting GPS permission…");
+            });
+            LinearLayout.LayoutParams asgLp = new LinearLayout.LayoutParams(-1, a.dp(42));
+            asgLp.topMargin = a.dp(8);
+            phoneSmartCard.addView(avgSpeedGrantBtn, asgLp);
+
+            avgSpeedStatusView = a.text("GPS: —", 12, BrandConfig.ACCENT, false);
+            avgSpeedStatusView.setPadding(0, a.dp(6), 0, 0);
+            phoneSmartCard.addView(avgSpeedStatusView);
+
+            TextView asNote = a.text("37 corridors / 73 directional zones (NSW, ACT & VIC + Sydney tunnels). Uses GPS + native car speed/odometer inside tunnels.",
+                    12, MainActivity.SUB, false);
+            asNote.setPadding(0, a.dp(2), 0, 0);
+            phoneSmartCard.addView(asNote);
+
             // HUD Controls + Automatic HUD Brightness card (Controls -> Cabin & Lights)
             LinearLayout hudCard = a.card();
             hudCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
@@ -1251,6 +1312,21 @@ final class PulseExtensions {
                 int sec = NagService.cabinSmart.cabinRefreshRemainingSec(android.os.SystemClock.elapsedRealtime());
                 cabinRefreshBtn.setText(on ? ("Cabin Refresh ACTIVE (" + sec + "s) — Tap to Restore")
                         : "Cabin Refresh / Rapid Defog (2 min)");
+            }
+            if (avgSpeedBtn != null) {
+                boolean on = NagService.isAvgSpeedEnabled(a);
+                avgSpeedBtn.setText("Avg Speed: " + (on ? "ON" : "OFF"));
+                MainActivity.paintPick(avgSpeedBtn, on);
+            }
+            if (avgSpeedDemoBtn != null) {
+                boolean demo = NagService.avgSpeedSnap != null && NagService.avgSpeedSnap.simulated;
+                avgSpeedDemoBtn.setText(demo ? "Stop Demo" : "Test Overlay");
+            }
+            if (avgSpeedGrantBtn != null) {
+                avgSpeedGrantBtn.setVisibility(NagService.hasAvgSpeedGpsPermission(a) ? View.GONE : View.VISIBLE);
+            }
+            if (avgSpeedStatusView != null) {
+                avgSpeedStatusView.setText(NagService.avgSpeedStatusLine(a));
             }
             if (hudPowerBtn != null) {
                 hudPowerBtn.setText("HUD: " + (t.hudState == 1 ? "ON" : t.hudState == 0 ? "OFF" : "—"));

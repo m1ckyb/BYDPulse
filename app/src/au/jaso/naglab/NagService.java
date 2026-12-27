@@ -418,6 +418,10 @@ public class NagService extends Service implements DmsClient.Listener {
 
     /** The car's reading needs a moment to catch up with a write (brake feel: 1.5 s). */
     private static final long PAGE_READ_BACK_MS = 900L;
+    /** A HUD switched on or off at a driver switch is read back after this (it reads the old state at once). */
+    private static final long HUD_POWER_READ_MS = 1500L;
+    /** The blind takes ~12 s end to end (car test 27 Dec: 0 -> 34% in 4 s), so a switch reads it after this. */
+    static final long SUNSHADE_READ_MS = 15_000L;
 
     private static void answer(final Answer cb, final int r) {
         new Handler(Looper.getMainLooper()).post(() -> cb.got(r));
@@ -434,12 +438,18 @@ public class NagService extends Service implements DmsClient.Listener {
      *  so they wait here instead of in a driver's copy. Handler thread. */
     private int sharedTemp;
     private int[] sharedHud;
+    private int sharedHudPower;
 
     private void sharedTick() {
         if (sharedTemp > 0 && DriverPage.tempNow(adas.acStateRaw(), coolAt != 0) == DriverPage.NOW) {
             Log.w(TAG, "temp: shared " + sharedTemp + " C (A/C on now)");
             adas.setTempDriver(sharedTemp);
             sharedTemp = 0;
+        }
+        if (sharedHudPower > 0 && DriverPage.hudNow(adas.speed()) == DriverPage.NOW) {
+            Log.w(TAG, "hud: shared power " + sharedHudPower + " (standing still now)");
+            adas.setHudPower(sharedHudPower);
+            sharedHudPower = 0;
         }
         if (sharedHud != null && DriverPage.hudNow(adas.speed()) == DriverPage.NOW) {
             Log.w(TAG, "hud: shared " + sharedHud[0] + "/" + sharedHud[1] + " (standing still now)");
@@ -604,10 +614,53 @@ public class NagService extends Service implements DmsClient.Listener {
         });
     }
 
+    /** Driver n's HUD power (DriverKeys.HUD_POWER_ON / HUD_POWER_OFF) from their page (#100).
+     *  Changes only while standing still, like height and brightness. */
+    static void driverHudPower(Context c, final int n, final int power, final Answer cb) {
+        final Context app = c.getApplicationContext();
+        if (!DriverKeys.hudPowerOk(power)) return;
+        final boolean follow = Drivers.two(app) && Drivers.hudSync(app);
+        if (DriverPage.route(follow, n, Drivers.current(app)) == DriverPage.KEEP) {
+            Drivers.saveHudPower(app, n, power);
+            answer(cb, DriverPage.KEPT);
+            return;
+        }
+        final NagService s = self;
+        if (s == null || s.h == null) {
+            answer(cb, DriverPage.NO_CAR);
+            return;
+        }
+        s.h.post(() -> {
+            if (s.adas == null || !s.adas.isReady()) {
+                answer(cb, DriverPage.NO_CAR);
+                return;
+            }
+            int when = DriverPage.hudNow(s.adas.speed());
+            if (when != DriverPage.NOW) {
+                if (follow) {
+                    Drivers.saveHudPower(app, n, power);
+                    s.pendingHud = true;
+                } else {
+                    s.sharedHudPower = power;
+                }
+                answer(cb, when);
+                return;
+            }
+            s.adas.setHudPower(power);
+            s.h.postDelayed(() -> {
+                int read = s.adas.hudPower();
+                int r = DriverPage.hudPowerVerdict(power, read);
+                if (r == DriverPage.TOOK && follow) Drivers.saveHudPower(app, n, power);
+                pageEvent(app, "hud_power", n, String.valueOf(power), String.valueOf(read), r);
+                answer(cb, r);
+            }, HUD_POWER_READ_MS);
+        });
+    }
+
     /** What the car has now, for the driver page. Each field as the car gave it: the page
      *  decides what counts as a reading (DriverPage). */
     static final class CarNow {
-        int colour, bright, temp;
+        int colour, bright, temp, hudPower;
         int[] hud;
     }
 
@@ -634,6 +687,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 now.bright = s.adas.ambientBrightness();
                 now.temp = s.adas.setTempMain();
                 now.hud = s.adas.hud();
+                now.hudPower = s.adas.hudPower();
                 int n = Drivers.current(app);
                 if (Drivers.two(app)) {
                     if (Drivers.ambientSync(app)) {
@@ -641,7 +695,10 @@ public class NagService extends Service implements DmsClient.Listener {
                         Drivers.saveAmbientBright(app, n, now.bright);
                     }
                     if (Drivers.tempSync(app) && s.coolAt == 0 && !s.pendingTemp) Drivers.saveTemp(app, n, now.temp);
-                    if (Drivers.hudSync(app) && !s.pendingHud) Drivers.saveHud(app, n, now.hud);
+                    if (Drivers.hudSync(app) && !s.pendingHud) {
+                        Drivers.saveHud(app, n, now.hud);
+                        Drivers.saveHudPower(app, n, now.hudPower);
+                    }
                 }
             }
             final CarNow got = now;
@@ -693,6 +750,9 @@ public class NagService extends Service implements DmsClient.Listener {
                 Object last = Drivers.settings(this, 3 - n).get(KEY_SEAT_DRIVER);
                 boolean lastRan = last instanceof Integer && (Integer) last != Seats.OFF;
                 if (seatPick(this, true) != Seats.OFF || lastRan) applySeat(true, "driver switch");
+                Object prevShade = Drivers.settings(this, 3 - n).get(KEY_SUNSHADE);
+                int prevShadeMode = prevShade instanceof Integer ? (Integer) prevShade : Sunshade.OFF;
+                applySunshadeOnSwitch(prevShadeMode, n);
                 if (saved) now = seatToPosition(n, "driver switch");
                 pendingPhone = phoneToDriver(n, "driver switch") ? 0 : n;
                 pendingDrive = !applyDriveInPark("driver " + n);
@@ -729,7 +789,10 @@ public class NagService extends Service implements DmsClient.Listener {
                 if (Drivers.hudSync(this)) {
                     // The HUD as it is now is the last driver's, unless their own never got
                     // there (still waiting): then it's someone else's and isn't kept for them.
-                    if (!pendingHud) Drivers.saveHud(this, 3 - n, adas.hud());
+                    if (!pendingHud) {
+                        Drivers.saveHud(this, 3 - n, adas.hud());
+                        Drivers.saveHudPower(this, 3 - n, adas.hudPower());
+                    }
                     pendingHud = !applyHud("driver " + n);
                 }
                 String drvMac = pulseDriverPhoneMac(this, n);
@@ -753,6 +816,52 @@ public class NagService extends Service implements DmsClient.Listener {
                 if (drivers != null) drivers.switched(n, moved, !moved);
             });
         });
+    }
+
+    /**
+     * Handler thread. Apply the new driver's sunshade preference on profile switch (#98), strictly
+     * gated on Park + stationary ({@link Seats#mayMove}) with read-back logging.
+     */
+    private void applySunshadeOnSwitch(int prevMode, int driverNum) {
+        if (!sunshadeFitted(this)) return;
+        int gear = adas.gear();
+        float spd = adas.speed();
+        if (!Seats.mayMove(gear, spd)) {
+            Log.w(TAG, "sunshade: driver " + driverNum + " switch skipped (not in Park: gear=" + gear + " spd=" + spd + ")");
+            return;
+        }
+        int newMode = sunshadePick(this);
+        int newPct = sunshadePercent(this);
+        int newBelow = sunshadeBelow(this);
+        float t = adas.outsideTemp();
+        if (!Float.isNaN(t)) outsideTemp = t;
+        int nowPct = adas.sunshadePercent();
+        int action = Sunshade.onDriverSwitch(newMode, newPct, newBelow, prevMode, outsideTemp, nowPct);
+        if (action == Sunshade.SWITCH_NONE) return;
+        final String label;
+        final int reply;
+        if (action == Sunshade.SWITCH_CLOSE) {
+            reply = adas.closeSunshade();
+            label = "closed (0%)";
+        } else {
+            reply = adas.openSunshade(action);
+            label = "to " + action + "%";
+        }
+        Log.w(TAG, "sunshade: driver " + driverNum + " switch -> " + label + " (was " + nowPct + "%, reply " + reply + ")");
+        if (reply != Integer.MIN_VALUE) {
+            busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + SUNSHADE_READ_MS + 2_000);
+            final int want = action;
+            h.postDelayed(() -> {
+                if (adas != null && adas.isReady()) {
+                    int rb = adas.sunshadePercent();
+                    Log.w(TAG, "sunshade: driver " + driverNum + " read-back=" + rb + "% (wanted " + want + "%)");
+                    event(NagService.this, "sunshade for driver " + driverNum + " (driver switch): "
+                            + (want == Sunshade.SWITCH_CLOSE ? "closed" : "opened to " + want + "%")
+                            + (rb < 0 ? ", the car didn't say where it is"
+                            : Math.abs(rb - want) <= 3 ? ", reads " + rb + "%" : ", still reads " + rb + "%"));
+                }
+            }, SUNSHADE_READ_MS);
+        }
     }
 
     /** #50: a phone change for driver n is waiting for Park (0 = none). */
@@ -1032,6 +1141,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 || p.getInt(KEY_HOT_MASK, 0) != 0
                 || AdbRescue.isKeepWifiEnabled(c)
                 || SteeringKeys.isEnabled(c)
+                || isAvgSpeedEnabled(c)
+                || avgSpeedTracker.isActive()
                 || keepWifiOn(c) || !startupWifiSsid(c).isEmpty() || tripsOn(c) || openOn(c) || Drivers.two(c)
                 || p.getBoolean(KEY_LIVE_DASH, false) || p.getBoolean(KEY_LIVE_MINI, false)
                 || ShareClient.dailyOn(c) || D50fKeep.on(c)
@@ -1815,6 +1926,8 @@ public class NagService extends Service implements DmsClient.Listener {
         ensureTripsImported(this);
         if (AdbRescue.isEnabled(this)) AdbRescue.enableBoth(this, "service");
         if (SteeringKeys.isEnabled(this)) SteeringKeys.start(this);
+        avgSpeedOverlay = new AvgSpeedOverlay(this, () -> pulseDismissAvgSpeed(this));
+        startAvgSpeedTracking();
         running = true;
         self = this;
         fastUntil = SystemClock.elapsedRealtime() + FAST_WINDOW_MS;
@@ -3805,15 +3918,28 @@ public class NagService extends Service implements DmsClient.Listener {
      *  start doesn't set the HUD by itself. Handler thread. */
     private boolean pendingHud;
 
-    /** The current driver's HUD height and brightness, only while standing still (the picture
+    /** The current driver's HUD on/off, height and brightness, only while standing still (the picture
      *  in front of the driver doesn't jump while driving). False = not now. */
     private boolean applyHud(String why) {
         if (!Drivers.hudSync(this) || !Drivers.two(this)) return true;
-        int[] want = Drivers.hud(this, Drivers.current(this));
-        if (want == null) return true;   // never kept: the HUD stays as it is
+        int cur = Drivers.current(this);
+        int wantPower = Drivers.hudPower(this, cur);
+        int[] want = Drivers.hud(this, cur);
+        if (want == null && wantPower == 0) return true;   // never kept: the HUD stays as it is
         if (!adas.isReady() || DriverPage.hudNow(adas.speed()) != DriverPage.NOW) return false;
-        Log.w(TAG, "hud: driver " + Drivers.current(this) + "'s (" + why + ")");
-        adas.setHud(want[0], want[1]);
+        Log.w(TAG, "hud: driver " + cur + "'s (" + why + ")");
+        if (wantPower != 0) {
+            adas.setHudPower(wantPower);
+            final int sent = wantPower;
+            final int who = cur;
+            h.postDelayed(() -> {
+                if (adas == null || !adas.isReady()) return;
+                int read = adas.hudPower();
+                Log.w(TAG, "hud: driver " + who + "'s power " + sent + ", reads " + read + " after " + HUD_POWER_READ_MS + " ms");
+            }, HUD_POWER_READ_MS);
+            if (wantPower == DriverKeys.HUD_POWER_OFF) return true;
+        }
+        if (want != null) adas.setHud(want[0], want[1]);
         return true;
     }
 
@@ -3858,8 +3984,10 @@ public class NagService extends Service implements DmsClient.Listener {
         s.h.post(() -> {
             if (s.adas == null || !s.adas.isReady()) return;
             int[] now = s.adas.hud();
+            int pwr = s.adas.hudPower();
             Drivers.saveHud(app, Drivers.current(app), now);
-            Log.w(TAG, "hud: following the driver, driver " + Drivers.current(app) + " keeps " + now[0] + "/" + now[1]);
+            Drivers.saveHudPower(app, Drivers.current(app), pwr);
+            Log.w(TAG, "hud: following the driver, driver " + Drivers.current(app) + " keeps " + now[0] + "/" + now[1] + " power=" + pwr);
         });
     }
 
@@ -4865,6 +4993,205 @@ public class NagService extends Service implements DmsClient.Listener {
     // ---- Smart Cabin & Driving Helpers (Auto-Recirc PM2.5, TPMS Alert, Arrival Summary, Headlight Dim, Auto HUD, Cabin Refresh) ----
     static final CabinSmart cabinSmart = new CabinSmart();
     static final HudAuto hudAuto = new HudAuto();
+    static final AvgSpeedTracker avgSpeedTracker = new AvgSpeedTracker();
+    static volatile AvgSpeedTracker.Snapshot avgSpeedSnap = AvgSpeedTracker.Snapshot.INACTIVE;
+    private static final String KEY_AVG_SPEED = "pulse_avg_speed_enabled";
+    private AvgSpeedOverlay avgSpeedOverlay;
+    private android.location.LocationManager avgLocMgr;
+    private android.location.LocationListener avgLocListener;
+    private volatile long avgLastGpsMs;
+    private volatile double avgLastLat, avgLastLon, avgLastBearing;
+    private volatile double avgLastGpsSpeedKmh = Double.NaN;
+    private volatile boolean avgLastHasBearing;
+    private volatile boolean avgGpsGrantTried;
+
+    static boolean hasAvgSpeedGpsPermission(Context c) {
+        return c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Silently grant ACCESS_FINE_LOCATION (+ background) via local ADB if trusted (offerKey=false). */
+    static void pulseGrantLocationViaAdb(Context c) {
+        final Context app = c.getApplicationContext();
+        final String pkg = app.getPackageName();
+        new Thread(() -> {
+            AdbLocal adb = null;
+            try {
+                adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app),
+                        "naglab@sealion7", 3000, false, 8_000, null);
+                adb.shell("pm grant " + pkg + " android.permission.ACCESS_FINE_LOCATION");
+                adb.shell("pm grant " + pkg + " android.permission.ACCESS_BACKGROUND_LOCATION");
+                Log.w(TAG, "avg-speed: granted location permissions via local ADB");
+            } catch (Throwable t) {
+                Log.w(TAG, "avg-speed: local ADB location grant skipped: " + t.getMessage());
+            } finally {
+                if (adb != null) try { adb.close(); } catch (Throwable ignored) {}
+            }
+        }, "AvgSpeedAdbGrant").start();
+    }
+
+    static String avgSpeedStatusLine(Context c) {
+        if (!hasAvgSpeedGpsPermission(c)) {
+            return "GPS: Permission denied — tap Grant GPS (or grant Location in Android Settings)";
+        }
+        NagService s = self;
+        long lastMs = s != null ? s.avgLastGpsMs : 0L;
+        if (lastMs <= 0L) {
+            return "GPS: Granted · Waiting for satellite fix…";
+        }
+        long ageSec = Math.max(0L, (SystemClock.elapsedRealtime() - lastMs) / 1000L);
+        double lat = s.avgLastLat, lon = s.avgLastLon;
+        double gspd = s.avgLastGpsSpeedKmh;
+        String spdTxt = (!Double.isNaN(gspd) && ageSec < 15L)
+                ? (", " + Math.round(gspd) + " km/h") : "";
+        return "GPS: OK (" + ageSec + "s ago" + spdTxt + ") · Nearest: " + AvgSpeedZones.nearestSummary(lat, lon);
+    }
+
+    static boolean isAvgSpeedEnabled(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_AVG_SPEED, true);
+    }
+
+    static void setAvgSpeedEnabled(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_AVG_SPEED, on).apply();
+        if (!on) {
+            avgSpeedTracker.dismiss(SystemClock.elapsedRealtime());
+            avgSpeedSnap = AvgSpeedTracker.Snapshot.INACTIVE;
+            NagService s = self;
+            if (s != null && s.avgSpeedOverlay != null) s.mainH.post(s.avgSpeedOverlay::hide);
+        } else {
+            sync(c);
+        }
+    }
+
+    static void pulseToggleAvgSpeedDemo(Context c) {
+        long now = SystemClock.elapsedRealtime();
+        if (avgSpeedTracker.isDemo()) {
+            avgSpeedTracker.dismiss(now);
+            avgSpeedSnap = AvgSpeedTracker.Snapshot.INACTIVE;
+        } else {
+            avgSpeedSnap = avgSpeedTracker.startDemo(now);
+            sync(c);
+        }
+        NagService s = self;
+        if (s != null && s.avgSpeedOverlay != null) {
+            final AvgSpeedTracker.Snapshot snap = avgSpeedSnap;
+            s.mainH.post(() -> s.avgSpeedOverlay.render(snap));
+        }
+    }
+
+    static void pulseDismissAvgSpeed(Context c) {
+        avgSpeedTracker.dismiss(SystemClock.elapsedRealtime());
+        avgSpeedSnap = AvgSpeedTracker.Snapshot.INACTIVE;
+        NagService s = self;
+        if (s != null && s.avgSpeedOverlay != null) s.mainH.post(s.avgSpeedOverlay::hide);
+    }
+
+    private final Runnable avgSpeedLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            long now = SystemClock.elapsedRealtime();
+            boolean en = isAvgSpeedEnabled(NagService.this);
+            if (en && avgLocListener == null) {
+                ensureAvgSpeedGpsListener();
+            }
+            boolean hasGps = avgLastGpsMs > 0 && (now - avgLastGpsMs) < 15_000L;
+            Trips.Reading r = live;
+            double carSpd = (r != null && !Float.isNaN(r.speed)) ? r.speed : Double.NaN;
+            // When actively tracking inside a zone (e.g. tunnel with no GPS), read fresh native speed every 1 s
+            if (avgSpeedTracker.isActive() && !avgSpeedTracker.isDemo() && adas != null && adas.isReady()) {
+                try {
+                    float fresh = adas.speed();
+                    if (!Float.isNaN(fresh) && fresh >= 0f) carSpd = fresh;
+                } catch (Throwable ignored) {}
+            }
+            double gpsSpd = hasGps ? avgLastGpsSpeedKmh : Double.NaN;
+            double spd;
+            if (!Double.isNaN(carSpd) && !Double.isNaN(gpsSpd)) {
+                spd = Math.max(carSpd, gpsSpd);
+            } else if (!Double.isNaN(gpsSpd)) {
+                spd = gpsSpd;
+            } else {
+                spd = carSpd;
+            }
+            double odo = (r != null && !Float.isNaN(r.odo)) ? r.odo : Double.NaN;
+            boolean wasActive = avgSpeedTracker.isActive();
+            final AvgSpeedTracker.Snapshot snap = avgSpeedTracker.tick(
+                    now, en, spd, odo, hasGps, avgLastLat, avgLastLon, avgLastHasBearing, avgLastBearing);
+            if (!wasActive && snap.active && !snap.simulated) {
+                Log.w(TAG, "avg-speed: ENTER " + snap.label + " (limit=" + snap.limitKmh + ", spd=" + Math.round(spd) + ")");
+            } else if (wasActive && !snap.active) {
+                Log.w(TAG, "avg-speed: EXIT");
+            }
+            avgSpeedSnap = snap;
+            if (avgSpeedOverlay != null) {
+                mainH.post(() -> {
+                    if (avgSpeedOverlay != null) avgSpeedOverlay.render(snap);
+                });
+            }
+            h.postDelayed(this, 1000L);
+        }
+    };
+
+    private void ensureAvgSpeedGpsListener() {
+        try {
+            if (!hasAvgSpeedGpsPermission(this)) {
+                if (!avgGpsGrantTried) {
+                    avgGpsGrantTried = true;
+                    pulseGrantLocationViaAdb(this);
+                }
+                return;
+            }
+            if (avgLocListener != null) return;
+            avgLocMgr = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            if (avgLocMgr == null) return;
+            avgLocListener = new android.location.LocationListener() {
+                @Override public void onLocationChanged(android.location.Location loc) {
+                    if (loc == null) return;
+                    avgLastLat = loc.getLatitude();
+                    avgLastLon = loc.getLongitude();
+                    avgLastHasBearing = loc.hasBearing();
+                    avgLastBearing = loc.hasBearing() ? loc.getBearing() : 0.0;
+                    avgLastGpsSpeedKmh = loc.hasSpeed() ? (loc.getSpeed() * 3.6) : Double.NaN;
+                    avgLastGpsMs = SystemClock.elapsedRealtime();
+                }
+                @Override public void onStatusChanged(String p, int st, android.os.Bundle e) {}
+                @Override public void onProviderEnabled(String p) {}
+                @Override public void onProviderDisabled(String p) {}
+            };
+            String provider = avgLocMgr.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
+                    ? android.location.LocationManager.GPS_PROVIDER
+                    : android.location.LocationManager.PASSIVE_PROVIDER;
+            avgLocMgr.requestLocationUpdates(provider, 1000L, 0f, avgLocListener, Looper.getMainLooper());
+            try {
+                android.location.Location last = avgLocMgr.getLastKnownLocation(provider);
+                if (last != null && (System.currentTimeMillis() - last.getTime()) < 30_000L) {
+                    avgLocListener.onLocationChanged(last);
+                }
+            } catch (Throwable ignored) {}
+            Log.w(TAG, "avg-speed: GPS listener started (" + provider + ")");
+        } catch (Throwable t) {
+            Log.w(TAG, "avg-speed GPS listener unavailable: " + t.getMessage());
+            avgLocListener = null;
+        }
+    }
+
+    private void startAvgSpeedTracking() {
+        ensureAvgSpeedGpsListener();
+        h.removeCallbacks(avgSpeedLoop);
+        h.postDelayed(avgSpeedLoop, 1000L);
+    }
+
+    private void stopAvgSpeedTracking() {
+        try {
+            if (avgLocMgr != null && avgLocListener != null) avgLocMgr.removeUpdates(avgLocListener);
+        } catch (Throwable ignored) {
+        }
+        avgLocListener = null;
+        if (avgSpeedOverlay != null) {
+            try { avgSpeedOverlay.hide(); } catch (Throwable ignored) {}
+        }
+    }
     static volatile float pulseLastLux = Float.NaN;
     static volatile String pulseTpmsAlertBanner;
     static volatile long pulseTpmsAlertUntilMs;
@@ -6311,6 +6638,7 @@ public class NagService extends Service implements DmsClient.Listener {
         quick.hide();
         if (drivers != null) drivers.hide();
         if (chip != null) chip.hide();
+        stopAvgSpeedTracking();
         try {
             unregisterReceiver(wake);
             unregisterReceiver(panelRx);

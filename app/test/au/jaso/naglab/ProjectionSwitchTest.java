@@ -32,11 +32,28 @@ public final class ProjectionSwitchTest {
 
         // Follow phone that comes online late (e.g. after setting off)
         FakeEnv late = new FakeEnv(Arrays.asList(p1, p3Offline), p1.mac);
-        late.bringOnlineAtStep = 2;
+        late.bringOnlineAtStep = 1;
         late.onlineTarget = new ProjectionSwitch.Phone("d3", p3Offline.mac, true, true, true);
         ProjectionSwitch.Result rLate = ProjectionSwitch.follow(late, p3Offline.mac, true);
         eq(rLate.outcome, ProjectionSwitch.Outcome.ARRIVED);
         eq(late.connectCalls, 1);
+
+        // v1.0.5: offline wireless-CarPlay phone while p1 holds CarPlay -> asks anyway after 10 s and succeeds
+        FakeEnv awayOk = new FakeEnv(Arrays.asList(p1, p3Offline), p1.mac);
+        ProjectionSwitch.Result rAwayOk = ProjectionSwitch.follow(awayOk, p3Offline.mac, true);
+        eq(rAwayOk.outcome, ProjectionSwitch.Outcome.ARRIVED);
+        eq(awayOk.letGoCalls, 1);
+        eq(awayOk.connectCalls, 1);
+        eq(awayOk.activeMac, p3Offline.mac);
+
+        // v1.0.5: offline wireless-CarPlay phone NOT in the car -> asks once after 10 s, times out, gives CarPlay back to p1
+        FakeEnv awayMiss = new FakeEnv(Arrays.asList(p1, p3Offline), p1.mac);
+        awayMiss.refuseArrivalForMac = p3Offline.mac;
+        ProjectionSwitch.Result rAwayMiss = ProjectionSwitch.follow(awayMiss, p3Offline.mac, true);
+        eq(rAwayMiss.outcome, ProjectionSwitch.Outcome.DID_NOT_ARRIVE);
+        eq(awayMiss.letGoCalls, 1);
+        eq(awayMiss.connectCalls, 2); // 1 attempt for p3 + 1 give-back to p1
+        eq(awayMiss.activeMac, p1.mac);
 
         // Follow superseded by newer driver switch -> STOPPED immediately
         FakeEnv cancelled = new FakeEnv(Arrays.asList(p1, p3Offline), p1.mac);
@@ -63,6 +80,7 @@ public final class ProjectionSwitchTest {
         String activeMac;
         int letGoCalls, connectCalls, sleeps;
         int bringOnlineAtStep = -1, cancelAfterSleeps = -1;
+        String refuseArrivalForMac;
         ProjectionSwitch.Phone onlineTarget;
         long now = 10_000;
         final List<String> logs = new ArrayList<>();
@@ -76,7 +94,11 @@ public final class ProjectionSwitchTest {
         @Override public boolean activeKnown() { return true; }
         @Override public String activeMac() { return activeMac; }
         @Override public boolean letGo(ProjectionSwitch.Phone p) { letGoCalls++; activeMac = null; return true; }
-        @Override public boolean connect(ProjectionSwitch.Phone p) { connectCalls++; activeMac = p.mac; return true; }
+        @Override public boolean connect(ProjectionSwitch.Phone p) {
+            connectCalls++;
+            if (refuseArrivalForMac == null || !p.is(refuseArrivalForMac)) activeMac = p.mac;
+            return true;
+        }
         @Override public String failure() { return null; }
         @Override public void log(String line) { logs.add(line); }
         @Override public boolean sleep(long ms) {

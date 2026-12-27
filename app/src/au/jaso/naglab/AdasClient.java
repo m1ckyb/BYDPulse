@@ -374,17 +374,28 @@ final class AdasClient {
                 + brightness + " (reply " + wb + ", reads " + now[1] + ")");
     }
 
-    /** Full HUD controls (ISettingService, verified on DiLink 5 Sealion 7). Always reads back. */
+    /** Full HUD controls (ISettingService, verified on DiLink 5 Sealion 7: 1 = on, 2 = off). */
     int hudState() {
         int v = settingCall("getHudState", null);
-        return v == 2 ? 1 : v == 1 ? 0 : -1;
+        return v == 1 ? 1 : v == 2 ? 0 : -1;
     }
 
     int setHudState(boolean on) {
-        int val = on ? 2 : 1;
+        int val = on ? 1 : 2;
         int r = settingCall("setHudState", val);
-        Log.w(TAG, "hud: setHudState(" + val + ") reply=" + r + ", reads=" + hudState());
+        Log.w(TAG, "hud: setHudState(" + val + ") reply=" + r);
         return r;
+    }
+
+    /** HUD on/off (issue #100) via ISettingService getHudState: 1 on, 2 off; outside = no reading. */
+    int hudPower() {
+        return settingCall("getHudState", null);
+    }
+
+    /** Turn the HUD on (1) or off (2) via ISettingService setHudState. The caller reads it back. */
+    void setHudPower(int raw) {
+        int w = settingCall("setHudState", raw);
+        Log.w(TAG, "hud: power " + raw + " sent (reply " + w + ")");
     }
 
     int hudHeight() {
@@ -1134,6 +1145,19 @@ final class AdasClient {
         int code = c.code(c.body, "setVoiceCtlSunshadePanelS");
         if (code <= 0) return Integer.MIN_VALUE;
         return call(body, BODY_DESC, code, "setVoiceCtlSunshadePanelS", 1);
+    }
+
+    /** Close the electric sunshade fully (0%), used when switching to a driver whose profile keeps it closed (#98). */
+    int closeSunshade() {
+        Codes c = Codes.get();
+        int code = c.code(c.body, "setVoiceCtlSunshadePanelS");
+        if (code > 0) {
+            int r = call(body, BODY_DESC, code, "setVoiceCtlSunshadePanelS", 2);
+            if (r != Integer.MIN_VALUE) return r;
+        }
+        int pCode = c.code(c.body, "setWindowOpenPercentPanel");
+        if (pCode <= 0) return Integer.MIN_VALUE;
+        return call(body, BODY_DESC, pCode, "setWindowOpenPercentPanel", 0);
     }
 
     // ---- Hot day start (#41): the same calls BYD's own climate app makes (BydHvac.apk).

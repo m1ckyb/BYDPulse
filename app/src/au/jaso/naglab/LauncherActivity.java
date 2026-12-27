@@ -56,8 +56,9 @@ public class LauncherActivity extends Activity {
     // Telemetry card
     private TextView heroSoc, heroRange, heroRangeSub, heroSpeed, heroCabin, heroShade;
     private BatteryViews.Bar heroBar;
-    private LinearLayout powerSection, chargeSection;
+    private LinearLayout powerSection, chargeSection, avgSpeedSection;
     private TextView powerValTv, chargeTitleTv, chargeEtaTv, tripStripTv;
+    private TextView avgSpeedTitleTv, avgSpeedValTv, avgSpeedMetaTv;
     private PowerMeterView powerMeter;
     private BatteryViews.Bar chargeBar;
     private LiveViews.TyreCar tyreCar;
@@ -494,6 +495,36 @@ public class LauncherActivity extends Activity {
         LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(-1, -2);
         csLp.topMargin = dp(8);
         left.addView(chargeSection, csLp);
+
+        // Live Average Speed Zone Banner (auto-shown while inside an Average Speed Zone or Demo)
+        avgSpeedSection = new LinearLayout(this);
+        avgSpeedSection.setOrientation(LinearLayout.VERTICAL);
+        avgSpeedSection.setBackground(pillBg(0xFF081B18, dp(12), BrandConfig.GREEN, dp(1)));
+        avgSpeedSection.setPadding(dp(10), dp(7), dp(10), dp(7));
+        avgSpeedSection.setVisibility(View.GONE);
+        avgSpeedSection.setClickable(true);
+        avgSpeedSection.setOnClickListener(v -> {
+            NagService.pulseDismissAvgSpeed(this);
+            renderPowerMeter();
+        });
+        LinearLayout asTop = new LinearLayout(this);
+        asTop.setOrientation(LinearLayout.HORIZONTAL);
+        asTop.setGravity(Gravity.CENTER_VERTICAL);
+        avgSpeedTitleTv = txt("AVG SPEED ZONE", 11, BrandConfig.ACCENT, true);
+        avgSpeedTitleTv.setSingleLine(true);
+        avgSpeedTitleTv.setEllipsize(TextUtils.TruncateAt.END);
+        avgSpeedValTv = txt("— km/h", 15, BrandConfig.GREEN, true);
+        avgSpeedValTv.setGravity(Gravity.END);
+        asTop.addView(avgSpeedTitleTv, new LinearLayout.LayoutParams(0, -2, 1.3f));
+        asTop.addView(avgSpeedValTv, new LinearLayout.LayoutParams(0, -2, 1f));
+        avgSpeedSection.addView(asTop, new LinearLayout.LayoutParams(-1, -2));
+        avgSpeedMetaTv = txt("", 11, BrandConfig.SUB, false);
+        avgSpeedMetaTv.setSingleLine(true);
+        avgSpeedMetaTv.setEllipsize(TextUtils.TruncateAt.END);
+        avgSpeedSection.addView(avgSpeedMetaTv, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(-1, -2);
+        asLp.topMargin = dp(8);
+        left.addView(avgSpeedSection, asLp);
 
         // Compact Current Trip strip (shown while a trip is in progress)
         tripStripTv = txt("", 12, BrandConfig.ACCENT_TEXT, true);
@@ -1680,6 +1711,28 @@ public class LauncherActivity extends Activity {
     }
 
     private void renderPowerMeter() {
+        // Live Average Speed Zone Banner (works alongside Power Meter or Charging)
+        if (avgSpeedSection != null) {
+            AvgSpeedTracker.Snapshot as = NagService.avgSpeedSnap;
+            if (as != null && as.active) {
+                int sc = as.status == AvgSpeedTracker.STATUS_OVER ? 0xFFEF4444
+                        : as.status == AvgSpeedTracker.STATUS_WARN ? BrandConfig.WARN
+                        : BrandConfig.GREEN;
+                int bg = as.status == AvgSpeedTracker.STATUS_OVER ? 0xFF2B0B0E
+                        : as.status == AvgSpeedTracker.STATUS_WARN ? 0xFF2A1C07
+                        : 0xFF081B18;
+                avgSpeedSection.setBackground(pillBg(bg, dp(12), sc, dp(1)));
+                avgSpeedTitleTv.setText((as.simulated ? "DEMO · " : "") + as.label);
+                avgSpeedValTv.setText(String.format(Locale.US, "%.1f / %d km/h", as.avgKmh, as.limitKmh));
+                avgSpeedValTv.setTextColor(sc);
+                avgSpeedMetaTv.setText(String.format(Locale.US, "%.1f km left · Hold ≤ %d km/h (tap to dismiss)",
+                        as.remainingKm, (int) Math.floor(as.targetMaxKmh)));
+                avgSpeedSection.setVisibility(View.VISIBLE);
+            } else {
+                avgSpeedSection.setVisibility(View.GONE);
+            }
+        }
+
         // Current Trip strip (shown whenever a trip is active)
         if (tripStripTv != null) {
             String ts = PulseFeatures.formatTripStrip(NagService.tripNow);

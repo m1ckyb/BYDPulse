@@ -32,6 +32,8 @@ final class DcmClient {
     private static final String PKG = "com.ts.car.dcm.dccontroller";
     private static final String CLS = "com.ts.car.dcm.dccontroller.connectionmanagerservice.CmService";
     private static final String STUB = "Lts/car/dcm/common/aidl/IConnectionManagementService$Stub;";
+    /** Calls, music, contacts — order BYD's own CarPlay / Connected Devices connects them (build-your-profiles v1.0.5). */
+    private static final int[] BT_PROFILES = {1, 4, 2};
 
     static final class Phone {
         final String devId, name, mac;
@@ -220,17 +222,59 @@ final class DcmClient {
         }
     }
 
+    private boolean callProfileBool(int code, String devId, String mac, int profile) {
+        IBinder b;
+        synchronized (lock) { b = svc; }
+        if (b == null || code <= 0) return false;
+        Parcel data = Parcel.obtain(), reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(DESC);
+            data.writeString(devId);
+            data.writeString(mac);
+            data.writeInt(profile);
+            if (!b.transact(code, data, reply, 0)) return false;
+            reply.readException();
+            return reply.readInt() != 0;
+        } catch (Throwable t) {
+            Log.w(TAG, "dcm: callProfileBool(" + code + "," + profile + ") failed: " + t.getMessage());
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     /**
-     * Make the phone matching {@code mac} the car's preferred Bluetooth phone, connect it,
-     * optionally disconnect other phones, and read back its status.
+     * Ask DiLink 5 to connect a paired phone via {@code connectBtProfile} (profiles 1=calls, 4=music, 2=contacts).
+     * Asked twice with a 1.5 s pause if the first attempt takes 0 profiles, because CmService opens its
+     * Bluetooth side on the first request (adapted from chrisfriday/build-your-profiles v1.0.5).
+     */
+    private Outcome connectPhoneProfiles(String devId, String mac) {
+        int code = codeOf("connectBtProfile");
+        if (code <= 0) return new Outcome(false, "connect not asked (no connectBtProfile)");
+        for (int go = 0; go < 2; go++) {
+            if (go > 0) SystemClock.sleep(1500);
+            int taken = 0;
+            for (int profile : BT_PROFILES) {
+                if (callProfileBool(code, devId, mac, profile)) taken++;
+            }
+            if (taken > 0) {
+                return new Outcome(true, "connect requested (" + taken + " of " + BT_PROFILES.length + ")");
+            }
+        }
+        return new Outcome(false, "connect refused");
+    }
+
+    /**
+     * Make the phone matching {@code mac} the car's preferred Bluetooth phone, connect its profiles,
+     * and read back its status. Note: {@code disconnectOtherBtDevices} is intentionally never called
+     * (DiLink 5 disconnects the wrong phone and prevents auto-reconnect — build-your-profiles v1.0.5).
      */
     Outcome preferPhone(String mac, boolean connectBt, boolean dropOthers) {
         if (mac == null || mac.isEmpty()) return new Outcome(false, "No phone selected");
         if (!connect(4000)) return new Outcome(false, "Car phone service didn't answer");
         int setFavCode = codeOf("setFavoritePhone");
-        int connCode = codeOf("connectBtDevice");
-        int discCode = codeOf("disconnectOtherBtDevices");
-        if (setFavCode <= 0 || connCode <= 0) {
+        if (setFavCode <= 0) {
             return new Outcome(false, "Phone commands not found on this firmware");
         }
         List<Phone> all = phones();
@@ -247,16 +291,11 @@ final class DcmClient {
         sb.append("fav=").append(fav);
         ok &= fav;
         if (connectBt && !target.online) {
-            boolean c = callBool(connCode, target.devId, target.mac);
-            sb.append(", connect=").append(c);
-            ok &= c;
+            Outcome c = connectPhoneProfiles(target.devId, target.mac);
+            sb.append(", ").append(c.text);
+            ok &= c.ok;
         } else if (connectBt) {
             sb.append(", already connected");
-        }
-        if (dropOthers && discCode > 0) {
-            boolean d = callBool(discCode, target.devId, target.mac);
-            sb.append(", dropOthers=").append(d);
-            ok &= d;
         }
         // Read-back verification
         List<Phone> after = phones();

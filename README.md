@@ -11,6 +11,7 @@
 BYD's stock homescreen leaves a lot to be desired — too many taps to reach everyday controls, wasted screen space, and almost no live driving data at a glance. **BYD Pulse** replaces it with a single, clean, high-contrast dark cockpit screen that puts the things you actually use front and centre:
 - **Glanceable live car status**: Battery SoC %, live charging kW/ETA, BYD dash range alongside your **real-world range** calculated from your own trips, live power/regen meter, 4-wheel tyre pressures (TPMS), cabin/outside temps, and live PM2.5 air quality.
 - **One-tap everyday controls**: Seat cooling/heating & 3-level steering wheel heat, **Quick Controls** modal (A/C, defrost, 50W wireless charger & screen brightness), sunshade slider, context-aware Park-only controls (windows, tailgate, drive mode, mirrors, Towing Mode, Away Mode) that automatically swap to driving controls (Adaptive Lights, Hill Descent Control) once you shift out of Park, plus a customizable app dock and unified Android Auto / MediaSession / FM & DAB Radio player.
+- **Live Average Speed Zone Tracker (NSW, ACT & VIC)**: Tunnel-safe point-to-point average speed HUD (37 built-in corridors / 73 directional zones across NSW regional highways, Sydney tunnels, ACT & Victoria) that floats over Waze / Android Auto / CarPlay with live average km/h, remaining distance, and target speed to stay under the limit.
 - **Everything from [Nag Killer](https://github.com/jasoisjaso/byd-nag-killer) built in**: Automatic nag silencing on startup, 2-driver profiles, start-up seat/wheel/sunshade/regen/drive-mode automation, Live Monitor & instrument cluster dash dials, floating Mini Window, trip & charging logs, and battery health calibration.
 
 ### How it does it
@@ -137,6 +138,24 @@ Available in **System**:
 
 ---
 
+### 7. Live Average Speed Zone Tracker (NSW, ACT & VIC)
+Built-in point-to-point (average speed) camera tracker designed to work seamlessly even when GPS drops out inside motorway tunnels:
+
+> [!NOTE]
+> While NSW currently only enforces **light vehicles** on 2 regional corridors (**Pacific Hwy: Kew ↔ Lake Innes** and **Hume Hwy: Gundagai ↔ Coolac**) plus Sydney motorway tunnels, **all known NSW average speed camera corridors are included and shown in the app** for testing and to be ready as the NSW Government expands light-vehicle enforcement in the near future.
+
+- **37 Built-In Corridors (73 Directional Zones)** sourced from OpenStreetMap & Transport for NSW / Victoria data:
+  - **NSW Regional Highways:** Pacific Hwy/Mwy (Nabiac ↔ Kiwarrak, Kew ↔ Lake Innes, Lake Innes ↔ Telegraph Point, Telegraph Point ↔ Kempsey, Ballina ↔ Wardell), Hume Hwy (Gundagai ↔ Coolac, Coolac ↔ Bowning, Goulburn ↔ Marulan), Picton Rd (Wilton ↔ Cataract), Great Western Hwy (Victoria Pass, Mt Victoria ↔ Hartley, Hartley ↔ Marrangaroo, Marrangaroo ↔ Raglan), New England Hwy (Aberdeen ↔ Muswellbrook ↔ Singleton ↔ Belford), Oxley Hwy (Gunnedah ↔ Somerton ↔ Tamworth), Monaro Hwy (Bredbo ↔ Cooma), Mitchell Hwy (Molong ↔ Cundumbul), Newell Hwy (Eumungerie ↔ Gilgandra, West Wyalong ↔ Forbes), Gwydir Hwy (Inverell ↔ Glen Innes), Golden Hwy (Merriwa ↔ Sandy Hollow), and Federal Hwy (Goulburn → Collector, southbound).
+  - **Sydney Motorway Tunnels:** NorthConnex, M4 East, M5 East, M8, and M4–M8 Link (80 km/h).
+  - **ACT:** Hindmarsh Drive (`Yamba Dr ↔ Dalrymple St`, 80 km/h, all vehicles).
+  - **Victoria:** Hume Freeway (`Craigieburn ↔ Donnybrook ↔ Wallan ↔ Wandong ↔ Broadford`) and Peninsula Link (`Frankston ↔ Baxter ↔ Mt Martha`), all vehicles.
+- **Tunnel-Safe Hybrid Tracking**: Detects zone entry/exit via GPS (with ±65° heading verification so opposite-direction gantries never false-trigger), then integrates distance from the car's native speed and odometer so tracking stays accurate through long tunnels.
+- **Floating HUD Overlay & Home Banner**: Draggable overlay floats over Waze, Google Maps, Android Auto, or CarPlay with an Australian speed-limit sign, colour-coded status (**Green** safe / **Amber** within 2 km/h / **Red** over), live average km/h, remaining km progress bar, **`Hold ≤ X km/h`** target speed to finish under the limit, and a 1-tap `✕` dismiss button.
+- **Controls & Park-Safe Demo**: Enable/disable or run a live **`Test Overlay`** simulation anytime in **Controls → Automations & Phone**.
+- **Missing an Average Speed Camera Zone?** Add it to [OpenStreetMap](https://www.openstreetmap.org) (as a `type=enforcement`, `enforcement=average_speed` relation with `maxspeed` and `from`/`to` gantry nodes) and let us know on the issue tracker so it can be added to the next release!
+
+---
+
 ## Safety & In-Car Engineering Rules
 
 BYD Pulse follows strict in-car safety principles:
@@ -181,5 +200,7 @@ Nag Killer is free and always will be. If it saves you some grief, a couple of d
 
 ## Credits & License
 - Built on the foundation of [jasoisjaso/byd-nag-killer](https://github.com/jasoisjaso/byd-nag-killer).
+- Automatic HUD brightness, full HUD controls, Safe Self-Test, and CarPlay / Android Auto switching inspired by [chrisfriday/build-your-profiles](https://github.com/chrisfriday/build-your-profiles) (MIT).
 - ADB boot persistence inspired by [DottoreTozzi/BYD-ADB-Unlock](https://github.com/DottoreTozzi/BYD-ADB-Unlock) (MIT).
+- Average speed camera corridor data sourced from [OpenStreetMap](https://www.openstreetmap.org) contributors (ODbL).
 - Maintained by [@m1ckyb](https://github.com/m1ckyb/BYDPulse).
