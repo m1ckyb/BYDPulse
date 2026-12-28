@@ -50,8 +50,8 @@ final class PulseExtensions {
         private final TextView pageTitle;
         private final TextView[] subTabBtns = new TextView[4];
         private final LinearLayout[] subTabPanes = new LinearLayout[4];
-        private final TextView[] ctrlTabBtns = new TextView[2];
-        private final LinearLayout[] ctrlTabPanes = new LinearLayout[2];
+        private final TextView[] ctrlTabBtns = new TextView[3];
+        private final LinearLayout[] ctrlTabPanes = new LinearLayout[3];
         private final TextView[] parkTileBtns = new TextView[HomeTiles.SLOT_COUNT];
         private final TextView[] driveTileBtns = new TextView[HomeTiles.SLOT_COUNT];
         private int activeSubTab = 0;
@@ -66,7 +66,7 @@ final class PulseExtensions {
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
         private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn, avgSpeedBtn, avgSpeedDemoBtn, avgSpeedGrantBtn, avgSpeedStatusView;
         private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
-        private TextView hudAutoBtn, hudAutoRangeVal;
+        private TextView hudAutoBtn, hudAutoRangeVal, semiBeamBtn, lightProbeVal;
         private final TextView[] ambAreaBtns = new TextView[3];
         private final TextView[] ambBrightBtns = new TextView[6];
         private List<Trips.Trip> cachedTrips;
@@ -84,7 +84,7 @@ final class PulseExtensions {
             // Sub-tab bar kept hidden because System/Telemetry/Controls are driven from MainActivity
             LinearLayout subBar = new LinearLayout(a);
             subBar.setVisibility(View.GONE);
-            String[] subLabels = {"Controls", "Telemetry", "General", "Tiles & Keys"};
+            String[] subLabels = {"Controls", "Telemetry", "General", "Home Tiles"};
             for (int i = 0; i < subLabels.length; i++) {
                 final int idx = i;
                 TextView tb = a.text(subLabels[i], 15, MainActivity.TEXT, true);
@@ -282,6 +282,28 @@ final class PulseExtensions {
                 LauncherStore.openDefaultLauncherSettings(a);
             }, true);
             lnCard.addView(lnRow, lrp);
+
+            // Classic UI (Nag Killer layout) toggle — Cockpit Hub is the default UI
+            LinearLayout betaRow = new LinearLayout(a);
+            betaRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+            blp.topMargin = a.dp(14);
+            LinearLayout betaTxt = new LinearLayout(a);
+            betaTxt.setOrientation(LinearLayout.VERTICAL);
+            betaTxt.addView(a.text("Use Classic UI (Nag Killer layout)", 16, MainActivity.TEXT, true));
+            betaTxt.addView(a.text("Switch back to the classic sidebar layout instead of the default Cockpit Hub + Bottom Dock.",
+                    13, MainActivity.SUB, false));
+            betaRow.addView(betaTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle classicUiToggle = new Toggle(a);
+            classicUiToggle.setLabel("Use Classic UI (Nag Killer layout)");
+            classicUiToggle.setOn(!NagService.isBetaUi(a), false);
+            classicUiToggle.setOnChange(useClassic -> {
+                NagService.setBetaUi(a, !useClassic);
+                toast(useClassic ? "Switching to Classic UI (Nag Killer layout)…" : "Switching to Cockpit Hub UI…");
+                a.recreate();
+            });
+            betaRow.addView(classicUiToggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
+            lnCard.addView(betaRow, blp);
 
             // 24-Hour Time toggle (default ON) for Launcher clock & Trips list
             LinearLayout timeRow = new LinearLayout(a);
@@ -482,13 +504,15 @@ final class PulseExtensions {
             LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
             gap.topMargin = a.dp(16);
 
-            // Controls inner tab bar: Cabin, Lights & HUD | Automations & Phone
+            // Controls inner tab bar: Cabin & Lights | HUD | Automations & Phone
+            boolean isBeta = NagService.isBetaUi(a);
             LinearLayout controlsPane = new LinearLayout(a);
             controlsPane.setOrientation(LinearLayout.VERTICAL);
             LinearLayout ctrlBar = new LinearLayout(a);
             ctrlBar.setOrientation(LinearLayout.HORIZONTAL);
             ctrlBar.setPadding(0, 0, 0, a.dp(12));
-            String[] ctrlLabels = {"Cabin, Lights & HUD", "Automations & Phone"};
+            if (isBeta) ctrlBar.setGravity(Gravity.CENTER_HORIZONTAL);
+            String[] ctrlLabels = {"Cabin & Lights", "HUD", "Automations & Phone"};
             for (int i = 0; i < ctrlLabels.length; i++) {
                 final int idx = i;
                 TextView cb = a.text(ctrlLabels[i], 15, MainActivity.TEXT, true);
@@ -496,8 +520,16 @@ final class PulseExtensions {
                 cb.setSingleLine(true);
                 cb.setClickable(true);
                 ctrlTabBtns[i] = cb;
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, a.dp(44), 1f);
-                if (i > 0) clp.leftMargin = a.dp(8);
+                LinearLayout.LayoutParams clp;
+                if (isBeta) {
+                    cb.setMinWidth(a.dp(128));
+                    cb.setPadding(a.dp(20), 0, a.dp(20), 0);
+                    clp = new LinearLayout.LayoutParams(-2, a.dp(38));
+                    if (i > 0) clp.leftMargin = a.dp(10);
+                } else {
+                    clp = new LinearLayout.LayoutParams(0, a.dp(44), 1f);
+                    if (i > 0) clp.leftMargin = a.dp(8);
+                }
                 ctrlBar.addView(cb, clp);
                 cb.setOnClickListener(v -> selectControlsTab(idx));
             }
@@ -655,11 +687,77 @@ final class PulseExtensions {
             ltRow.addView(welcomeBtn, wlLp);
             extrasCard.addView(ltRow, new LinearLayout.LayoutParams(-1, -2));
 
-            // Controls Tab 2: Phone & Smart Automations
+            // Semi-Auto High Beam is hidden in full release (tracked in v2026.12.11-exp*)
+            semiBeamBtn = null;
+            lightProbeVal = null;
+
+            // Controls Tab 2: Card 1 — Average Speed Zones (NSW, ACT & VIC)
+            LinearLayout avgSpeedCard = a.card();
+            avgSpeedCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            avgSpeedCard.addView(a.text("Average Speed Zones (NSW, ACT & VIC)", 21, MainActivity.TEXT, true));
+            TextView asSub = a.text("37 corridors / 73 directional zones (+ Sydney tunnels). Floating HUD + Launcher banner.",
+                    14, MainActivity.SUB, false);
+            asSub.setPadding(0, a.dp(3), 0, a.dp(12));
+            avgSpeedCard.addView(asSub);
+
+            LinearLayout asRow = new LinearLayout(a);
+            avgSpeedBtn = a.text("Avg Speed Tracker: —", 14, MainActivity.TEXT, true);
+            avgSpeedBtn.setGravity(Gravity.CENTER);
+            avgSpeedBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            avgSpeedBtn.setClickable(true);
+            avgSpeedBtn.setOnClickListener(v -> {
+                boolean next = !NagService.isAvgSpeedEnabled(a);
+                NagService.setAvgSpeedEnabled(a, next);
+                if (next && !NagService.hasAvgSpeedGpsPermission(a)) {
+                    NagService.pulseGrantLocationViaAdb(a);
+                    a.requestPermissions(new String[]{
+                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                            android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                    }, 901);
+                }
+                onRender();
+                toast("Average Speed Tracker → " + (next ? "ON" : "OFF"));
+            });
+            asRow.addView(avgSpeedBtn, new LinearLayout.LayoutParams(0, a.dp(46), 1.4f));
+
+            avgSpeedDemoBtn = a.text("Test Overlay", 14, BrandConfig.ACCENT, true);
+            avgSpeedDemoBtn.setGravity(Gravity.CENTER);
+            avgSpeedDemoBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(10)));
+            avgSpeedDemoBtn.setClickable(true);
+            avgSpeedDemoBtn.setOnClickListener(v -> {
+                NagService.pulseToggleAvgSpeedDemo(a);
+                onRender();
+            });
+            LinearLayout.LayoutParams asdLp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
+            asdLp.leftMargin = a.dp(8);
+            asRow.addView(avgSpeedDemoBtn, asdLp);
+            avgSpeedCard.addView(asRow, new LinearLayout.LayoutParams(-1, -2));
+
+            avgSpeedGrantBtn = a.text("Grant GPS Permission", 13, BrandConfig.BG, true);
+            avgSpeedGrantBtn.setGravity(Gravity.CENTER);
+            avgSpeedGrantBtn.setBackground(MainActivity.round(BrandConfig.ORANGE, a.dp(10)));
+            avgSpeedGrantBtn.setClickable(true);
+            avgSpeedGrantBtn.setOnClickListener(v -> {
+                NagService.pulseGrantLocationViaAdb(a);
+                a.requestPermissions(new String[]{
+                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                }, 901);
+                toast("Requesting GPS permission…");
+            });
+            LinearLayout.LayoutParams asgLp = new LinearLayout.LayoutParams(-1, a.dp(42));
+            asgLp.topMargin = a.dp(8);
+            avgSpeedCard.addView(avgSpeedGrantBtn, asgLp);
+
+            avgSpeedStatusView = a.text("GPS: —", 12, BrandConfig.ACCENT, false);
+            avgSpeedStatusView.setPadding(0, a.dp(6), 0, 0);
+            avgSpeedCard.addView(avgSpeedStatusView);
+
+            // Controls Tab 2: Card 2 — Phone, Voice & Cabin Smart
             LinearLayout phoneSmartCard = a.card();
             phoneSmartCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            phoneSmartCard.addView(a.text("Phone, Voice & Smart Automations", 21, MainActivity.TEXT, true));
-            TextView psSub = a.text("Bluetooth phone switching, wireless CarPlay / AA follow-up, voice reminders & cabin automations.",
+            phoneSmartCard.addView(a.text("Phone, Voice & Cabin Smart", 21, MainActivity.TEXT, true));
+            TextView psSub = a.text("Bluetooth phone switching, wireless CarPlay / AA follow-up, voice alerts & cabin automations.",
                     14, MainActivity.SUB, false);
             psSub.setPadding(0, a.dp(3), 0, a.dp(10));
             phoneSmartCard.addView(psSub);
@@ -742,68 +840,7 @@ final class PulseExtensions {
             crLp.topMargin = a.dp(8);
             phoneSmartCard.addView(cabinRefreshBtn, crLp);
 
-            TextView asLbl = a.eyebrow("AVERAGE SPEED ZONES (NSW, ACT & VIC)");
-            asLbl.setPadding(0, a.dp(14), 0, a.dp(6));
-            phoneSmartCard.addView(asLbl);
-            LinearLayout asRow = new LinearLayout(a);
-            avgSpeedBtn = a.text("Avg Speed Tracker: —", 14, MainActivity.TEXT, true);
-            avgSpeedBtn.setGravity(Gravity.CENTER);
-            avgSpeedBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
-            avgSpeedBtn.setClickable(true);
-            avgSpeedBtn.setOnClickListener(v -> {
-                boolean next = !NagService.isAvgSpeedEnabled(a);
-                NagService.setAvgSpeedEnabled(a, next);
-                if (next && !NagService.hasAvgSpeedGpsPermission(a)) {
-                    NagService.pulseGrantLocationViaAdb(a);
-                    a.requestPermissions(new String[]{
-                            android.Manifest.permission.ACCESS_FINE_LOCATION,
-                            android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
-                    }, 901);
-                }
-                onRender();
-                toast("Average Speed Tracker → " + (next ? "ON" : "OFF"));
-            });
-            asRow.addView(avgSpeedBtn, new LinearLayout.LayoutParams(0, a.dp(46), 1.4f));
-
-            avgSpeedDemoBtn = a.text("Test Overlay", 14, BrandConfig.ACCENT, true);
-            avgSpeedDemoBtn.setGravity(Gravity.CENTER);
-            avgSpeedDemoBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(10)));
-            avgSpeedDemoBtn.setClickable(true);
-            avgSpeedDemoBtn.setOnClickListener(v -> {
-                NagService.pulseToggleAvgSpeedDemo(a);
-                onRender();
-            });
-            LinearLayout.LayoutParams asdLp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
-            asdLp.leftMargin = a.dp(8);
-            asRow.addView(avgSpeedDemoBtn, asdLp);
-            phoneSmartCard.addView(asRow, new LinearLayout.LayoutParams(-1, -2));
-
-            avgSpeedGrantBtn = a.text("Grant GPS Permission", 13, BrandConfig.BG, true);
-            avgSpeedGrantBtn.setGravity(Gravity.CENTER);
-            avgSpeedGrantBtn.setBackground(MainActivity.round(BrandConfig.ORANGE, a.dp(10)));
-            avgSpeedGrantBtn.setClickable(true);
-            avgSpeedGrantBtn.setOnClickListener(v -> {
-                NagService.pulseGrantLocationViaAdb(a);
-                a.requestPermissions(new String[]{
-                        android.Manifest.permission.ACCESS_FINE_LOCATION,
-                        android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
-                }, 901);
-                toast("Requesting GPS permission…");
-            });
-            LinearLayout.LayoutParams asgLp = new LinearLayout.LayoutParams(-1, a.dp(42));
-            asgLp.topMargin = a.dp(8);
-            phoneSmartCard.addView(avgSpeedGrantBtn, asgLp);
-
-            avgSpeedStatusView = a.text("GPS: —", 12, BrandConfig.ACCENT, false);
-            avgSpeedStatusView.setPadding(0, a.dp(6), 0, 0);
-            phoneSmartCard.addView(avgSpeedStatusView);
-
-            TextView asNote = a.text("37 corridors / 73 directional zones (NSW, ACT & VIC + Sydney tunnels). Uses GPS + native car speed/odometer inside tunnels.",
-                    12, MainActivity.SUB, false);
-            asNote.setPadding(0, a.dp(2), 0, 0);
-            phoneSmartCard.addView(asNote);
-
-            // HUD Controls + Automatic HUD Brightness card (Controls -> Cabin & Lights)
+            // HUD Controls + Automatic HUD Brightness card (Controls -> HUD tab)
             LinearLayout hudCard = a.card();
             hudCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
             hudCard.addView(a.text("Head-Up Display (HUD)", 21, MainActivity.TEXT, true));
@@ -974,14 +1011,19 @@ final class PulseExtensions {
             LinearLayout ctrlLightsPane = new LinearLayout(a);
             ctrlLightsPane.setOrientation(LinearLayout.VERTICAL);
             ctrlLightsPane.addView(extrasCard, new LinearLayout.LayoutParams(-1, -2));
-            ctrlLightsPane.addView(hudCard, gap);
+
+            LinearLayout ctrlHudPane = new LinearLayout(a);
+            ctrlHudPane.setOrientation(LinearLayout.VERTICAL);
+            ctrlHudPane.addView(hudCard, new LinearLayout.LayoutParams(-1, -2));
 
             LinearLayout ctrlPhonePane = new LinearLayout(a);
             ctrlPhonePane.setOrientation(LinearLayout.VERTICAL);
-            ctrlPhonePane.addView(phoneSmartCard, new LinearLayout.LayoutParams(-1, -2));
+            ctrlPhonePane.addView(avgSpeedCard, new LinearLayout.LayoutParams(-1, -2));
+            ctrlPhonePane.addView(phoneSmartCard, gap);
 
             ctrlTabPanes[0] = ctrlLightsPane;
-            ctrlTabPanes[1] = ctrlPhonePane;
+            ctrlTabPanes[1] = ctrlHudPane;
+            ctrlTabPanes[2] = ctrlPhonePane;
             for (LinearLayout cPane : ctrlTabPanes) {
                 controlsPane.addView(cPane, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -1011,7 +1053,7 @@ final class PulseExtensions {
             tilesPane.setOrientation(LinearLayout.VERTICAL);
             tilesPane.addView(buildHomeTilesCard(false, parkTileBtns), new LinearLayout.LayoutParams(-1, -2));
             tilesPane.addView(buildHomeTilesCard(true, driveTileBtns), gap);
-            tilesPane.addView(keyCard, gap);
+            // Steering-Wheel Key Mapping card temporarily hidden from UI (code kept in SteeringKeys/KeyBindings for future work)
 
             subTabPanes[0] = controlsPane;
             subTabPanes[1] = telePane;
@@ -1030,10 +1072,11 @@ final class PulseExtensions {
         }
 
         private void selectControlsTab(int idx) {
-            int clamped = Math.max(0, Math.min(1, idx));
+            int clamped = Math.max(0, Math.min(ctrlTabBtns.length - 1, idx));
             activeCtrlTab = clamped;
+            boolean isBeta = NagService.isBetaUi(a);
             for (int i = 0; i < ctrlTabBtns.length; i++) {
-                if (ctrlTabBtns[i] != null) MainActivity.paintPick(ctrlTabBtns[i], i == clamped);
+                if (ctrlTabBtns[i] != null) MainActivity.paintSubTab(ctrlTabBtns[i], i == clamped, isBeta);
                 if (ctrlTabPanes[i] != null) ctrlTabPanes[i].setVisibility(i == clamped ? View.VISIBLE : View.GONE);
             }
             if (scroller != null) scroller.scrollTo(0, 0);
@@ -1070,7 +1113,7 @@ final class PulseExtensions {
         public void selectSubTab(int idx) {
             int clamped = Math.max(0, Math.min(3, idx));
             activeSubTab = clamped;
-            String[] titles = {"Controls", "Telemetry", "General", "Tiles & Keys"};
+            String[] titles = {"Controls", "Telemetry", "General", "Home Tiles"};
             if (pageTitle != null) pageTitle.setText(titles[clamped]);
             for (int i = 0; i < subTabBtns.length; i++) {
                 if (subTabBtns[i] != null) MainActivity.paintPick(subTabBtns[i], i == clamped);
@@ -1288,6 +1331,16 @@ final class PulseExtensions {
             if (ambRhyBtn != null) ambRhyBtn.setText("Rhythm: " + (t.ambientRhythm == 1 ? "ON" : t.ambientRhythm == 0 ? "OFF" : "—"));
             if (hlVal != null) hlVal.setText("Level " + PulseExtras.headlightLabel(t.headlightLevel));
             if (welcomeBtn != null) welcomeBtn.setText("Welcome: " + (t.welcomeLights == 1 ? "ON" : t.welcomeLights == 0 ? "OFF" : "—"));
+            if (semiBeamBtn != null) {
+                boolean on = NagService.isSemiAutoBeam(a);
+                String stTxt = on ? ("ON (" + NagService.semiAutoBeam.stateLabel() + ")") : "OFF";
+                semiBeamBtn.setText("Semi-Auto High Beam: " + stTxt);
+                MainActivity.paintPick(semiBeamBtn, on);
+            }
+            if (lightProbeVal != null) {
+                lightProbeVal.setText("HB=" + t.highBeam + " · Auto=" + t.adaptiveLights
+                        + " (2B4=" + t.aiLight2B4 + " / 316=" + t.aiLight316 + ")");
+            }
             if (appModeBtn != null) {
                 appModeBtn.setText(Onboarding.modeLabel(
                         NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL));
@@ -1319,11 +1372,12 @@ final class PulseExtensions {
                 MainActivity.paintPick(avgSpeedBtn, on);
             }
             if (avgSpeedDemoBtn != null) {
-                boolean demo = NagService.avgSpeedSnap != null && NagService.avgSpeedSnap.simulated;
+                boolean demo = NagService.avgSpeedTracker.isDemo();
                 avgSpeedDemoBtn.setText(demo ? "Stop Demo" : "Test Overlay");
             }
             if (avgSpeedGrantBtn != null) {
-                avgSpeedGrantBtn.setVisibility(NagService.hasAvgSpeedGpsPermission(a) ? View.GONE : View.VISIBLE);
+                boolean hasPerm = NagService.hasAvgSpeedGpsPermission(a);
+                avgSpeedGrantBtn.setVisibility(hasPerm ? View.GONE : View.VISIBLE);
             }
             if (avgSpeedStatusView != null) {
                 avgSpeedStatusView.setText(NagService.avgSpeedStatusLine(a));

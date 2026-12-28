@@ -130,32 +130,57 @@ public class LauncherActivity extends Activity {
     private LinearLayout card() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(pillBg(BrandConfig.CARD, dp(16), BrandConfig.LINE, dp(1)));
+        l.setBackground(betaUi
+                ? pillBg(0xFF0D162B, dp(20), 0xFF24344F, dp(1))
+                : pillBg(BrandConfig.CARD, dp(16), BrandConfig.LINE, dp(1)));
         l.setPadding(dp(18), dp(14), dp(18), dp(14));
         return l;
     }
+
+    private boolean betaUi;
+    private FrameLayout rootShell;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Lang.apply(this);
         NagService.sync(this);
+        betaUi = NagService.isBetaUi(this);
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         portrait = dm.heightPixels > dm.widthPixels;
-        FrameLayout shell = new FrameLayout(this);
-        shell.addView(buildRoot(), new FrameLayout.LayoutParams(-1, -1));
+        rootShell = new FrameLayout(this);
+        rootShell.addView(buildRoot(), new FrameLayout.LayoutParams(-1, -1));
         radioWidgetHostBox = new FrameLayout(this);
         radioWidgetHostBox.setVisibility(View.INVISIBLE);
         radioWidgetHostBox.setAlpha(0f);
-        shell.addView(radioWidgetHostBox, new FrameLayout.LayoutParams(1, 1));
-        setContentView(shell);
+        rootShell.addView(radioWidgetHostBox, new FrameLayout.LayoutParams(1, 1));
+        setContentView(rootShell);
         radioWidgetBridge = new BydRadioWidgetBridge(this);
         rebuildDock();
+    }
+
+    private void syncBetaUiShell() {
+        boolean wantBeta = NagService.isBetaUi(this);
+        if (wantBeta == betaUi || rootShell == null) return;
+        betaUi = wantBeta;
+        rootShell.removeAllViews();
+        rootShell.addView(buildRoot(), new FrameLayout.LayoutParams(-1, -1));
+        if (radioWidgetHostBox != null) {
+            rootShell.addView(radioWidgetHostBox, new FrameLayout.LayoutParams(1, 1));
+        }
+        rebuildDock();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        syncBetaUiShell();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        syncBetaUiShell();
         if (PulseModes.activeMode == PulseModes.MODE_VALET) {
             if (ValetOverlay.isRunning()) {
                 ValetOverlay.ensureVisible(this);
@@ -201,7 +226,24 @@ public class LauncherActivity extends Activity {
     }
 
     private View buildRoot() {
-        LinearLayout root = new LinearLayout(this);
+        final Paint gridP = betaUi ? new Paint(Paint.ANTI_ALIAS_FLAG) : null;
+        if (gridP != null) {
+            gridP.setColor(0x1638BDF8);
+            gridP.setStrokeWidth(Math.max(1f, dp(1)));
+        }
+        LinearLayout root = new LinearLayout(this) {
+            @Override
+            protected void onDraw(Canvas c) {
+                super.onDraw(c);
+                if (gridP != null) {
+                    float step = dp(28);
+                    int w = getWidth(), h = getHeight();
+                    for (float x = step; x < w; x += step) c.drawLine(x, 0, x, h, gridP);
+                    for (float y = step; y < h; y += step) c.drawLine(0, y, w, y, gridP);
+                }
+            }
+        };
+        if (betaUi) root.setWillNotDraw(false);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BrandConfig.BG);
         root.setPadding(dp(portrait ? 14 : 16), dp(10), dp(portrait ? 14 : 16), dp(10));
@@ -266,14 +308,19 @@ public class LauncherActivity extends Activity {
             bodyLp.topMargin = dp(10);
             rightCol.addView(buildBodyCard(), bodyLp);
 
-            split.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1.12f));
-            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, -1, 0.88f);
+            split.addView(leftCol, new LinearLayout.LayoutParams(0, -1, betaUi ? 1.02f : 1.12f));
+            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, -1, betaUi ? 0.98f : 0.88f);
             rightLp.leftMargin = dp(12);
             split.addView(rightCol, rightLp);
             root.addView(split, splitLp);
 
             // 3. Bottom Customizable App Dock
-            root.addView(buildDockBar(), new LinearLayout.LayoutParams(-1, dp(74)));
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-1, dp(betaUi ? 76 : 74));
+            if (betaUi) {
+                dLp.leftMargin = dp(96);
+                dLp.rightMargin = dp(96);
+            }
+            root.addView(buildDockBar(), dLp);
         }
         return root;
     }
@@ -363,6 +410,60 @@ public class LauncherActivity extends Activity {
             return wrap;
         }
 
+        if (betaUi) {
+            // Launcher v2 transparent top bar matching pulse_launcher_v2_park.jpg
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(dp(4), dp(2), dp(4), dp(4));
+
+            LauncherDockIcons.GlyphView logo = new LauncherDockIcons.GlyphView(this, LauncherDockIcons.PULSE_WAVE, BrandConfig.ACCENT);
+            LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            lLp.rightMargin = dp(10);
+            bar.addView(logo, lLp);
+
+            LinearLayout leftMeta = new LinearLayout(this);
+            leftMeta.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout brandRow = new LinearLayout(this);
+            brandRow.setOrientation(LinearLayout.HORIZONTAL);
+            brandRow.setGravity(Gravity.CENTER_VERTICAL);
+            brandTv.setTextSize(16);
+            brandRow.addView(brandTv);
+            heroSpeed = txt("P · PARKED", 12, BrandConfig.GREEN, true);
+            heroSpeed.setBackground(pillBg(0xFF0A261C, dp(99), 0xFF14532D, dp(1)));
+            heroSpeed.setPadding(dp(10), dp(2), dp(10), dp(2));
+            LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(-2, -2);
+            hsLp.leftMargin = dp(10);
+            brandRow.addView(heroSpeed, hsLp);
+            leftMeta.addView(brandRow);
+
+            LinearLayout timeRow = new LinearLayout(this);
+            timeRow.setOrientation(LinearLayout.HORIZONTAL);
+            clockTv.setTextSize(12);
+            clockTv.setTextColor(BrandConfig.SUB);
+            clockTv.setPadding(0, 0, dp(8), 0);
+            dateTv.setTextSize(12);
+            dateTv.setTextColor(BrandConfig.SUB);
+            dateTv.setPadding(0, 0, 0, 0);
+            timeRow.addView(clockTv);
+            timeRow.addView(dateTv);
+            leftMeta.addView(timeRow);
+            bar.addView(leftMeta);
+
+            bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+            petBtn = null;
+            towBtn = null;
+            addPill(bar, pillMode);
+            addPill(bar, pillRegen);
+            addPill(bar, pill12v);
+            addPill(bar, pillOutTemp);
+            driverBtn.setBackground(pillBg(0xFF0E1729, dp(99), 0xFF283A56, dp(1)));
+            driverBtn.setPadding(dp(16), dp(6), dp(16), dp(6));
+            addPill(bar, driverBtn);
+            return bar;
+        }
+
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -417,38 +518,59 @@ public class LauncherActivity extends Activity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout hdrRow = new LinearLayout(this);
-        hdrRow.setOrientation(LinearLayout.HORIZONTAL);
-        hdrRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView batLbl = txt("BATTERY & RANGE", 11, BrandConfig.SUB, true);
-        batLbl.setLetterSpacing(0.1f);
-        heroSpeed = txt("PARKED", 14, BrandConfig.ACCENT, true);
-        heroSpeed.setGravity(Gravity.END);
-        hdrRow.addView(batLbl, new LinearLayout.LayoutParams(0, -2, 1f));
-        hdrRow.addView(heroSpeed, new LinearLayout.LayoutParams(-2, -2));
-        left.addView(hdrRow, new LinearLayout.LayoutParams(-1, -2));
+        if (betaUi && !portrait) {
+            // Launcher v2 spacious Telemetry & Wireframe Car card (pulse_launcher_v2_park.jpg)
+            heroSoc = txt("—%", 52, BrandConfig.TEXT, true);
+            heroSoc.setIncludeFontPadding(false);
+            left.addView(heroSoc);
 
-        LinearLayout socRow = new LinearLayout(this);
-        socRow.setGravity(Gravity.BOTTOM);
-        socRow.setPadding(0, dp(2), 0, 0);
-        heroSoc = txt("—%", 42, BrandConfig.TEXT, true);
-        heroSoc.setIncludeFontPadding(false);
-        socRow.addView(heroSoc);
-        heroRange = txt("— km", 19, BrandConfig.ACCENT_TEXT, true);
-        heroRange.setPadding(dp(10), 0, 0, dp(6));
-        socRow.addView(heroRange);
-        left.addView(socRow, new LinearLayout.LayoutParams(-1, -2));
+            heroRange = txt("— km", 21, BrandConfig.TEXT, true);
+            heroRange.setPadding(0, dp(2), 0, dp(8));
+            left.addView(heroRange);
 
-        heroRangeSub = txt("Car — km · — kWh/100km", 12, BrandConfig.SUB, false);
-        heroRangeSub.setSingleLine(true);
-        heroRangeSub.setEllipsize(TextUtils.TruncateAt.END);
-        heroRangeSub.setPadding(0, dp(2), 0, 0);
-        left.addView(heroRangeSub, new LinearLayout.LayoutParams(-1, -2));
+            heroBar = new BatteryViews.Bar(this);
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(8));
+            barLp.bottomMargin = dp(8);
+            left.addView(heroBar, barLp);
 
-        heroBar = new BatteryViews.Bar(this);
-        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(8));
-        barLp.topMargin = dp(6);
-        left.addView(heroBar, barLp);
+            heroRangeSub = txt("Car — km · — kWh/100km", 13, BrandConfig.SUB, false);
+            heroRangeSub.setSingleLine(true);
+            heroRangeSub.setEllipsize(TextUtils.TruncateAt.END);
+            left.addView(heroRangeSub, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            LinearLayout hdrRow = new LinearLayout(this);
+            hdrRow.setOrientation(LinearLayout.HORIZONTAL);
+            hdrRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView batLbl = txt("BATTERY & RANGE", 11, BrandConfig.SUB, true);
+            batLbl.setLetterSpacing(0.1f);
+            heroSpeed = txt("PARKED", 14, BrandConfig.ACCENT, true);
+            heroSpeed.setGravity(Gravity.END);
+            hdrRow.addView(batLbl, new LinearLayout.LayoutParams(0, -2, 1f));
+            hdrRow.addView(heroSpeed, new LinearLayout.LayoutParams(-2, -2));
+            left.addView(hdrRow, new LinearLayout.LayoutParams(-1, -2));
+
+            LinearLayout socRow = new LinearLayout(this);
+            socRow.setGravity(Gravity.BOTTOM);
+            socRow.setPadding(0, dp(2), 0, 0);
+            heroSoc = txt("—%", 42, BrandConfig.TEXT, true);
+            heroSoc.setIncludeFontPadding(false);
+            socRow.addView(heroSoc);
+            heroRange = txt("— km", 19, BrandConfig.ACCENT_TEXT, true);
+            heroRange.setPadding(dp(10), 0, 0, dp(6));
+            socRow.addView(heroRange);
+            left.addView(socRow, new LinearLayout.LayoutParams(-1, -2));
+
+            heroRangeSub = txt("Car — km · — kWh/100km", 12, BrandConfig.SUB, false);
+            heroRangeSub.setSingleLine(true);
+            heroRangeSub.setEllipsize(TextUtils.TruncateAt.END);
+            heroRangeSub.setPadding(0, dp(2), 0, 0);
+            left.addView(heroRangeSub, new LinearLayout.LayoutParams(-1, -2));
+
+            heroBar = new BatteryViews.Bar(this);
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(8));
+            barLp.topMargin = dp(6);
+            left.addView(heroBar, barLp);
+        }
 
         // Live Regen (Green) / Power Usage (Red) bidirectional meter (hidden while charging)
         powerSection = new LinearLayout(this);
@@ -496,7 +618,7 @@ public class LauncherActivity extends Activity {
         csLp.topMargin = dp(8);
         left.addView(chargeSection, csLp);
 
-        // Live Average Speed Zone Banner (auto-shown while inside an Average Speed Zone or Demo)
+        // Live Average Speed Zone Banner (auto-shown while inside an NSW Average Speed Zone or Demo)
         avgSpeedSection = new LinearLayout(this);
         avgSpeedSection.setOrientation(LinearLayout.VERTICAL);
         avgSpeedSection.setBackground(pillBg(0xFF081B18, dp(12), BrandConfig.GREEN, dp(1)));
@@ -538,61 +660,87 @@ public class LauncherActivity extends Activity {
             left.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         }
 
-        // Bottom mini-tiles: Climate Set + Live Monitor shortcut
-        LinearLayout miniRow = new LinearLayout(this);
-        miniRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams miniLp = new LinearLayout.LayoutParams(-1, -2);
-        miniLp.topMargin = dp(8);
+        if (betaUi && !portrait) {
+            // Single sleek climate status pill (matches pulse_launcher_v2_park.jpg)
+            LinearLayout climPill = new LinearLayout(this);
+            climPill.setOrientation(LinearLayout.HORIZONTAL);
+            climPill.setGravity(Gravity.CENTER_VERTICAL);
+            climPill.setBackground(pillBg(0xFF101B2E, dp(99), 0xFF24344F, dp(1)));
+            climPill.setPadding(dp(14), dp(8), dp(14), dp(8));
+            climPill.setClickable(true);
+            climPill.setOnClickListener(v -> showQuickClimateDialog());
+            heroCabin = txt("— / —", 13, BrandConfig.TEXT, true);
+            heroCabin.setSingleLine(true);
+            TextView sep = txt(" · ", 13, BrandConfig.SUB, false);
+            heroShade = txt("PM2.5 —", 13, BrandConfig.SUB, false);
+            heroShade.setSingleLine(true);
+            heroShade.setEllipsize(TextUtils.TruncateAt.END);
+            climPill.addView(heroCabin);
+            climPill.addView(sep);
+            climPill.addView(heroShade);
+            LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(-2, -2);
+            cpLp.topMargin = dp(10);
+            left.addView(climPill, cpLp);
+            liveMiniVal = null;
+        } else {
+            // Bottom mini-tiles: Climate Set + Live Monitor shortcut
+            LinearLayout miniRow = new LinearLayout(this);
+            miniRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams miniLp = new LinearLayout.LayoutParams(-1, -2);
+            miniLp.topMargin = dp(8);
 
-        LinearLayout climTile = new LinearLayout(this);
-        climTile.setOrientation(LinearLayout.VERTICAL);
-        climTile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
-        climTile.setPadding(dp(11), dp(8), dp(11), dp(8));
-        climTile.setClickable(true);
-        climTile.setOnClickListener(v -> showQuickClimateDialog());
-        TextView climLbl = txt("CLIMATE & PAD ›", 10, BrandConfig.SUB, true);
-        climLbl.setLetterSpacing(0.08f);
-        heroCabin = txt("— / —", 14, BrandConfig.TEXT, true);
-        heroCabin.setSingleLine(true);
-        heroCabin.setEllipsize(TextUtils.TruncateAt.END);
-        heroShade = txt("PM2.5 —", 11, BrandConfig.SUB, false);
-        heroShade.setSingleLine(true);
-        heroShade.setEllipsize(TextUtils.TruncateAt.END);
-        climTile.addView(climLbl);
-        climTile.addView(heroCabin);
-        climTile.addView(heroShade);
-        miniRow.addView(climTile, new LinearLayout.LayoutParams(0, -1, 1f));
+            LinearLayout climTile = new LinearLayout(this);
+            climTile.setOrientation(LinearLayout.VERTICAL);
+            climTile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+            climTile.setPadding(dp(11), dp(8), dp(11), dp(8));
+            climTile.setClickable(true);
+            climTile.setOnClickListener(v -> showQuickClimateDialog());
+            TextView climLbl = txt("CLIMATE & PAD ›", 10, BrandConfig.SUB, true);
+            climLbl.setLetterSpacing(0.08f);
+            heroCabin = txt("— / —", 14, BrandConfig.TEXT, true);
+            heroCabin.setSingleLine(true);
+            heroCabin.setEllipsize(TextUtils.TruncateAt.END);
+            heroShade = txt("PM2.5 —", 11, BrandConfig.SUB, false);
+            heroShade.setSingleLine(true);
+            heroShade.setEllipsize(TextUtils.TruncateAt.END);
+            climTile.addView(climLbl);
+            climTile.addView(heroCabin);
+            climTile.addView(heroShade);
+            miniRow.addView(climTile, new LinearLayout.LayoutParams(0, -1, 1f));
 
-        LinearLayout liveTile = new LinearLayout(this);
-        liveTile.setOrientation(LinearLayout.VERTICAL);
-        liveTile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
-        liveTile.setPadding(dp(11), dp(8), dp(11), dp(8));
-        liveTile.setClickable(true);
-        liveTile.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
-        TextView liveLbl = txt("LIVE MONITOR", 10, BrandConfig.SUB, true);
-        liveLbl.setLetterSpacing(0.08f);
-        liveMiniVal = txt("0 kW", 14, BrandConfig.TEXT, true);
-        liveMiniVal.setSingleLine(true);
-        TextView liveSub = txt("Open Live Dials ›", 11, BrandConfig.SUB, false);
-        liveSub.setSingleLine(true);
-        liveTile.addView(liveLbl);
-        liveTile.addView(liveMiniVal);
-        liveTile.addView(liveSub);
-        LinearLayout.LayoutParams liveTileLp = new LinearLayout.LayoutParams(0, -1, 1f);
-        liveTileLp.leftMargin = dp(8);
-        miniRow.addView(liveTile, liveTileLp);
+            LinearLayout liveTile = new LinearLayout(this);
+            liveTile.setOrientation(LinearLayout.VERTICAL);
+            liveTile.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+            liveTile.setPadding(dp(11), dp(8), dp(11), dp(8));
+            liveTile.setClickable(true);
+            liveTile.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
+            TextView liveLbl = txt("LIVE MONITOR", 10, BrandConfig.SUB, true);
+            liveLbl.setLetterSpacing(0.08f);
+            liveMiniVal = txt("0 kW", 14, BrandConfig.TEXT, true);
+            liveMiniVal.setSingleLine(true);
+            TextView liveSub = txt("Open Live Dials ›", 11, BrandConfig.SUB, false);
+            liveSub.setSingleLine(true);
+            liveTile.addView(liveLbl);
+            liveTile.addView(liveMiniVal);
+            liveTile.addView(liveSub);
+            LinearLayout.LayoutParams liveTileLp = new LinearLayout.LayoutParams(0, -1, 1f);
+            liveTileLp.leftMargin = dp(8);
+            miniRow.addView(liveTile, liveTileLp);
 
-        left.addView(miniRow, miniLp);
+            left.addView(miniRow, miniLp);
+        }
 
         // Right column (or bottom section in portrait): Live top-down car & 4-wheel TPMS
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        TextView tpLbl = txt("VEHICLE & TYRES", 11, BrandConfig.SUB, true);
-        tpLbl.setLetterSpacing(0.1f);
-        tpLbl.setGravity(Gravity.CENTER);
-        right.addView(tpLbl, new LinearLayout.LayoutParams(-1, -2));
+        if (!betaUi || portrait) {
+            TextView tpLbl = txt("VEHICLE & TYRES", 11, BrandConfig.SUB, true);
+            tpLbl.setLetterSpacing(0.1f);
+            tpLbl.setGravity(Gravity.CENTER);
+            right.addView(tpLbl, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         tyreCar = new LiveViews.TyreCar(this);
         tyreCar.setClickable(true);
@@ -603,9 +751,11 @@ public class LauncherActivity extends Activity {
             right.addView(tyreCar, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
 
-        TextView tapHint = txt("Tap car for Live Gauges", 11, BrandConfig.SUB, false);
-        tapHint.setGravity(Gravity.CENTER);
-        right.addView(tapHint, new LinearLayout.LayoutParams(-1, -2));
+        if (!betaUi || portrait) {
+            TextView tapHint = txt("Tap car for Live Gauges", 11, BrandConfig.SUB, false);
+            tapHint.setGravity(Gravity.CENTER);
+            right.addView(tapHint, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         if (portrait) {
             c.addView(left, new LinearLayout.LayoutParams(-1, -2));
@@ -616,6 +766,11 @@ public class LauncherActivity extends Activity {
             dLp.bottomMargin = dp(8);
             c.addView(div, dLp);
             c.addView(right, new LinearLayout.LayoutParams(-1, -2));
+        } else if (betaUi) {
+            c.addView(left, new LinearLayout.LayoutParams(0, -1, 0.92f));
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(0, -1, 1.08f);
+            rLp.leftMargin = dp(8);
+            c.addView(right, rLp);
         } else {
             c.addView(left, new LinearLayout.LayoutParams(0, -1, 1.05f));
             View div = new View(this);
@@ -631,6 +786,73 @@ public class LauncherActivity extends Activity {
 
     private View buildMediaCard() {
         LinearLayout c = card();
+        if (betaUi && !portrait) {
+            c.setOrientation(LinearLayout.VERTICAL);
+            TextView npHdr = txt("NOW PLAYING", 11, BrandConfig.SUB, true);
+            npHdr.setLetterSpacing(0.1f);
+            npHdr.setPadding(0, 0, 0, dp(8));
+            c.addView(npHdr);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+
+            mediaArt = new ImageView(this);
+            mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            mediaArt.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+            mediaArt.setClickable(true);
+            mediaArt.setOnClickListener(v -> MediaWidgetHelper.openActiveApp(this));
+            row.addView(mediaArt, new LinearLayout.LayoutParams(dp(64), dp(64)));
+
+            LinearLayout meta = new LinearLayout(this);
+            meta.setOrientation(LinearLayout.VERTICAL);
+            meta.setPadding(dp(14), 0, dp(10), 0);
+            meta.setClickable(true);
+            meta.setOnClickListener(v -> MediaWidgetHelper.openActiveApp(this));
+            mediaTitle = txt("Nothing playing", 18, BrandConfig.TEXT, true);
+            mediaTitle.setSingleLine(true);
+            mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
+            mediaArtist = txt("Start Spotify, YouTube Music, BT Audio or Radio", 13, BrandConfig.SUB, false);
+            mediaArtist.setSingleLine(true);
+            mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
+            mediaApp = txt("Android Auto", 11, BrandConfig.SUB, true);
+            mediaApp.setBackground(pillBg(0xFF101B2E, dp(8), 0xFF24344F, dp(1)));
+            mediaApp.setPadding(dp(8), dp(2), dp(8), dp(2));
+            mediaApp.setClickable(true);
+            mediaApp.setOnClickListener(v -> showAudioSourcePicker());
+            meta.addView(mediaTitle);
+            meta.addView(mediaArtist);
+            LinearLayout.LayoutParams appLp = new LinearLayout.LayoutParams(-2, -2);
+            appLp.topMargin = dp(4);
+            meta.addView(mediaApp, appLp);
+            row.addView(meta, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            LinearLayout ctrls = new LinearLayout(this);
+            ctrls.setOrientation(LinearLayout.HORIZONTAL);
+            ctrls.setGravity(Gravity.CENTER_VERTICAL);
+            ctrls.addView(mediaBtn("⏮", 0xFF101B2E, BrandConfig.TEXT, () -> {
+                MediaWidgetHelper.prev(this);
+                ui.postDelayed(this::renderMedia, 300);
+            }));
+            mediaPlayBtn = mediaBtn("▶", BrandConfig.ACCENT, BrandConfig.BG, () -> {
+                MediaWidgetHelper.playPause(this);
+                ui.postDelayed(this::renderMedia, 300);
+            });
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(52), dp(52));
+            pLp.leftMargin = dp(8);
+            ctrls.addView(mediaPlayBtn, pLp);
+            TextView nextB = mediaBtn("⏭", 0xFF101B2E, BrandConfig.TEXT, () -> {
+                MediaWidgetHelper.next(this);
+                ui.postDelayed(this::renderMedia, 300);
+            });
+            LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(dp(46), dp(46));
+            nLp.leftMargin = dp(8);
+            ctrls.addView(nextB, nLp);
+            row.addView(ctrls, new LinearLayout.LayoutParams(-2, -2));
+
+            c.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
+            return c;
+        }
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -704,7 +926,7 @@ public class LauncherActivity extends Activity {
         hdrRow.setOrientation(LinearLayout.HORIZONTAL);
         hdrRow.setGravity(Gravity.CENTER_VERTICAL);
         hdrRow.setPadding(0, 0, 0, dp(8));
-        TextView hdr = txt("COMFORT & DYNAMIC SEATS", 11, BrandConfig.SUB, true);
+        TextView hdr = txt(betaUi ? "COMFORT & SEATS" : "COMFORT & DYNAMIC SEATS", 11, BrandConfig.SUB, true);
         hdr.setLetterSpacing(0.1f);
         hdrRow.addView(hdr, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -725,26 +947,54 @@ public class LauncherActivity extends Activity {
         c.addView(hdrRow, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout scenes = new LinearLayout(this);
-        addIconTile(scenes, R.drawable.ic_heat, "Warm up", BrandConfig.WARN, true,
-                "Winter Warmup: seat heat, wheel heat and sunshade open", () -> {
-                    NagService.pulseScene(this, "winter");
-                    toast("Winter Warmup triggered");
-                }, false);
-        addIconTile(scenes, R.drawable.ic_cool, "Cool down", BrandConfig.ACCENT, true,
-                "Summer Cool: seat fan, sunshade close and vent windows", () -> {
-                    NagService.pulseScene(this, "summer");
-                    toast("Summer Cool triggered");
-                }, true);
-        addIconTile(scenes, R.drawable.ic_power, "All off", BrandConfig.ACCENT, false,
-                "All comfort off: seats, wheel, sunshade and windows", () -> {
-                    NagService.pulseScene(this, "comfort_off");
-                    NagService.seatDriver = Seats.OFF;
-                    NagService.seatPass = Seats.OFF;
-                    NagService.wheelHeat = Seats.WHEEL_OFF;
-                    renderDynamicControls();
-                    toast("All seat & wheel comfort off");
-                }, true);
-        c.addView(scenes, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if (betaUi) {
+            scenes.setOrientation(LinearLayout.HORIZONTAL);
+            TextView wBtn = betaScenePill("Winter Warmup", 0xFF2A1D08, BrandConfig.WARN, () -> {
+                NagService.pulseScene(this, "winter");
+                toast("Winter Warmup triggered");
+            });
+            TextView sBtn = betaScenePill("Summer Cool", 0xFF0A2438, BrandConfig.ACCENT, () -> {
+                NagService.pulseScene(this, "summer");
+                toast("Summer Cool triggered");
+            });
+            TextView oBtn = betaScenePill("All Off", 0xFF10192A, 0xFF283A56, () -> {
+                NagService.pulseScene(this, "comfort_off");
+                NagService.seatDriver = Seats.OFF;
+                NagService.seatPass = Seats.OFF;
+                NagService.wheelHeat = Seats.WHEEL_OFF;
+                renderDynamicControls();
+                toast("All seat & wheel comfort off");
+            });
+            scenes.addView(wBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
+            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            sLp.leftMargin = dp(8);
+            scenes.addView(sBtn, sLp);
+            LinearLayout.LayoutParams oLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            oLp.leftMargin = dp(8);
+            scenes.addView(oBtn, oLp);
+            c.addView(scenes, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            addIconTile(scenes, R.drawable.ic_heat, "Warm up", BrandConfig.WARN, true,
+                    "Winter Warmup: seat heat, wheel heat and sunshade open", () -> {
+                        NagService.pulseScene(this, "winter");
+                        toast("Winter Warmup triggered");
+                    }, false);
+            addIconTile(scenes, R.drawable.ic_cool, "Cool down", BrandConfig.ACCENT, true,
+                    "Summer Cool: seat fan, sunshade close and vent windows", () -> {
+                        NagService.pulseScene(this, "summer");
+                        toast("Summer Cool triggered");
+                    }, true);
+            addIconTile(scenes, R.drawable.ic_power, "All off", BrandConfig.ACCENT, false,
+                    "All comfort off: seats, wheel, sunshade and windows", () -> {
+                        NagService.pulseScene(this, "comfort_off");
+                        NagService.seatDriver = Seats.OFF;
+                        NagService.seatPass = Seats.OFF;
+                        NagService.wheelHeat = Seats.WHEEL_OFF;
+                        renderDynamicControls();
+                        toast("All seat & wheel comfort off");
+                    }, true);
+            c.addView(scenes, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
 
         LinearLayout seatRow = new LinearLayout(this);
         LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -800,9 +1050,19 @@ public class LauncherActivity extends Activity {
         toast("Wheel Heat: " + Seats.WHEEL_WORDS[next]);
     }
 
+    private TextView betaScenePill(String label, int bg, int stroke, Runnable onTap) {
+        TextView b = txt(label, 14, BrandConfig.TEXT, true);
+        b.setGravity(Gravity.CENTER);
+        b.setSingleLine(true);
+        b.setBackground(pillBg(bg, dp(99), stroke, dp(1)));
+        b.setClickable(true);
+        b.setOnClickListener(v -> onTap.run());
+        return b;
+    }
+
     private View buildBodyCard() {
         LinearLayout c = card();
-        TextView hdr = txt("DYNAMIC BODY CONTROLS", 11, BrandConfig.SUB, true);
+        TextView hdr = txt(betaUi ? "BODY & QUICK MODES (PARK)" : "DYNAMIC BODY CONTROLS", 11, BrandConfig.SUB, true);
         hdr.setLetterSpacing(0.1f);
         hdr.setPadding(0, 0, 0, dp(6));
         c.addView(hdr);
@@ -814,8 +1074,12 @@ public class LauncherActivity extends Activity {
         LinearLayout sliderBox = new LinearLayout(this);
         sliderBox.setOrientation(LinearLayout.HORIZONTAL);
         sliderBox.setGravity(Gravity.CENTER_VERTICAL);
-        sliderBox.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
-        sliderBox.setPadding(dp(12), 0, dp(10), 0);
+        if (!betaUi) {
+            sliderBox.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+            sliderBox.setPadding(dp(12), 0, dp(10), 0);
+        } else {
+            sliderBox.setPadding(dp(2), dp(2), dp(2), dp(2));
+        }
 
         shadePctLbl = txt("Shade 0%", 13, BrandConfig.TEXT, true);
         shadePctLbl.setMinWidth(dp(74));
@@ -853,21 +1117,25 @@ public class LauncherActivity extends Activity {
         });
         sliderBox.addView(shadeSlider, new LinearLayout.LayoutParams(0, -2, 1f));
         shRow.addView(sliderBox, new LinearLayout.LayoutParams(-1, -1, 1f));
-        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(-1, 0, 0.55f);
+        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(-1, betaUi ? dp(36) : 0, betaUi ? 0f : 0.55f);
         c.addView(shRow, shLp);
 
-        // Sunshade (tall left tile) + 2x3 grid of 6 customizable quick-action tiles on the right.
+        // Sunshade (tall left tile in Classic; full-width 2x3 grid in Beta UI matching pulse_launcher_v2_park.jpg)
         LinearLayout bodyRow = new LinearLayout(this);
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-1, 0, 1.45f);
         bLp.topMargin = dp(8);
-        shadeDynBtn = new IconTile(R.drawable.ic_sunshade_closed, "Sunshade", "Sunshade", this::onShadeDynTap);
-        shadeDynBtn.setIconSize(42);
-        bodyRow.addView(shadeDynBtn, new LinearLayout.LayoutParams(0, -1, 1f));
+        if (!betaUi) {
+            shadeDynBtn = new IconTile(R.drawable.ic_sunshade_closed, "Sunshade", "Sunshade", this::onShadeDynTap);
+            shadeDynBtn.setIconSize(42);
+            bodyRow.addView(shadeDynBtn, new LinearLayout.LayoutParams(0, -1, 1f));
+        } else {
+            shadeDynBtn = null;
+        }
 
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams gridLp = new LinearLayout.LayoutParams(0, -1, 3f);
-        gridLp.leftMargin = dp(6);
+        LinearLayout.LayoutParams gridLp = new LinearLayout.LayoutParams(0, -1, betaUi ? 1f : 3f);
+        if (!betaUi) gridLp.leftMargin = dp(6);
 
         for (int r = 0; r < 2; r++) {
             LinearLayout row = new LinearLayout(this);
@@ -875,15 +1143,16 @@ public class LauncherActivity extends Activity {
             for (int col = 0; col < 3; col++) {
                 final int slot = r * 3 + col;
                 IconTile tile = new IconTile(R.drawable.ic_window_closed, "", "", () -> onHomeTileTap(slot));
-                tile.setIconSize(26);
+                tile.setIconSize(betaUi ? 22 : 26);
+                if (betaUi) tile.setHorizontal(true);
                 tile.setOnLongClickListener(v -> onHomeTileHold(slot));
                 homeTileBtns[slot] = tile;
                 LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -1, 1f);
-                if (col > 0) tlp.leftMargin = dp(6);
+                if (col > 0) tlp.leftMargin = dp(betaUi ? 8 : 6);
                 row.addView(tile, tlp);
             }
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, 0, 1f);
-            if (r > 0) rlp.topMargin = dp(6);
+            if (r > 0) rlp.topMargin = dp(betaUi ? 8 : 6);
             grid.addView(row, rlp);
         }
         bodyRow.addView(grid, gridLp);
@@ -959,6 +1228,13 @@ public class LauncherActivity extends Activity {
                 NagService.pulseSetAdaptiveLights(this, next);
                 if (t != null) t.adaptiveLights = next ? 1 : 0;
                 toast("Adaptive Lights → " + (next ? "ON" : "OFF"));
+                renderDynamicControls();
+                return;
+            }
+            case HomeTiles.SEMI_BEAM: {
+                boolean next = !NagService.isSemiAutoBeam(this);
+                NagService.setSemiAutoBeam(this, next);
+                toast("Semi-Auto High Beam → " + (next ? "ON" : "OFF"));
                 renderDynamicControls();
                 return;
             }
@@ -1276,6 +1552,20 @@ public class LauncherActivity extends Activity {
             icon.setLayoutParams(new FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER));
         }
 
+        void setHorizontal(boolean horiz) {
+            if (!horiz) return;
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(dp(10), dp(6), dp(10), dp(6));
+            iconBox.setLayoutParams(new LinearLayout.LayoutParams(dp(iconDp + 6), dp(iconDp + 6)));
+            pips.setVisibility(View.GONE);
+            caption.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            caption.setTextSize(13);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+            clp.leftMargin = dp(8);
+            caption.setLayoutParams(clp);
+        }
+
         /** Mirror just the icon (not the badge/pips), for the passenger-side seat. */
         void setMirrored(boolean mirrored) {
             icon.setScaleX(mirrored ? -1f : 1f);
@@ -1294,8 +1584,10 @@ public class LauncherActivity extends Activity {
             }
             pips.set(level, maxLevel, active ? accent : BrandConfig.DIM);
             caption.setTextColor(active ? accent : BrandConfig.SUB);
-            setBackground(pillBg(active ? BrandConfig.ACCENT_DEEP : BrandConfig.RAISED, dp(12),
-                    active ? accent : BrandConfig.LINE, dp(1)));
+            int idleBg = betaUi ? 0xFF0D1627 : BrandConfig.RAISED;
+            int idleStroke = betaUi ? 0xFF1F2E47 : BrandConfig.LINE;
+            setBackground(pillBg(active ? BrandConfig.ACCENT_DEEP : idleBg, dp(betaUi ? 14 : 12),
+                    active ? accent : idleStroke, dp(1)));
             setContentDescription(desc);
             setTooltipText(desc);
         }
@@ -1350,31 +1642,72 @@ public class LauncherActivity extends Activity {
     }
 
     private View buildDockBar() {
-        TextView drawerBtn = txt(portrait ? "⊞  All Apps" : "⊞  Apps", 15, BrandConfig.ACCENT, true);
-        drawerBtn.setGravity(Gravity.CENTER);
-        drawerBtn.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(12), BrandConfig.ACCENT_PRIMARY, dp(1)));
-        drawerBtn.setPadding(dp(18), 0, dp(18), 0);
-        drawerBtn.setClickable(true);
-        drawerBtn.setOnClickListener(v -> openAppDrawer(-1));
+        View drawerBtn;
+        if (betaUi) {
+            // Vertical icon + label, borderless inside the glass dock capsule (pulse_launcher_v2_park.jpg)
+            LinearLayout db = new LinearLayout(this);
+            db.setOrientation(LinearLayout.VERTICAL);
+            db.setGravity(Gravity.CENTER);
+            db.setMinimumWidth(dp(74));
+            db.setPadding(dp(10), dp(4), dp(10), dp(4));
+            LauncherDockIcons.GlyphView g = new LauncherDockIcons.GlyphView(this, LauncherDockIcons.APPS, 0xFF94A3B8);
+            db.addView(g, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            TextView lbl = txt(portrait ? "All Apps" : "Apps", 11, 0xFF94A3B8, false);
+            lbl.setPadding(0, dp(4), 0, 0);
+            db.addView(lbl);
+            db.setClickable(true);
+            db.setOnClickListener(v -> openAppDrawer(-1));
+            drawerBtn = db;
+        } else {
+            TextView db = txt(portrait ? "⊞  All Apps" : "⊞  Apps", 15, BrandConfig.ACCENT, true);
+            db.setGravity(Gravity.CENTER);
+            db.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(12), BrandConfig.ACCENT_PRIMARY, dp(1)));
+            db.setPadding(dp(18), 0, dp(18), 0);
+            db.setClickable(true);
+            db.setOnClickListener(v -> openAppDrawer(-1));
+            drawerBtn = db;
+        }
 
         dockSlotsRow = new LinearLayout(this);
         dockSlotsRow.setOrientation(LinearLayout.HORIZONTAL);
         dockSlotsRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView pulseBtn = txt("⚡ Pulse Hub", 15, BrandConfig.BG, true);
-        pulseBtn.setGravity(Gravity.CENTER);
-        pulseBtn.setBackground(pillBg(BrandConfig.ACCENT, dp(12), 0, 0));
-        pulseBtn.setPadding(dp(18), 0, dp(18), 0);
-        pulseBtn.setClickable(true);
-        pulseBtn.setOnClickListener(v -> {
-            Intent i = new Intent(this, MainActivity.class);
-            startActivity(i);
-        });
+        View pulseBtn;
+        if (betaUi) {
+            // Vertical icon + label with glowing deep-cyan highlight tile (pulse_launcher_v2_park.jpg)
+            LinearLayout pb = new LinearLayout(this);
+            pb.setOrientation(LinearLayout.VERTICAL);
+            pb.setGravity(Gravity.CENTER);
+            pb.setMinimumWidth(dp(86));
+            pb.setBackground(pillBg(0xFF0C2D42, dp(12), BrandConfig.ACCENT, dp(1)));
+            pb.setPadding(dp(12), dp(4), dp(12), dp(4));
+            LauncherDockIcons.GlyphView g = new LauncherDockIcons.GlyphView(this, LauncherDockIcons.PULSE_WAVE, BrandConfig.ACCENT);
+            pb.addView(g, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            TextView lbl = txt("Pulse Hub", 11, BrandConfig.ACCENT_TEXT, true);
+            lbl.setPadding(0, dp(4), 0, 0);
+            pb.addView(lbl);
+            pb.setClickable(true);
+            pb.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)));
+            pulseBtn = pb;
+        } else {
+            TextView pb = txt("⚡ Pulse Hub", 15, BrandConfig.BG, true);
+            pb.setGravity(Gravity.CENTER);
+            pb.setBackground(pillBg(BrandConfig.ACCENT, dp(12), 0, 0));
+            pb.setPadding(dp(18), 0, dp(18), 0);
+            pb.setClickable(true);
+            pb.setOnClickListener(v -> {
+                Intent i = new Intent(this, MainActivity.class);
+                startActivity(i);
+            });
+            pulseBtn = pb;
+        }
 
         if (portrait) {
             LinearLayout dock = new LinearLayout(this);
             dock.setOrientation(LinearLayout.VERTICAL);
-            dock.setBackground(pillBg(BrandConfig.CARD, dp(16), BrandConfig.LINE, dp(1)));
+            dock.setBackground(betaUi
+                    ? pillBg(0xFF0B1326, dp(20), 0xFF24344F, dp(1))
+                    : pillBg(BrandConfig.CARD, dp(16), BrandConfig.LINE, dp(1)));
             dock.setPadding(dp(10), dp(8), dp(10), dp(8));
 
             dock.addView(dockSlotsRow, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1394,7 +1727,9 @@ public class LauncherActivity extends Activity {
         LinearLayout dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER_VERTICAL);
-        dock.setBackground(pillBg(BrandConfig.CARD, dp(16), BrandConfig.LINE, dp(1)));
+        dock.setBackground(betaUi
+                ? pillBg(0xFF0B1326, dp(20), 0xFF24344F, dp(1))
+                : pillBg(BrandConfig.CARD, dp(16), BrandConfig.LINE, dp(1)));
         dock.setPadding(dp(12), dp(6), dp(12), dp(6));
 
         dock.addView(drawerBtn, new LinearLayout.LayoutParams(-2, -1));
@@ -1416,25 +1751,36 @@ public class LauncherActivity extends Activity {
             LauncherStore.AppEntry entry = LauncherStore.findByPkg(this, pkg);
 
             LinearLayout slot = new LinearLayout(this);
-            slot.setOrientation(portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            slot.setOrientation((portrait || betaUi) ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             slot.setGravity(Gravity.CENTER);
-            slot.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
-            slot.setPadding(dp(portrait ? 4 : 10), dp(4), dp(portrait ? 4 : 10), dp(4));
+            if (betaUi) {
+                // Borderless vertical icon + label inside the floating glass dock capsule
+                slot.setBackground(null);
+                slot.setPadding(dp(4), dp(4), dp(4), dp(4));
+            } else {
+                slot.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+                slot.setPadding(dp(portrait ? 4 : 10), dp(4), dp(portrait ? 4 : 10), dp(4));
+            }
             slot.setClickable(true);
 
             if (entry != null) {
-                if (entry.icon != null) {
+                int vecKind = betaUi ? LauncherDockIcons.match(entry.pkg, entry.label) : LauncherDockIcons.NONE;
+                if (vecKind != LauncherDockIcons.NONE) {
+                    int gSz = dp(24);
+                    slot.addView(new LauncherDockIcons.GlyphView(this, vecKind, 0xFF94A3B8),
+                            new LinearLayout.LayoutParams(gSz, gSz));
+                } else if (entry.icon != null) {
                     ImageView iv = new ImageView(this);
                     iv.setImageDrawable(entry.icon);
-                    int sz = dp(portrait ? 30 : 34);
+                    int sz = dp(betaUi ? 26 : (portrait ? 28 : 30));
                     slot.addView(iv, new LinearLayout.LayoutParams(sz, sz));
                 }
-                TextView lbl = txt(entry.label, portrait ? 11 : 13, BrandConfig.TEXT, true);
+                TextView lbl = txt(entry.label, (portrait || betaUi) ? 11 : 13, betaUi ? 0xFF94A3B8 : BrandConfig.TEXT, !betaUi);
                 lbl.setSingleLine(true);
                 lbl.setEllipsize(TextUtils.TruncateAt.END);
-                if (portrait) {
+                if (portrait || betaUi) {
                     lbl.setGravity(Gravity.CENTER);
-                    lbl.setPadding(0, dp(2), 0, 0);
+                    lbl.setPadding(0, dp(4), 0, 0);
                 } else {
                     lbl.setPadding(dp(8), 0, 0, 0);
                 }
@@ -1574,9 +1920,9 @@ public class LauncherActivity extends Activity {
             int cur = Drivers.current(this);
             boolean two = Drivers.two(this);
             String dName = two ? Drivers.name(this, cur) : "Drivers";
-            int col = two ? Drivers.colour(this, cur) : BrandConfig.ACCENT;
+            int col = two ? driverAccentColor(cur) : BrandConfig.ACCENT;
             driverBtn.setText("👤 " + dName);
-            driverBtn.setTextColor(col);
+            driverBtn.setTextColor(BrandConfig.TEXT);
             driverBtn.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(10), col, dp(1)));
         }
 
@@ -1622,11 +1968,17 @@ public class LauncherActivity extends Activity {
             heroBar.set(-1, Math.max(0, soc), activeChg);
         }
         if (r != null && r.speed > 0.5f) {
-            heroSpeed.setText(Math.round(r.speed) + " km/h");
+            heroSpeed.setText((betaUi ? "D · " : "") + Math.round(r.speed) + " km/h");
             heroSpeed.setTextColor(dynAccent);
+            if (betaUi && !portrait) {
+                heroSpeed.setBackground(pillBg(0xFF0A2438, dp(99), dynAccent, dp(1)));
+            }
         } else {
-            heroSpeed.setText("PARKED");
-            heroSpeed.setTextColor(BrandConfig.SUB);
+            heroSpeed.setText(betaUi ? "P · PARKED" : "PARKED");
+            heroSpeed.setTextColor(betaUi ? BrandConfig.GREEN : BrandConfig.SUB);
+            if (betaUi && !portrait) {
+                heroSpeed.setBackground(pillBg(0xFF0A261C, dp(99), 0xFF14532D, dp(1)));
+            }
         }
 
         boolean parkOk = isParkControlReady();
@@ -1686,6 +2038,7 @@ public class LauncherActivity extends Activity {
                         Live.tyreText(t.fl), Live.tyreText(t.fr),
                         Live.tyreText(t.rl), Live.tyreText(t.rr)
                 }, new String[4]);
+                tyreCar.setTyreTemp(Live.tyreTempOk(t.tyreTemp) ? (Math.round(t.tyreTemp) + "°C") : null);
                 tyreCar.setCarState(t.doorMask, t.windowOpenPct, t.sunshadePct, t.lampsOn, charging);
             }
 
@@ -1751,6 +2104,11 @@ public class LauncherActivity extends Activity {
             chargeSection.setVisibility(View.VISIBLE);
             float ckw = NagService.chargeKw;
             boolean activeChg = NagService.isActivelyCharging();
+            chargeSection.setBackground(pillBg(
+                    activeChg ? 0xFF0E291C : 0xFF2D1808,
+                    dp(12),
+                    activeChg ? BrandConfig.GREEN : BrandConfig.ORANGE,
+                    dp(1)));
             if (NagService.chargeDone) {
                 chargeTitleTv.setText("⚡ CHARGE COMPLETE");
             } else if (activeChg) {
@@ -1779,7 +2137,8 @@ public class LauncherActivity extends Activity {
         if (chargeSection != null && powerSection != null) {
             if (heroBar != null) heroBar.setVisibility(View.VISIBLE);
             chargeSection.setVisibility(View.GONE);
-            powerSection.setVisibility(View.VISIBLE);
+            // In Beta UI, hide the Power/Regen bar while parked to keep the card spacious (pulse_launcher_v2_park.jpg)
+            powerSection.setVisibility(betaUi && isParkControlReady() ? View.GONE : View.VISIBLE);
         }
 
         if (powerMeter == null || powerValTv == null) return;
@@ -2034,6 +2393,15 @@ public class LauncherActivity extends Activity {
                         "Adaptive Lights " + (on ? "ON" : "OFF"));
                 return;
             }
+            case HomeTiles.SEMI_BEAM: {
+                boolean on = NagService.isSemiAutoBeam(this);
+                boolean paused = on && NagService.semiAutoBeam.isPaused();
+                btn.setCaption(paused ? "Semi: Paused" : "Semi Beam");
+                btn.set(R.drawable.ic_adaptive_lights, 0, 0, 0,
+                        paused ? BrandConfig.WARN : BrandConfig.ACCENT, on,
+                        "Semi-Auto High Beam " + (paused ? "Paused" : on ? "ON" : "OFF"));
+                return;
+            }
             case HomeTiles.REAR_DEF: {
                 boolean on = st != null && st.defrostRear == 1;
                 btn.setCaption("Rear Def");
@@ -2172,7 +2540,7 @@ public class LauncherActivity extends Activity {
         for (int i = 1; i <= count; i++) {
             final int driverNum = i;
             boolean active = (i == cur);
-            int col = Drivers.colour(this, i);
+            int col = driverAccentColor(i);
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2182,7 +2550,9 @@ public class LauncherActivity extends Activity {
             row.setPadding(dp(16), dp(14), dp(16), dp(14));
             row.setClickable(true);
 
-            TextView badge = txt(Drivers.initials(this, i), 16, BrandConfig.BG, true);
+            int rC = (col >> 16) & 0xFF, gC = (col >> 8) & 0xFF, bC = col & 0xFF;
+            boolean lightBg = (0.299 * rC + 0.587 * gC + 0.114 * bC) > 145;
+            TextView badge = txt(Drivers.initials(this, i), 16, lightBg ? BrandConfig.BG : BrandConfig.TEXT, true);
             badge.setGravity(Gravity.CENTER);
             badge.setBackground(pillBg(col, dp(22), 0, 0));
             row.addView(badge, new LinearLayout.LayoutParams(dp(44), dp(44)));
@@ -2598,10 +2968,19 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    private int driverAccentColor(int driverNum) {
+        int rawAmb = Drivers.ambientColour(this, driverNum);
+        if (CabinLight.ok(rawAmb)) {
+            int argb = CabinLight.argb(rawAmb);
+            if (argb != CabinLight.NONE) return argb;
+        }
+        return DriverKeys.COLOURS[Drivers.colourIndex(this, driverNum)];
+    }
+
     private int currentAccentColor(Trips.Reading r, boolean charging) {
         int mode = NagService.launcherAccentMode(this);
         if (mode == PulseFeatures.ACCENT_DRIVER) {
-            return Drivers.two(this) ? Drivers.colour(this, Drivers.current(this)) : BrandConfig.ACCENT;
+            return Drivers.two(this) ? driverAccentColor(Drivers.current(this)) : BrandConfig.ACCENT;
         }
         if (mode == PulseFeatures.ACCENT_PACE) {
             float kw = NagService.pulsePowerKw;

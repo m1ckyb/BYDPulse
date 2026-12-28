@@ -61,6 +61,18 @@ public class TripsTest {
         }
     }
 
+    static Trips.Reading parkedLook(long wall, int min, float kwh) {
+        Trips.Reading x = new Trips.Reading();
+        x.wall = wall;
+        x.km = Trips.Reading.km(0f);
+        x.min = Trips.Reading.min(min);
+        x.kwh = Trips.Reading.kwh(kwh);
+        x.odo = Trips.Reading.odo(1000f);
+        x.soc = Trips.Reading.soc(60);
+        x.gear = 1;
+        return x;
+    }
+
     public static void main(String[] a) throws Exception {
         // Sentinels
         check(Float.isNaN(Trips.Reading.km(-1f)) && Float.isNaN(Trips.Reading.km(6553.5f)), "negative / huge trip km = no data");
@@ -864,12 +876,106 @@ public class TripsTest {
         chargeTimes();
         chargeStops();
         shark();
+        parkedOn();
 
         if (fails > 0) {
             System.out.println(fails + " FAILED");
             System.exit(1);
         }
         System.out.println("TripsTest OK");
+    }
+
+    /** #105 (pama84): "0 km, 0.4 kWh, 20 min" with the car on and parked is kept, as its own
+     *  thing, never as a trip. */
+    static void parkedOn() throws Exception {
+        long t0 = at(2026, 12, 28, 8, 31);
+        // watched as it went on: a look a minute, 20 min, the climate using 0.4 kWh
+        Trips.Tracker t = new Trips.Tracker();
+        for (int m = 0; m <= 20; m++) t.update(r(t0 + m * 60_000L, 0f, m, Math.round(0.4f * m / 20f * 10f) / 10f, 7000f, 65, 1));
+        check(t.idle == null, "parked: nothing kept while it goes on");
+        Trips.Trip none = t.update(r(at(2026, 12, 28, 12, 0), 0f, 0, 0f, 7000f, 64, 1));
+        check(none == null, "parked: never a trip");
+        check(t.idle != null && t.idle.min == 20 && t.idle.kwh == 0.4f && t.idle.start == t0, "parked: 20 min, 0.4 kWh, from 8:31");
+        check(t.idle != null && t.idle.socStart == 65, "parked: battery at the start kept");
+
+        // the usual way: the car stops the app at power-off, the next start loads the saved spell,
+        // shows its old counters for a few seconds (stale) and then resets them
+        Trips.Tracker l = new Trips.Tracker();
+        for (int m = 0; m <= 20; m++) l.update(r(t0 + m * 60_000L, 0f, m, Math.round(0.4f * m / 20f * 10f) / 10f, 7000f, 65, 1));
+        File dir = Files.createTempDirectory("parked").toFile();
+        File now = new File(dir, "trip-current.tsv");
+        Trips.saveCurrent(now, l.current);
+        Trips.Tracker n = new Trips.Tracker();
+        n.current = Trips.loadCurrent(now);
+        long next = at(2026, 12, 28, 17, 5);
+        List<Trips.Trip> kept = new ArrayList<>();
+        long[] looks = {next, next + 4_000, next + 8_000, next + 60_000};
+        float[] kms = {0f, 0f, 0f, 0f};
+        int[] mins = {20, 21, 0, 1};   // old counters (the trip clock running on a moment), then the reset
+        float[] kwhs = {0.4f, 0.4f, 0f, 0f};
+        Trips.Trip spell = null;
+        for (int i = 0; i < looks.length; i++) {
+            n.update(r(looks[i], kms[i], mins[i], kwhs[i], 7000f, 64, 1));
+            if (n.idle != null) kept.add(n.idle);
+            n.idle = null;   // as the service does
+        }
+        if (!kept.isEmpty()) spell = kept.get(0);
+        check(kept.size() == 1, "parked: kept once from the saved copy, got " + kept.size());
+        check(spell != null && spell.min == 20 && spell.start == t0 && spell.kwh == 0.4f, "parked: still 20 min and 0.4 kWh from 8:31");
+        n.idle = spell;
+
+        // getting in and out, or two minutes with the screen on: not worth a row
+        Trips.Tracker s = new Trips.Tracker();
+        for (int m = 0; m <= 3; m++) s.update(r(t0 + m * 60_000L, 0f, m, 0.1f, 7000f, 65, 1));
+        s.update(r(t0 + 3_600_000L, 0f, 0, 0f, 7000f, 65, 1));
+        check(s.idle == null, "parked: 3 minutes isn't kept");
+        // the screen woke on its own with nothing on: no energy, no row
+        Trips.Tracker z = new Trips.Tracker();
+        for (int m = 0; m <= 30; m++) z.update(r(t0 + m * 60_000L, 0f, m, 0f, 7000f, 65, 1));
+        z.update(r(t0 + 7_200_000L, 0f, 0, 0f, 7000f, 65, 1));
+        check(z.idle == null, "parked: 30 minutes using nothing isn't kept");
+        // a stale reading picked up seconds before a reset is never a spell of its own
+        Trips.Tracker q = new Trips.Tracker();
+        q.update(r(next, 0f, 20, 0.4f, 7000f, 64, 1));
+        q.update(r(next + 6_000, 0f, 0, 0f, 7000f, 64, 1));
+        check(q.idle == null, "parked: counters seen for a few seconds aren't a spell");
+        // a real drive after waiting is one trip, and no parked row
+        Trips.Tracker d = new Trips.Tracker();
+        for (int m = 0; m <= 10; m++) d.update(r(t0 + m * 60_000L, 0f, m, 0.2f, 7000f, 65, 1));
+        for (int m = 11; m <= 25; m++) d.update(r(t0 + m * 60_000L, (m - 10) * 0.6f, m, 0.2f + (m - 10) * 0.1f, 7000f + (m - 10) * 0.6f, 64, 4));
+        Trips.Trip drove = d.update(r(t0 + 5 * 3_600_000L, 0f, 0, 0f, 7009f, 62, 1));
+        check(drove != null && drove.km > 8f && d.idle == null, "parked: a wait before a drive is part of the drive");
+
+        // stored and read back on its own (trips.tsv's checks would throw it out)
+        File pf = new File(dir, "parked.tsv");
+        Trips.append(pf, t.idle);
+        Trips.append(pf, n.idle);
+        List<Trips.Trip> back = Trips.loadParked(pf);
+        check(back.size() == 2 && back.get(0).kwh == 0.4f && back.get(1).min == 20, "parked: read back from parked.tsv");
+        check(Trips.load(pf).isEmpty(), "parked: never in the trip list");
+
+        // review 28 Dec: a 20 min wait is stored at the wake1's screen wake; the wake itself
+        // starts from the wait's counters and must not become a second "Parked, car on"
+        {
+            long M = 60_000L, w0 = 1_800_000_000_000L;
+            Trips.Tracker tk = new Trips.Tracker();
+            int stored = 0;
+            for (int m = 0; m <= 20; m++) {
+                tk.update(parkedLook(w0 + m * M, m, 0.02f * m));
+                if (tk.idle != null) { stored++; tk.idle = null; }
+            }
+            long wake1 = w0 + 6 * 60 * M;
+            for (int m = 0; m <= 5; m++) {
+                tk.update(parkedLook(wake1 + m * M, 20 + m, 0.4f));
+                if (tk.idle != null) { stored++; tk.idle = null; }
+            }
+            long wake2 = w0 + 12 * 60 * M;
+            for (int m = 0; m <= 2; m++) {
+                tk.update(parkedLook(wake2 + m * M, m, 0f));
+                if (tk.idle != null) { stored++; tk.idle = null; }
+            }
+            check(stored == 1, "parked: a night screen wake after a wait is one spell, not two: " + stored);
+        }
     }
 
     /** When a charge really began and ended, where the app saw it (issue #39). */

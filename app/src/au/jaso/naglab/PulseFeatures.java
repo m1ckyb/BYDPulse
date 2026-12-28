@@ -192,6 +192,7 @@ final class PulseFeatures {
     /** Immutable-style snapshot of live DiLink 5 telemetry for the Pulse tab & Launcher. */
     static final class Telemetry {
         float fl = Float.NaN, fr = Float.NaN, rl = Float.NaN, rr = Float.NaN;
+        float tyreTemp = Float.NaN; // °C from getTyreTemperatureValue (valid -40..150)
         int sunshadePct = -1;
         int regen = -1;
         int driveMode = -1;
@@ -202,6 +203,8 @@ final class PulseFeatures {
         int gear = -1;            // 1 = P, 2 = R, 3 = N, 4 = D, -1 = unknown
         int adaptiveLights = -1;  // 1 = on, 0 = off, -1 = unknown
         int highBeam = -1;        // 1 = on, 0 = off, -1 = unknown
+        int aiLight2B4 = -1;      // raw getAiDistanceLight2B4State
+        int aiLight316 = -1;      // raw getAiDistanceLight316State
         int hillControl = -1;     // 1 = on, 0 = off, -1 = unknown
         int wirelessCharging = -1;// 1 = on, 0 = off, -1 = unknown
         int pm25In = -1, pm25Out = -1; // ug/m3, -1 = unknown

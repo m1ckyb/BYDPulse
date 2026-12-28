@@ -30,6 +30,7 @@ final class LiveViews {
         private final RectF r = new RectF();
         private final android.graphics.Path path = new android.graphics.Path();
         private final String[] p = {"–", "–", "–", "–"}, t = {null, null, null, null};
+        private String tyreTempBadge;
         private float kw = Float.NaN;
         private boolean awd;
         private int driveColor = MainActivity.TEXT;
@@ -40,9 +41,16 @@ final class LiveViews {
         private boolean lampsOn = false;
         private boolean chargingGlow = false;
         private final Paint alive = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.Bitmap betaCarBmp;
+        private final boolean betaUi;
 
         TyreCar(Context c) {
             super(c);
+            betaUi = NagService.isBetaUi(c);
+            betaCarBmp = betaUi
+                    ? android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.car_topdown_wireframe)
+                    : null;
             float fs = c.getResources().getConfiguration().fontScale;
             glass.setColor(0xFF0E0F11);
             wheel.setColor(0xFF2A2C31);
@@ -65,6 +73,13 @@ final class LiveViews {
                 t[i] = temp[i];
             }
             if (!same) invalidate();
+        }
+
+        /** Optional single tyre temperature badge (e.g. "30°C") drawn cleanly under the car. */
+        void setTyreTemp(String temp) {
+            if (java.util.Objects.equals(temp, tyreTempBadge)) return;
+            tyreTempBadge = temp;
+            invalidate();
         }
 
         void setDrive(float kwNow, boolean allWheel, int color) {
@@ -142,47 +157,88 @@ final class LiveViews {
                 glow.setShader(null);
             }
 
-            // wheels, tucked under the body
-            for (int axle = 0; axle < 2; axle++) {
-                boolean driven = axle == 1 || awd;
-                boolean lit = driven && !Float.isNaN(kw) && Math.abs(kw) >= 2f;
-                wheel.setColor(lit ? (kw < 0 ? 0xFF7A4A24 : 0xFF55585F) : 0xFF2A2C31);
-                float y = wy[axle];
-                r.set(l - wl * 0.45f, y, l + wl * 0.55f, y + wh);
-                cv.drawRoundRect(r, wl * 0.35f, wl * 0.35f, wheel);
-                r.set(rt - wl * 0.55f, y, rt + wl * 0.45f, y + wh);
-                cv.drawRoundRect(r, wl * 0.35f, wl * 0.35f, wheel);
-            }
+            if (betaUi && betaCarBmp != null) {
+                float aspect = betaCarBmp.getHeight() > 0
+                        ? ((float) betaCarBmp.getWidth() / betaCarBmp.getHeight()) : 0.518f;
+                float bh = Math.min(h - dp(c, 4), w * 0.72f);
+                float bw = bh * aspect;
+                float bl = cx - bw * 0.5f, bt = (h - bh) * 0.5f;
+                r.set(bl, bt, bl + bw, bt + bh);
+                // Soft ambient cyan halo behind the Sealion 7 wireframe
+                glow.setShader(new android.graphics.RadialGradient(cx, bt + bh * 0.5f, bh * 0.48f,
+                        0x2400F0FF, 0x0000F0FF, android.graphics.Shader.TileMode.CLAMP));
+                cv.drawCircle(cx, bt + bh * 0.5f, bh * 0.48f, glow);
+                glow.setShader(null);
 
-            // body: a rounded nose, the waist pulled in a little between the arches, a fuller tail
-            path.reset();
-            float nose = top, tail = top + ch;
-            path.moveTo(cx, nose);
-            path.cubicTo(rt - cw * 0.08f, nose, rt, nose + ch * 0.05f, rt, nose + ch * 0.14f);
-            path.cubicTo(rt + cw * 0.015f, top + ch * 0.35f, rt - cw * 0.02f, top + ch * 0.55f, rt, top + ch * 0.68f);
-            path.cubicTo(rt, tail - ch * 0.08f, rt - cw * 0.06f, tail, cx, tail);
-            path.cubicTo(l + cw * 0.06f, tail, l, tail - ch * 0.08f, l, top + ch * 0.68f);
-            path.cubicTo(l + cw * 0.02f, top + ch * 0.55f, l - cw * 0.015f, top + ch * 0.35f, l, nose + ch * 0.14f);
-            path.cubicTo(l, nose + ch * 0.05f, l + cw * 0.08f, nose, cx, nose);
-            path.close();
-            body.setShader(new android.graphics.LinearGradient(l, 0, rt, 0,
-                    new int[]{0xFF25272B, 0xFF33363C, 0xFF25272B}, null, android.graphics.Shader.TileMode.CLAMP));
-            cv.drawPath(path, body);
-            cv.drawPath(path, edge);
-            // mirrors
-            r.set(l - cw * 0.10f, top + ch * 0.27f, l + cw * 0.02f, top + ch * 0.31f);
-            cv.drawRoundRect(r, cw * 0.03f, cw * 0.03f, wheel);
-            r.set(rt - cw * 0.02f, top + ch * 0.27f, rt + cw * 0.10f, top + ch * 0.31f);
-            cv.drawRoundRect(r, cw * 0.03f, cw * 0.03f, wheel);
-            // windscreen into a glass roof, and the rear window
+                boolean lhd = LiveActivity.sideLeft(c);
+                cv.save();
+                if (lhd) cv.scale(-1f, 1f, cx, bt + bh * 0.5f);
+                cv.drawBitmap(betaCarBmp, null, r, bmpPaint);
+                cv.restore();
+
+                // Live Driver & Passenger seat glow overlays aligned with sculpted front seats
+                float sTop = bt + bh * 0.445f, sBot = bt + bh * 0.575f;
+                int drvSeat = NagService.seatDriver, passSeat = NagService.seatPass;
+                int leftSeat = lhd ? drvSeat : passSeat;
+                int rightSeat = lhd ? passSeat : drvSeat;
+                if (leftSeat > 0) {
+                    int sc = Seats.heat(leftSeat) ? BrandConfig.WARN : BrandConfig.ACCENT;
+                    alive.setStyle(Paint.Style.FILL);
+                    alive.setColor((sc & 0x00FFFFFF) | 0x48000000);
+                    r.set(bl + bw * 0.30f, sTop, bl + bw * 0.46f, sBot);
+                    cv.drawRoundRect(r, dp(c, 5), dp(c, 5), alive);
+                }
+                if (rightSeat > 0) {
+                    int sc = Seats.heat(rightSeat) ? BrandConfig.WARN : BrandConfig.ACCENT;
+                    alive.setStyle(Paint.Style.FILL);
+                    alive.setColor((sc & 0x00FFFFFF) | 0x48000000);
+                    r.set(bl + bw * 0.54f, sTop, bl + bw * 0.70f, sBot);
+                    cv.drawRoundRect(r, dp(c, 5), dp(c, 5), alive);
+                }
+            } else {
+                // wheels, tucked under the body
+                for (int axle = 0; axle < 2; axle++) {
+                    boolean driven = axle == 1 || awd;
+                    boolean lit = driven && !Float.isNaN(kw) && Math.abs(kw) >= 2f;
+                    wheel.setColor(lit ? (kw < 0 ? 0xFF7A4A24 : 0xFF55585F) : 0xFF2A2C31);
+                    float y = wy[axle];
+                    r.set(l - wl * 0.45f, y, l + wl * 0.55f, y + wh);
+                    cv.drawRoundRect(r, wl * 0.35f, wl * 0.35f, wheel);
+                    r.set(rt - wl * 0.55f, y, rt + wl * 0.45f, y + wh);
+                    cv.drawRoundRect(r, wl * 0.35f, wl * 0.35f, wheel);
+                }
+
+                // body: a rounded nose, the waist pulled in a little between the arches, a fuller tail
+                path.reset();
+                float nose = top, tail = top + ch;
+                path.moveTo(cx, nose);
+                path.cubicTo(rt - cw * 0.08f, nose, rt, nose + ch * 0.05f, rt, nose + ch * 0.14f);
+                path.cubicTo(rt + cw * 0.015f, top + ch * 0.35f, rt - cw * 0.02f, top + ch * 0.55f, rt, top + ch * 0.68f);
+                path.cubicTo(rt, tail - ch * 0.08f, rt - cw * 0.06f, tail, cx, tail);
+                path.cubicTo(l + cw * 0.06f, tail, l, tail - ch * 0.08f, l, top + ch * 0.68f);
+                path.cubicTo(l + cw * 0.02f, top + ch * 0.55f, l - cw * 0.015f, top + ch * 0.35f, l, nose + ch * 0.14f);
+                path.cubicTo(l, nose + ch * 0.05f, l + cw * 0.08f, nose, cx, nose);
+                path.close();
+                body.setShader(new android.graphics.LinearGradient(l, 0, rt, 0,
+                        new int[]{0xFF25272B, 0xFF33363C, 0xFF25272B}, null, android.graphics.Shader.TileMode.CLAMP));
+                cv.drawPath(path, body);
+                cv.drawPath(path, edge);
+                // mirrors
+                r.set(l - cw * 0.10f, top + ch * 0.27f, l + cw * 0.02f, top + ch * 0.31f);
+                cv.drawRoundRect(r, cw * 0.03f, cw * 0.03f, wheel);
+                r.set(rt - cw * 0.02f, top + ch * 0.27f, rt + cw * 0.10f, top + ch * 0.31f);
+                cv.drawRoundRect(r, cw * 0.03f, cw * 0.03f, wheel);
+                // windscreen into a glass roof, and the rear window
+                float in = cw * 0.13f;
+                path.reset();
+                path.moveTo(l + in * 1.3f, top + ch * 0.30f);
+                path.quadTo(cx, top + ch * 0.24f, rt - in * 1.3f, top + ch * 0.30f);
+                path.lineTo(rt - in, top + ch * 0.70f);
+                path.quadTo(cx, top + ch * 0.73f, l + in, top + ch * 0.70f);
+                path.close();
+                cv.drawPath(path, glass);
+            }
             float in = cw * 0.13f;
-            path.reset();
-            path.moveTo(l + in * 1.3f, top + ch * 0.30f);
-            path.quadTo(cx, top + ch * 0.24f, rt - in * 1.3f, top + ch * 0.30f);
-            path.lineTo(rt - in, top + ch * 0.70f);
-            path.quadTo(cx, top + ch * 0.73f, l + in, top + ch * 0.70f);
-            path.close();
-            cv.drawPath(path, glass);
 
             // Car Comes Alive: open sunshade tint, vented/open windows, open doors/bonnet/boot, lamp dots
             if (shadePct > 5) {
@@ -205,49 +261,204 @@ final class LiveViews {
                 cv.drawCircle(cx + cw * 0.30f, top + ch * 0.05f, dp(c, 3f), alive);
             }
             if (doorMask != 0) {
-                alive.setStyle(Paint.Style.STROKE);
-                alive.setStrokeWidth(dp(c, 3.2f));
-                alive.setStrokeCap(Paint.Cap.ROUND);
-                alive.setColor(0xFFF59E0B);
-                float swing = cw * 0.24f;
-                // RHD / AUDM: BYD's LeftFront/LeftRear map to the driver (Right) side,
-                // and RightFront/RightRear map to the passenger (Left) side.
-                if ((doorMask & PulseFeatures.DOOR_FL) != 0) {
-                    cv.drawLine(rt, top + ch * 0.28f, rt + swing, top + ch * 0.44f, alive);
-                }
-                if ((doorMask & PulseFeatures.DOOR_FR) != 0) {
-                    cv.drawLine(l, top + ch * 0.28f, l - swing, top + ch * 0.44f, alive);
-                }
-                if ((doorMask & PulseFeatures.DOOR_RL) != 0) {
-                    cv.drawLine(rt, top + ch * 0.52f, rt + swing, top + ch * 0.68f, alive);
-                }
-                if ((doorMask & PulseFeatures.DOOR_RR) != 0) {
-                    cv.drawLine(l, top + ch * 0.52f, l - swing, top + ch * 0.68f, alive);
-                }
-                if ((doorMask & PulseFeatures.DOOR_HOOD) != 0) {
-                    r.set(l + cw * 0.12f, top - dp(c, 3), rt - cw * 0.12f, top + ch * 0.12f);
-                    cv.drawArc(r, 200, 140, false, alive);
-                }
-                if ((doorMask & PulseFeatures.DOOR_BOOT) != 0) {
-                    r.set(l + cw * 0.12f, top + ch * 0.88f, rt - cw * 0.12f, top + ch + dp(c, 3));
-                    cv.drawArc(r, 20, 140, false, alive);
+                if (betaUi && betaCarBmp != null) {
+                    // Holographic wireframe door / hood / tailgate panels matching car_topdown_wireframe.png
+                    float swing = cw * 0.30f;
+                    // RHD / AUDM: BYD LeftFront/LeftRear -> driver (right), RightFront/RightRear -> passenger (left)
+                    if ((doorMask & PulseFeatures.DOOR_FL) != 0) {
+                        drawWireDoor(cv, c, rt - dp(c, 1), top + ch * 0.27f, top + ch * 0.46f, +swing);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_FR) != 0) {
+                        drawWireDoor(cv, c, l + dp(c, 1), top + ch * 0.27f, top + ch * 0.46f, -swing);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_RL) != 0) {
+                        drawWireDoor(cv, c, rt - dp(c, 1), top + ch * 0.51f, top + ch * 0.70f, +swing);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_RR) != 0) {
+                        drawWireDoor(cv, c, l + dp(c, 1), top + ch * 0.51f, top + ch * 0.70f, -swing);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_HOOD) != 0) {
+                        drawWireLid(cv, c, l + cw * 0.14f, top - dp(c, 4), rt - cw * 0.14f, top + ch * 0.15f, true);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_BOOT) != 0) {
+                        drawWireLid(cv, c, l + cw * 0.14f, top + ch * 0.84f, rt - cw * 0.14f, top + ch + dp(c, 4), false);
+                    }
+                } else {
+                    alive.setStyle(Paint.Style.STROKE);
+                    alive.setStrokeWidth(dp(c, 3.2f));
+                    alive.setStrokeCap(Paint.Cap.ROUND);
+                    alive.setColor(0xFFF59E0B);
+                    float swing = cw * 0.24f;
+                    if ((doorMask & PulseFeatures.DOOR_FL) != 0) {
+                        cv.drawLine(rt, top + ch * 0.28f, rt + swing, top + ch * 0.44f, alive);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_FR) != 0) {
+                        cv.drawLine(l, top + ch * 0.28f, l - swing, top + ch * 0.44f, alive);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_RL) != 0) {
+                        cv.drawLine(rt, top + ch * 0.52f, rt + swing, top + ch * 0.68f, alive);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_RR) != 0) {
+                        cv.drawLine(l, top + ch * 0.52f, l - swing, top + ch * 0.68f, alive);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_HOOD) != 0) {
+                        r.set(l + cw * 0.12f, top - dp(c, 3), rt - cw * 0.12f, top + ch * 0.12f);
+                        cv.drawArc(r, 200, 140, false, alive);
+                    }
+                    if ((doorMask & PulseFeatures.DOOR_BOOT) != 0) {
+                        r.set(l + cw * 0.12f, top + ch * 0.88f, rt - cw * 0.12f, top + ch + dp(c, 3));
+                        cv.drawArc(r, 20, 140, false, alive);
+                    }
                 }
             }
-            r.set(l + in * 1.2f, top + ch * 0.79f, rt - in * 1.2f, top + ch * 0.86f);
-            cv.drawRoundRect(r, in * 0.6f, in * 0.6f, glass);
+            if (!(betaUi && betaCarBmp != null)) {
+                r.set(l + in * 1.2f, top + ch * 0.79f, rt - in * 1.2f, top + ch * 0.86f);
+                cv.drawRoundRect(r, in * 0.6f, in * 0.6f, glass);
+            }
 
             // pressures beside the wheels, temperatures under them
-            float gap = dp(c, 22);
-            Paint.FontMetrics fm = num.getFontMetrics();
-            for (int i = 0; i < 4; i++) {
-                boolean left = i % 2 == 0;
-                float x = left ? l - wl * 0.45f - gap : rt + wl * 0.45f + gap;
-                float y = wy[i / 2] + wh / 2f - (fm.ascent + fm.descent) / 2f - (t[i] != null ? dp(c, 9) : 0);
-                num.setTextAlign(left ? Paint.Align.RIGHT : Paint.Align.LEFT);
-                sub.setTextAlign(num.getTextAlign());
-                cv.drawText(p[i], x, y, num);
-                if (t[i] != null) cv.drawText(t[i], x, y + dp(c, 22), sub);
+            if (betaUi && betaCarBmp != null) {
+                Paint pBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                Paint pBd = new Paint(Paint.ANTI_ALIAS_FLAG);
+                pBd.setStyle(Paint.Style.STROKE);
+                pBd.setStrokeWidth(dp(c, 1.2f));
+                Paint pTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                pTxt.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                pTxt.setTextSize(dp(c, 14) * c.getResources().getConfiguration().fontScale);
+                pTxt.setTextAlign(Paint.Align.CENTER);
+                Paint.FontMetrics pfm = pTxt.getFontMetrics();
+                float pw = dp(c, 74), ph = dp(c, 28);
+                for (int i = 0; i < 4; i++) {
+                    boolean left = i % 2 == 0;
+                    float px = left ? Math.max(dp(c, 4), l - pw - dp(c, 14))
+                            : Math.min(w - pw - dp(c, 4), rt + dp(c, 14));
+                    float py = wy[i / 2] + wh / 2f - ph / 2f;
+                    boolean hasVal = p[i] != null && !p[i].equals("–") && !p[i].isEmpty();
+                    int col = hasVal ? BrandConfig.GREEN : BrandConfig.SUB;
+                    pBg.setColor(hasVal ? 0xCC09261E : 0xCC0F1A2E);
+                    pBd.setColor((col & 0x00FFFFFF) | 0xBB000000);
+                    r.set(px, py, px + pw, py + ph);
+                    cv.drawRoundRect(r, ph * 0.45f, ph * 0.45f, pBg);
+                    cv.drawRoundRect(r, ph * 0.45f, ph * 0.45f, pBd);
+                    pTxt.setColor(col);
+                    cv.drawText(hasVal ? (p[i] + " PSI") : "-- PSI", r.centerX(),
+                            r.centerY() - (pfm.ascent + pfm.descent) * 0.5f, pTxt);
+                }
+                if (tyreTempBadge != null && !tyreTempBadge.isEmpty()) {
+                    String bTxt = "Tyres · " + tyreTempBadge;
+                    pTxt.setTextSize(dp(c, 11.5f) * c.getResources().getConfiguration().fontScale);
+                    Paint.FontMetrics bfm = pTxt.getFontMetrics();
+                    float bw = pTxt.measureText(bTxt) + dp(c, 18);
+                    float bh = dp(c, 22);
+                    float by = Math.min(h - bh - dp(c, 2), top + ch + dp(c, 4));
+                    r.set(cx - bw / 2f, by, cx + bw / 2f, by + bh);
+                    pBg.setColor(0xCC0D182C);
+                    pBd.setColor(0x9924344F);
+                    cv.drawRoundRect(r, bh * 0.5f, bh * 0.5f, pBg);
+                    cv.drawRoundRect(r, bh * 0.5f, bh * 0.5f, pBd);
+                    pTxt.setColor(BrandConfig.ACCENT_TEXT);
+                    cv.drawText(bTxt, r.centerX(), r.centerY() - (bfm.ascent + bfm.descent) * 0.5f, pTxt);
+                }
+            } else {
+                float gap = dp(c, 22);
+                Paint.FontMetrics fm = num.getFontMetrics();
+                for (int i = 0; i < 4; i++) {
+                    boolean left = i % 2 == 0;
+                    float x = left ? l - wl * 0.45f - gap : rt + wl * 0.45f + gap;
+                    float y = wy[i / 2] + wh / 2f - (fm.ascent + fm.descent) / 2f - (t[i] != null ? dp(c, 9) : 0);
+                    num.setTextAlign(left ? Paint.Align.RIGHT : Paint.Align.LEFT);
+                    sub.setTextAlign(num.getTextAlign());
+                    cv.drawText(p[i], x, y, num);
+                    if (t[i] != null) cv.drawText(t[i], x, y + dp(c, 22), sub);
+                }
             }
+        }
+
+        /** Glowing cyan holographic wireframe side-door panel swung open from its hinge. */
+        private void drawWireDoor(Canvas cv, Context c, float hingeX, float hingeY, float latchY, float swingX) {
+            float dir = swingX >= 0 ? 1f : -1f;
+            float tipX = hingeX + swingX;
+            float tipY = latchY - (latchY - hingeY) * 0.12f;
+            float thick = dp(c, 4.2f) * dir;
+
+            // 1. Translucent swing-zone wedge
+            path.rewind();
+            path.moveTo(hingeX, hingeY);
+            path.lineTo(tipX, tipY);
+            path.quadTo(hingeX + swingX * 0.45f, latchY + dp(c, 2), hingeX, latchY);
+            path.close();
+            alive.setStyle(Paint.Style.FILL);
+            alive.setColor(0x2200F0FF);
+            cv.drawPath(path, alive);
+
+            // 2. Wireframe door panel (slender tapered polygon)
+            path.rewind();
+            path.moveTo(hingeX, hingeY);
+            path.lineTo(tipX, tipY);
+            path.lineTo(tipX - thick * 0.7f, tipY + dp(c, 3.5f));
+            path.lineTo(hingeX - thick * 0.4f, hingeY + dp(c, 4.5f));
+            path.close();
+            alive.setStyle(Paint.Style.FILL);
+            alive.setColor(0x550C2D42);
+            cv.drawPath(path, alive);
+
+            // Soft outer glow halo
+            alive.setStyle(Paint.Style.STROKE);
+            alive.setStrokeCap(Paint.Cap.ROUND);
+            alive.setStrokeJoin(Paint.Join.ROUND);
+            alive.setStrokeWidth(dp(c, 4.5f));
+            alive.setColor(0x3800F0FF);
+            cv.drawPath(path, alive);
+
+            // Crisp wireframe outline
+            alive.setStrokeWidth(dp(c, 1.6f));
+            alive.setColor(0xFF00F0FF);
+            cv.drawPath(path, alive);
+
+            // Inner window-glass wireframe rail
+            alive.setStrokeWidth(dp(c, 1.0f));
+            alive.setColor(0xAA7DD3FC);
+            cv.drawLine(hingeX + swingX * 0.18f, hingeY + (tipY - hingeY) * 0.18f + dp(c, 1.5f),
+                    hingeX + swingX * 0.85f, hingeY + (tipY - hingeY) * 0.85f + dp(c, 1.5f), alive);
+
+            // Glowing hinge pin
+            alive.setStyle(Paint.Style.FILL);
+            alive.setColor(0xFF38BDF8);
+            cv.drawCircle(hingeX, hingeY, dp(c, 2.2f), alive);
+        }
+
+        /** Glowing cyan holographic wireframe hood / tailgate lid panel. */
+        private void drawWireLid(Canvas cv, Context c, float leftX, float topY, float rightX, float botY, boolean isHood) {
+            float midX = (leftX + rightX) / 2f;
+            float inset = (rightX - leftX) * 0.08f;
+            path.rewind();
+            if (isHood) {
+                path.moveTo(leftX + inset, topY);
+                path.quadTo(midX, topY - dp(c, 4), rightX - inset, topY);
+                path.lineTo(rightX, botY);
+                path.quadTo(midX, botY + dp(c, 3), leftX, botY);
+            } else {
+                path.moveTo(leftX, topY);
+                path.quadTo(midX, topY - dp(c, 3), rightX, topY);
+                path.lineTo(rightX - inset, botY);
+                path.quadTo(midX, botY + dp(c, 5), leftX + inset, botY);
+            }
+            path.close();
+
+            alive.setStyle(Paint.Style.FILL);
+            alive.setColor(0x3000F0FF);
+            cv.drawPath(path, alive);
+
+            alive.setStyle(Paint.Style.STROKE);
+            alive.setStrokeCap(Paint.Cap.ROUND);
+            alive.setStrokeJoin(Paint.Join.ROUND);
+            alive.setStrokeWidth(dp(c, 4.5f));
+            alive.setColor(0x3800F0FF);
+            cv.drawPath(path, alive);
+
+            alive.setStrokeWidth(dp(c, 1.6f));
+            alive.setColor(0xFF00F0FF);
+            cv.drawPath(path, alive);
         }
     }
 

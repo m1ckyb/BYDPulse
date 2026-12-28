@@ -387,13 +387,15 @@ final class AdasClient {
         return r;
     }
 
-    /** HUD on/off (issue #100) via ISettingService getHudState: 1 on, 2 off; outside = no reading. */
+    /** HUD on/off (issue #100) via ISettingService getHudState: 1 on, 2 off (BYD's HUD page); outside = no reading. */
     int hudPower() {
         return settingCall("getHudState", null);
     }
 
     /** Turn the HUD on (1) or off (2) via ISettingService setHudState. The caller reads it back. */
     void setHudPower(int raw) {
+        // no read here: right after the write the car still reads the old state (owner's car,
+        // 27 Dec: sent 1, read 2 five ms later). Callers read it back after a wait.
         int w = settingCall("setHudState", raw);
         Log.w(TAG, "hud: power " + raw + " sent (reply " + w + ")");
     }
@@ -1936,6 +1938,8 @@ final class AdasClient {
         t.fr = callFloat(body, BODY_DESC, c.code(c.body, "getTyrePressureValueByTypeRf"), "getTyrePressureValueByTypeRf");
         t.rl = callFloat(body, BODY_DESC, c.code(c.body, "getTyrePressureValueByTypeLb"), "getTyrePressureValueByTypeLb");
         t.rr = callFloat(body, BODY_DESC, c.code(c.body, "getTyrePressureValueByTypeRb"), "getTyrePressureValueByTypeRb");
+        int tt = call(body, BODY_DESC, c.code(c.body, "getTyreTemperatureValue"), "getTyreTemperatureValue", null);
+        t.tyreTemp = (tt != Integer.MIN_VALUE && Live.tyreTempOk(tt)) ? tt : Float.NaN;
         t.sunshadePct = sunshadePercent();
         t.regen = energyFeedback();
         t.driveMode = driveMode();
@@ -1967,6 +1971,8 @@ final class AdasClient {
         t.gear = gear();
         t.adaptiveLights = adaptiveLights();
         t.highBeam = highBeamState();
+        t.aiLight2B4 = aiDistanceLight2B4();
+        t.aiLight316 = aiDistanceLight316();
         t.hillControl = hillControl();
         t.wirelessCharging = wirelessCharging();
         int[] pm = pm25Values();

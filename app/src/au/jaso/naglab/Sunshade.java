@@ -79,7 +79,7 @@ final class Sunshade {
     }
 
     /**
-     * What to do with the sunshade when switching driver profiles in Park (byd-nag-killer#98).
+     * What to do with the sunshade when switching driver profiles in Park (issue #98).
      * Mirrors driver-switch seat behaviour: if the previous driver's profile had sunshade opening
      * enabled and the new driver does not want it open (Off, or When cool on a warm day), close it
      * rather than leaving the previous driver's open shade behind.

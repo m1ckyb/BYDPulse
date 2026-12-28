@@ -16,6 +16,7 @@ final class HomeTiles {
 
     // Non-gated (safe in Park AND while Driving)
     static final String ADAPTIVE = "adaptive";
+    static final String SEMI_BEAM = "semi_beam";
     static final String REAR_DEF = "rear_def";
     static final String HILL_CTRL = "hill_ctrl";
     static final String FRONT_DEF = "front_def";

@@ -420,7 +420,7 @@ public class NagService extends Service implements DmsClient.Listener {
     private static final long PAGE_READ_BACK_MS = 900L;
     /** A HUD switched on or off at a driver switch is read back after this (it reads the old state at once). */
     private static final long HUD_POWER_READ_MS = 1500L;
-    /** The blind takes ~12 s end to end (car test 27 Dec: 0 -> 34% in 4 s), so a switch reads it after this. */
+    /** The blind takes ~12 s end to end (owner's car, 27 Dec: 0 -> 34% in 4 s), so a switch reads it after this. */
     static final long SUNSHADE_READ_MS = 15_000L;
 
     private static void answer(final Answer cb, final int r) {
@@ -849,7 +849,7 @@ public class NagService extends Service implements DmsClient.Listener {
         }
         Log.w(TAG, "sunshade: driver " + driverNum + " switch -> " + label + " (was " + nowPct + "%, reply " + reply + ")");
         if (reply != Integer.MIN_VALUE) {
-            busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + SUNSHADE_READ_MS + 2_000);
+            busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + SUNSHADE_READ_MS + 2_000);   // the read-back runs
             final int want = action;
             h.postDelayed(() -> {
                 if (adas != null && adas.isReady()) {
@@ -857,8 +857,7 @@ public class NagService extends Service implements DmsClient.Listener {
                     Log.w(TAG, "sunshade: driver " + driverNum + " read-back=" + rb + "% (wanted " + want + "%)");
                     event(NagService.this, "sunshade for driver " + driverNum + " (driver switch): "
                             + (want == Sunshade.SWITCH_CLOSE ? "closed" : "opened to " + want + "%")
-                            + (rb < 0 ? ", the car didn't say where it is"
-                            : Math.abs(rb - want) <= 3 ? ", reads " + rb + "%" : ", still reads " + rb + "%"));
+                            + (rb < 0 ? ", the car didn't say where it is" : Math.abs(rb - want) <= 3 ? ", reads " + rb + "%" : ", still reads " + rb + "%"));
                 }
             }, SUNSHADE_READ_MS);
         }
@@ -1143,6 +1142,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 || SteeringKeys.isEnabled(c)
                 || isAvgSpeedEnabled(c)
                 || avgSpeedTracker.isActive()
+                || isSemiAutoBeam(c)
                 || keepWifiOn(c) || !startupWifiSsid(c).isEmpty() || tripsOn(c) || openOn(c) || Drivers.two(c)
                 || p.getBoolean(KEY_LIVE_DASH, false) || p.getBoolean(KEY_LIVE_MINI, false)
                 || ShareClient.dailyOn(c) || D50fKeep.on(c)
@@ -1153,7 +1153,7 @@ public class NagService extends Service implements DmsClient.Listener {
     // reading per normal poll (10 s for 3 min after a wake, then every 60 s), plus every 2 s
     // only while the Trips tab is on screen.
     static final String KEY_TRIPS = "trips";
-    static final String TRIPS_FILE = "trips.tsv", TRIP_NOW_FILE = "trip-current.tsv";
+    static final String TRIPS_FILE = "trips.tsv", TRIP_NOW_FILE = "trip-current.tsv", PARKED_FILE = "parked.tsv";
 
     /** Legacy migration hook kept as a no-op for PulseExtensions compatibility. */
     static void ensureTripsImported(Context c) {
@@ -1264,6 +1264,114 @@ public class NagService extends Service implements DmsClient.Listener {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_TRIPS, true);
     }
 
+    /** The FBT year log (Australian cars, switched on by the driver): keeps the year's start
+     *  reading and the last odometer, so 1 April is caught even with the app closed. */
+    private void fbtTick(Trips.Reading r) {
+        android.content.SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (r == null || !p.getBoolean(FbtYear.KEY_ON, false)) return;
+        FbtYear.State st = FbtYear.State.load(p.getString(FbtYear.KEY_STATE, null));
+        int closed = st.closed.size();
+        if (FbtYear.look(st, r.wall, r.odo, java.util.TimeZone.getDefault())) {
+            p.edit().putString(FbtYear.KEY_STATE, st.save()).apply();
+            if (st.closed.size() > closed) {
+                FbtYear.Closed c = st.lastYear();
+                event(this, "FBT year " + FbtYear.label(c.year, java.util.TimeZone.getDefault()) + " ended: "
+                        + Math.round(c.km()) + " km (odometer " + Math.round(c.fromOdo) + " to " + Math.round(c.toOdo) + ")");
+            }
+        }
+    }
+
+    /** Off by default (TripsScreen asks first). Location access can be taken away again in the
+     *  car's settings, and a restored backup has the setting without it. */
+    static final String KEY_ROUTES = "trip_routes";
+    static boolean routesOn(Context c) {
+        return tripsOn(c) && c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ROUTES, false)
+                && SavedWifi.allowed(c);
+    }
+
+    /** Maps over the car's own SIM (#103). On by default: the map has always used whatever
+     *  network the car has, and only some cars block it (HelperScript.dataBlock). */
+    static final String KEY_MAP_MOBILE = "trip_map_mobile";
+    static boolean mapMobile(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_MAP_MOBILE, true);
+    }
+
+    private static volatile long dataBlockTried;
+    /** Where the car keeps the app off its SIM, ask it not to, at most every 10 minutes (a car
+     *  can put the block back at power-on). Called when a map is opened and at the switch. */
+    static void liftDataBlockSoon(Context c, boolean now) {
+        final Context app = c.getApplicationContext();
+        RouteMap.mobileOk = mapMobile(app);
+        if (!mapMobile(app) || !routesOn(app)) return;
+        long t = SystemClock.elapsedRealtime();
+        if (!now && dataBlockTried != 0 && t - dataBlockTried < 10 * 60_000L) return;
+        dataBlockTried = t;
+        new Thread(() -> {
+            String r = HelperSetup.liftDataBlock(app);
+            Log.w(TAG, "mobile data for maps: " + r);
+            if ("lifted".equals(r) || "failed".equals(r)) event(app, "maps over mobile data: BYD's block " + r);
+        }, "naglab-mobile-data").start();
+    }
+
+    static java.io.File routesDir(Context c) {
+        return new java.io.File(c.getFilesDir(), Routes.DIR);
+    }
+
+    private static final long GPS_MS = 2_000, GPS_PARKED_MS = 60_000;
+    private boolean gpsOn;
+    private Routes.Point lastPoint;
+    /** The car's power and speed from the last energyLoop look while driving (handler thread,
+     *  like the GPS callback): stored with each route point, so a trip's map can show where the
+     *  energy went. Older than ROUTE_READ_MS = not stored. */
+    private float routeKw = Float.NaN, routeKmh = Float.NaN;
+    private long routeReadAt;
+    private static final long ROUTE_READ_MS = 3_000;
+    private final android.location.LocationListener gps = new android.location.LocationListener() {
+        @Override
+        public void onLocationChanged(android.location.Location l) {
+            boolean fresh = routeReadAt != 0 && SystemClock.elapsedRealtime() - routeReadAt <= ROUTE_READ_MS;
+            Routes.Point p = new Routes.Point(System.currentTimeMillis(), l.getLatitude(), l.getLongitude(),
+                    fresh ? routeKmh : Float.NaN, fresh ? routeKw : Float.NaN);
+            if (!Routes.keep(lastPoint, p, l.hasAccuracy() ? l.getAccuracy() : Float.MAX_VALUE)) return;
+            try {
+                Routes.append(routesDir(NagService.this), p);
+                lastPoint = p;
+            } catch (java.io.IOException e) {
+                Log.w(TAG, "route save failed: " + e);
+            }
+        }
+
+        // Android 10 calls these three; they only have a default from Android 11
+        @Override
+        public void onStatusChanged(String provider, int status, android.os.Bundle extras) {
+        }
+
+        @Override
+        public void onProviderEnabled(String provider) {
+        }
+
+        @Override
+        public void onProviderDisabled(String provider) {
+        }
+    };
+
+    /** On the handler thread, every energyLoop look: GPS is on only while the car is being driven
+     *  (and for a minute after, so a stop in P doesn't switch it off and on). The plain Android
+     *  GPS, the same on every BYD. */
+    private void routeTick(long now) {
+        boolean want = drivenAt != 0 && now - drivenAt < GPS_PARKED_MS && routesOn(this);
+        if (want == gpsOn) return;
+        android.location.LocationManager lm = getSystemService(android.location.LocationManager.class);
+        if (want) {
+            Routes.prune(routesDir(this), System.currentTimeMillis());
+            lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, GPS_MS, 0, gps, thread.getLooper());
+        } else {
+            lm.removeUpdates(gps);
+        }
+        gpsOn = want;
+        Log.w(TAG, "route recording " + (want ? "on" : "off"));
+    }
+
     /** On the handler thread. */
     private void tripTick() {
         ShareClient.tick(this);   // a finished battery test waiting to be shared (does nothing otherwise)
@@ -1276,6 +1384,7 @@ public class NagService extends Service implements DmsClient.Listener {
         }
         Trips.Reading r = adas.readTrip();
         live = r;
+        fbtTick(r);
         if (vin == null && vinTries < 5) {   // doesn't change: read it once
             vinTries++;
             vin = adas.vin();
@@ -1331,7 +1440,11 @@ public class NagService extends Service implements DmsClient.Listener {
                     + (run.state == Trips.TestRun.FAILED ? " (" + run.reason + ")" : ""));
         }
         Trips.Trip done = tracker.update(r);
-        final boolean closed = done != null;   // even if dropped below as a ghost
+        final Trips.Trip parkedOn = tracker.idle;   // car on, went nowhere (#105)
+        // even if dropped below as a ghost; a stored car-on spell too, else a restart in the
+        // reset hold loads it back from trip-current.tsv and stores it a second time
+        final boolean closed = done != null || parkedOn != null;
+        tracker.idle = null;
         // Who drove: the driver when the car first moved. A switch after the notice at the start,
         // before driving off, still counts; a switch mid-trip doesn't move it.
         if (tracker.current != null && (tracker.current.driver == 0 || tracker.current.km < 0.3f)) {
@@ -1348,6 +1461,11 @@ public class NagService extends Service implements DmsClient.Listener {
                             + done.odoStart + " -> " + done.odoEnd);
                     done = null;
                 }
+            }
+            if (parkedOn != null) {
+                Trips.append(new java.io.File(getFilesDir(), PARKED_FILE), parkedOn);
+                tripsVersion++;
+                Log.w(TAG, "parked with the car on: " + parkedOn.min + " min, " + parkedOn.kwh + " kWh");
             }
             if (done != null) {
                 Trips.append(all, done);
@@ -2807,13 +2925,18 @@ public class NagService extends Service implements DmsClient.Listener {
                             energyMode = adas.driveMode();
                             energyRegen = adas.regenLevel();
                         }
-                        Live.drive.add(Live.drive(adas.powerShared()), speed, energyMode, energyRegen, now);
+                        float kw = Live.drive(adas.powerShared());
+                        Live.drive.add(kw, speed, energyMode, energyRegen, now);
+                        routeKw = kw;   // for the route point the GPS gives next (same thread)
+                        routeKmh = speed;
+                        routeReadAt = now;
                         twelveTick(now);
                         next = ENERGY_DRIVING_MS;
                     } else {
                         Live.drive.add(0f, 0f, energyMode, energyRegen, now);
                     }
                 }
+                routeTick(now);
                 if (Live.stats.changed && now - energySavedAt >= ENERGY_SAVE_MS) {
                     energySavedAt = now;
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_LIVE_STATS, Live.stats.save()).apply();
@@ -4901,6 +5024,34 @@ public class NagService extends Service implements DmsClient.Listener {
 
     static final String KEY_ONBOARDING_DONE = "pulse_onboarding_done";
     static final String KEY_LAUNCHER_ONLY = "pulse_launcher_only";
+    static final String KEY_BETA_UI = "pulse_beta_ui";
+
+    static boolean isBetaUi(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_BETA_UI, true);
+    }
+
+    static void setBetaUi(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BETA_UI, on).apply();
+    }
+
+    /** Direct one-shot regen toggle (1=Standard, 2=High) with read-back. */
+    static void pulseSetRegenLive(Context c, final int val) {
+        if (val != 1 && val != 2) return;
+        if (pulseTelemetry != null) pulseTelemetry.regen = val;
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int now = s.adas.setRegen(val);
+            busyUntil = Math.max(busyUntil, SystemClock.elapsedRealtime() + 2500);
+            s.h.postDelayed(() -> {
+                if (!s.adas.isReady()) return;
+                PulseFeatures.Telemetry t = s.adas.readPulseTelemetry();
+                pulseTelemetry = t;
+                Log.w(TAG, "pulse: regen -> " + val + " (reply=" + now + ", read-back=" + t.regen + ")");
+            }, MODE_READ_BACK_MS);
+        });
+    }
 
     static boolean isOnboardingDone(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ONBOARDING_DONE, false);
@@ -4993,6 +5144,7 @@ public class NagService extends Service implements DmsClient.Listener {
     // ---- Smart Cabin & Driving Helpers (Auto-Recirc PM2.5, TPMS Alert, Arrival Summary, Headlight Dim, Auto HUD, Cabin Refresh) ----
     static final CabinSmart cabinSmart = new CabinSmart();
     static final HudAuto hudAuto = new HudAuto();
+    static final SemiAutoBeam semiAutoBeam = new SemiAutoBeam();
     static final AvgSpeedTracker avgSpeedTracker = new AvgSpeedTracker();
     static volatile AvgSpeedTracker.Snapshot avgSpeedSnap = AvgSpeedTracker.Snapshot.INACTIVE;
     private static final String KEY_AVG_SPEED = "pulse_avg_speed_enabled";
@@ -5203,6 +5355,88 @@ public class NagService extends Service implements DmsClient.Listener {
     private static final String KEY_HUD_AUTO = "pulse_hud_auto";
     private static final String KEY_HUD_AUTO_MIN = "pulse_hud_auto_min_";
     private static final String KEY_HUD_AUTO_MAX = "pulse_hud_auto_max_";
+    private static final String KEY_SEMI_AUTO_BEAM = "pulse_semi_auto_beam";
+
+    static boolean isSemiAutoBeam(Context c) {
+        return false; // Experimental: disabled in full release (tracked for v2026.12.11-exp*)
+    }
+
+    static void setSemiAutoBeam(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SEMI_AUTO_BEAM, on).apply();
+        semiAutoBeam.reset();
+        NagService s = self;
+        if (s != null) {
+            if (on) s.startSemiAutoBeamLoop();
+            else s.stopSemiAutoBeamLoop();
+        } else if (on) {
+            sync(c);
+        }
+    }
+
+    private static final long SEMI_AUTO_BEAM_MS = 500L;
+    private int lastLoggedHb = -99, lastLoggedAuto = -99;
+    private boolean lastLoggedLamps = false;
+
+    private final Runnable semiAutoBeamLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!isSemiAutoBeam(NagService.this)) return;
+            if (adas != null && adas.isReady()) {
+                int auto = adas.adaptiveLights();
+                int hb = adas.highBeamState();
+                boolean lamps = adas.lampsOn();
+                if (hb != lastLoggedHb || auto != lastLoggedAuto || lamps != lastLoggedLamps) {
+                    lastLoggedHb = hb;
+                    lastLoggedAuto = auto;
+                    lastLoggedLamps = lamps;
+                    int raw2b4 = adas.aiDistanceLight2B4();
+                    int raw316 = adas.aiDistanceLight316();
+                    Log.w(TAG, "semi-auto beam: hb=" + hb + " auto=" + auto + " lamps=" + lamps
+                            + " 2B4=" + raw2b4 + " 316=" + raw316 + " (" + semiAutoBeam.stateLabel() + ")");
+                }
+                evalSemiAutoBeam(SystemClock.elapsedRealtime(), auto, hb, lamps);
+            }
+            h.postDelayed(this, SEMI_AUTO_BEAM_MS);
+        }
+    };
+
+    private void startSemiAutoBeamLoop() {
+        lastLoggedHb = -99;
+        lastLoggedAuto = -99;
+        h.removeCallbacks(semiAutoBeamLoop);
+        h.postDelayed(semiAutoBeamLoop, SEMI_AUTO_BEAM_MS);
+    }
+
+    private void stopSemiAutoBeamLoop() {
+        h.removeCallbacks(semiAutoBeamLoop);
+    }
+
+    private void evalSemiAutoBeam(long now, int autoBeam, int highBeam, boolean lampsOn) {
+        int beamCmd = semiAutoBeam.eval(now, isSemiAutoBeam(this), autoBeam, highBeam, lampsOn);
+        if (beamCmd == SemiAutoBeam.CMD_PAUSE || beamCmd == SemiAutoBeam.CMD_REARM) {
+            final boolean wantOn = (beamCmd == SemiAutoBeam.CMD_REARM);
+            int r = adas.setAdaptiveLights(wantOn);
+            int raw2b4 = adas.aiDistanceLight2B4();
+            int raw316 = adas.aiDistanceLight316();
+            String line = "semi-auto beam -> " + (wantOn ? "RE-ARM" : "PAUSE")
+                    + " (reply=" + r + " hb=" + highBeam + " 2B4=" + raw2b4 + " 316=" + raw316 + ")";
+            Log.w(TAG, line);
+            event(this, line);
+            final String msg = wantOn ? "Semi-Auto High Beam: Re-armed" : "Semi-Auto High Beam: Paused";
+            mainH.post(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT).show());
+            h.postDelayed(() -> {
+                if (adas != null && adas.isReady()) {
+                    int rb = adas.adaptiveLights();
+                    int b4 = adas.aiDistanceLight2B4();
+                    int b316 = adas.aiDistanceLight316();
+                    String rbLine = "semi-auto beam read-back: auto=" + rb + " (wanted " + (wantOn ? 1 : 0)
+                            + ") 2B4=" + b4 + " 316=" + b316;
+                    Log.w(TAG, rbLine);
+                    event(NagService.this, rbLine);
+                }
+            }, 1_000L);
+        }
+    }
 
     private android.hardware.SensorManager hudSensorMgr;
     private android.hardware.SensorEventListener hudLightListener;
@@ -5568,6 +5802,9 @@ public class NagService extends Service implements DmsClient.Listener {
         if (expired != null) {
             restoreCabinRefresh(expired, "2 min timer");
         }
+
+        // 7. Semi-Auto High Beam (also polled every 500 ms in background via semiAutoBeamLoop)
+        evalSemiAutoBeam(now, t.adaptiveLights, t.highBeam, t.lampsOn);
     }
 
     static void pulseShade(Context c, final int action) {
@@ -6639,6 +6876,7 @@ public class NagService extends Service implements DmsClient.Listener {
         if (drivers != null) drivers.hide();
         if (chip != null) chip.hide();
         stopAvgSpeedTracking();
+        stopSemiAutoBeamLoop();
         try {
             unregisterReceiver(wake);
             unregisterReceiver(panelRx);
@@ -6648,6 +6886,7 @@ public class NagService extends Service implements DmsClient.Listener {
             if (adbObserver != null) getContentResolver().unregisterContentObserver(adbObserver);
         } catch (Throwable ignored) {
         }
+        getSystemService(android.location.LocationManager.class).removeUpdates(gps);
         h.removeCallbacksAndMessages(null);
         mainH.removeCallbacksAndMessages(null);
         SteeringKeys.stop();

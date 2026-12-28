@@ -87,10 +87,69 @@
     <string name="trips_this_trip">"THIS TRIP"</string>
     <!-- %1$s = day, %2$s = time -->
     <string name="trips_last_trip">"LAST TRIP  ·  %1$s %2$s"</string>
+    <string name="trips_picked_trip">"TRIP  ·  %1$s %2$s → %3$s"</string>
+    <string name="route_full_map">"Full map"</string>
+    <string name="route_close_spoken">"Back to the last trip"</string>
     <string name="unit_km">"km"</string>
     <string name="unit_kwh_100km">"kWh/100km"</string>
     <string name="trips_record">"Record trips"</string>
     <string name="trips_record_sub">"From the car's own trip counter."</string>
+    <string name="fbt_tab">"FBT year"</string>
+    <string name="fbt_switch">"FBT year log"</string>
+    <string name="fbt_switch_sub">"Km since 1 April, for tax time."</string>
+    <string name="fbt_odometer">"odometer"</string>
+    <string name="fbt_days_left">"days left"</string>
+    <string name="fbt_km_left">"km left"</string>
+    <string name="fbt_a_month">"km a month"</string>
+    <string name="fbt_since">"Since %1$s · odometer %2$s"</string>
+    <string name="fbt_since_on">"Since %1$s, when you switched it on"</string>
+    <string name="fbt_until">"Until %1$s"</string>
+    <string name="fbt_add_april">"Add your 1 April reading in Tax time"</string>
+    <string name="fbt_waiting">"Waiting for the car's odometer"</string>
+    <string name="fbt_on_plan">"On plan for %1$s km a year"</string>
+    <string name="fbt_under">"%1$s km under plan"</string>
+    <string name="fbt_ahead">"%1$s km ahead of plan"</string>
+    <string name="fbt_over">"Over your %1$s km by %2$s"</string>
+    <string name="fbt_tax">"Tax time"</string>
+    <string name="fbt_tax_title">"FBT year %1$s"</string>
+    <string name="fbt_tax_from">"Odometer on %1$s: %2$s km (%3$s)"</string>
+    <string name="fbt_tax_now">"Odometer now: %1$s km"</string>
+    <string name="fbt_tax_driven">"Driven: %1$s km"</string>
+    <string name="fbt_src_auto">"read from the car"</string>
+    <string name="fbt_src_typed">"you entered it"</string>
+    <string name="fbt_src_install">"when you switched it on"</string>
+    <string name="fbt_last_year">"Last year (%1$s): %2$s km, odometer %3$s to %4$s"</string>
+    <string name="fbt_target_line">"Yearly estimate %1$s km: %2$s km left"</string>
+    <string name="fbt_disclaimer">"A log from the car, not an official record. Your lease company may still ask for a photo of the odometer."</string>
+    <string name="fbt_saved">"Saved on the car as %1$s, with the trip list."</string>
+    <string name="fbt_april_btn">"1 April reading"</string>
+    <string name="fbt_target_btn">"Yearly km"</string>
+    <string name="fbt_april_title">"Your odometer on 1 April"</string>
+    <string name="fbt_april_text">"The car didn't see 1 April, so type in that day's reading. It's on your lease statement, or a photo from that day."</string>
+    <string name="fbt_from_today">"Count from today"</string>
+    <string name="fbt_target_title">"Yearly km estimate"</string>
+    <string name="fbt_target_text">"The yearly km you gave your lease company. The card then shows km left and about how many a month that leaves until 31 March."</string>
+    <string name="fbt_no_target">"No estimate"</string>
+    <string name="fbt_none">"None"</string>
+    <!-- Map my trips (off by default) and the page a trip opens -->
+    <string name="trips_map">"Map my trips"</string>
+    <string name="trips_map_sub">"Saves where you drive, on the car only."</string>
+    <string name="trips_map_sub_on">"Tap a trip to see it on a map."</string>
+    <string name="trips_map_gps_off">"Location is off in the car's settings."</string>
+    <string name="trips_map_ask">"Map my trips?"</string>
+    <string name="trips_map_ask_text">"While you drive, the app saves the car's location, so you can open a trip and see where you went."</string>
+    <string name="trips_map_ask_stays">"Routes stay on the car for 90 days. They aren't in backups or car reports, but anyone using this screen can open them."</string>
+    <string name="trips_map_ask_osm">"The map comes from OpenStreetMap over the internet. Opening a trip shows its servers which area you're looking at, not your route."</string>
+    <string name="trips_map_yes">"Switch on"</string>
+    <string name="trips_map_denied">"Couldn't get location access. Check the background helper is set up, then try again."</string>
+    <string name="trips_map_delete">"Delete the saved routes?"</string>
+    <string name="trips_map_delete_text">"No new routes are saved from now on. Your trips stay in the list either way."</string>
+    <string name="trips_map_delete_no">"Keep routes"</string>
+    <string name="trips_map_delete_yes">"Delete routes"</string>
+    <string name="route_offline">"No internet, so only your route is shown"</string>
+    <string name="route_map_spoken">"Your route on a map"</string>
+    <string name="route_zoom_in">"Zoom in"</string>
+    <string name="route_zoom_out">"Zoom out"</string>
     <!-- #81 the three summaries under Record trips. reset_at: %1$s = day, %2$s = time; charge: %1$d %2$d = battery %% before/after, %3$s %4$s = day, time -->
     <string name="trips_sum_start">"Since start"</string>
     <string name="trips_sum_charge">"Since charge"</string>
@@ -565,9 +624,6 @@
     <!-- Spoken by the screen reader. -->
     <string name="main_quick_spoken">"Quick button settings"</string>
     <!-- Small capitals column labels over the rows. Must stay short. -->
-    <string name="main_col_car_now">"CAR NOW"</string>
-    <string name="main_col_keep_off">"KEEP OFF"</string>
-    <string name="main_col_safety">"SAFETY SYSTEMS  ·  ASKS BEFORE KEEPING ONE OFF"</string>
     <!-- Spoken by the screen reader: a nag's switch. %1$s = the nag's name. -->
     <string name="main_keep_off_spoken">"%1$s, Keep off"</string>
     <!-- What the car says now, in a nag's row. Must stay short. -->
@@ -580,8 +636,7 @@
     <string name="main_lane_prevent">"Prevent"</string>
     <string name="main_lane_both">"Both"</string>
     <!-- #55: what Keep off switches off for driver monitoring. -->
-    <string name="main_dms_sub">"%1$s Off: %2$s ›"</string>
-    <string name="main_dms_all">"all"</string>
+    <string name="main_dms_sub">"%1$s Off: %2$s"</string>
     <string name="main_dms_distraction">"distraction only"</string>
     <string name="main_dms_body">"What Keep off switches off. Distraction only leaves the tiredness warning on, and the dash shows no monitoring-off light."</string>
     <string name="main_dms_all_btn">"Everything"</string>
@@ -660,9 +715,9 @@
     <string name="main_about_tested">"Tested on a 2025 Australian Sealion 7. European owners have confirmed it on theirs. Other models haven't been tried."</string>
     <string name="main_about_safety">"Driver monitoring, child detection, emergency braking, cross traffic brake and emergency lane keeping are safety features. You're still the driver."</string>
     <string name="main_share_results">"Share battery test results"</string>
-    <string name="main_share_results_sub">"Without your name or VIN, so owners can compare batteries. See Health."</string>
+    <string name="main_share_results_sub">"Without your name or VIN"</string>
     <string name="main_prereleases">"Include pre-releases"</string>
-    <string name="main_prereleases_sub">"Check for update offers test versions too."</string>
+    <string name="main_prereleases_sub">"Offers test versions too"</string>
     <string name="main_car_report">"Car report"</string>
     <string name="main_check_update">"Check for update"</string>
     <!-- #53: the Live page (test build). -->
@@ -769,10 +824,7 @@
     <string name="live_raw">"From the car:"</string>
 
     <!-- ===== Updates ===== -->
-    <string name="main_update_available">"Update available"</string>
     <!-- %1$s = the new version's name, %2$s = the version installed now -->
-    <string name="main_update_is_out">"%1$s is out. You have %2$s."</string>
-    <string name="main_update_note">"Debugging has to be on in the car, the same way as when you installed. The app closes and comes back by itself. Your settings and trip log are kept."</string>
     <string name="main_install">"Install"</string>
     <string name="main_auto_check">"Check at every start"</string>
     <string name="main_auto_check_sub">"Once per drive, and a notification when there's a new version."</string>
@@ -1035,7 +1087,7 @@
     <!-- The owner's electricity prices: %1$d / %2$d = cents per kWh. Short. -->
     <string name="batt_price_ac_only">"AC %1$dc per kWh"</string>
     <string name="batt_price_dc_only">"DC fast %1$dc per kWh"</string>
-    <string name="batt_price_both">"AC %1$dc  ·  DC fast %2$dc per kWh"</string>
+    <string name="batt_price_both">"AC %1$dc per kWh  ·  DC fast %2$dc per kWh"</string>
     <!-- Spoken by the screen reader, before the bars of the chart. -->
     <string name="batt_chart_spoken">"Kilowatt hours charged per month:"</string>
     <!-- Spoken by the screen reader. %1$s = kWh, %2$d = number of charges, %3$s = money, e.g. "$42.10".
@@ -1074,6 +1126,16 @@
     <string name="batt_paid_label">"What this charge cost you, in dollars"</string>
     <!-- Grey hint inside the empty box. -->
     <string name="batt_paid_hint">"leave empty to use your usual price"</string>
+    <string name="batt_free">"Free"</string>
+    <string name="batt_free_cost">"free"</string>
+    <string name="batt_other">"Other…"</string>
+    <string name="batt_how_paid">"How did you pay for this one?"</string>
+    <string name="batt_avg_kwh">"per kWh, average"</string>
+    <string name="money_cents">"%1$dc"</string>
+    <string name="batt_saved_about">"saved about %1$s"</string>
+    <string name="batt_free_note">"Free: your own solar, or a charger you didn't pay for. Its kWh still count, it just costs nothing."</string>
+    <string name="batt_paid_label_free">"Some of it from the grid? What that part cost you, in dollars"</string>
+    <string name="batt_paid_hint_free">"leave empty if it was all free"</string>
 
     <!-- ===== Your prices box ===== -->
     <string name="batt_prices_title">"Your prices"</string>
@@ -1415,4 +1477,34 @@
     <string name="car_id_title">"Anonymous car ID"</string>
     <string name="car_id_body">"Car reports carry this random ID, so reports from the same car count as one car. It isn't made from your VIN or anything else about the car or you. A new ID counts as a new car from then on."</string>
     <string name="car_id_new">"Make a new ID"</string>
+    <string name="trip_regen_back">"%1$s kWh back from slowing"</string>
+    <string name="trip_strip_at">"%1$s  ·  %2$s %3$s  ·  %4$s kW used"</string>
+    <string name="trip_strip_at_back">"%1$s  ·  %2$s %3$s  ·  %4$s kW back"</string>
+    <string name="trip_strip_spoken">"Power along the drive. Touch it to read a moment."</string>
+    <string name="live_view_car">"Car"</string>
+    <string name="live_view_map">"Map"</string>
+    <string name="live_map_off">"Switch on Map my trips on the Trips page to see this drive here."</string>
+    <string name="live_map_wait">"Waiting for the car\'s position"</string>
+    <string name="about_line">"Some of the nags are safety features. You\'re still the driver."</string>
+    <string name="about_report_sub">"For when something isn\'t right"</string>
+    <string name="about_backup_sub">"Settings, trips, battery test"</string>
+    <string name="about_licence">"Licence"</string>
+    <string name="backup_open">"Download the file there and keep it safe. The page stops when you close this."</string>
+    <string name="backup_no_wifi">"The car isn\'t on Wi-Fi, so a phone can\'t reach it. Join your Wi-Fi or your phone\'s hotspot and try again."</string>
+    <string name="backup_failed">"Couldn\'t make the backup: %1$s"</string>
+    <string name="backup_title">"Back up to your phone"</string>
+    <string name="backup_page_title">"Nag Killer backup"</string>
+    <string name="backup_page_file">"Download settings-backup.txt"</string>
+    <string name="backup_page_keep">"Keep it somewhere safe (Files, iCloud Drive, Google Drive). It has your settings, drivers, trips and battery test. Not your routes: those stay on the car."</string>
+    <string name="backup_page_restore">"To put it back after the car is reset, put the file in a folder called nag-killer-backup next to the Nag Killer installer on a computer and run the installer: it asks to put the settings back."</string>
+    <string name="backup_page_csv">"Trip list as a spreadsheet (CSV)"</string>
+    <string name="nags_everyday">"Everyday nags"</string>
+    <string name="nags_safety">"Safety systems, asks first"</string>
+    <string name="nags_kept_off">"Kept off"</string>
+    <string name="nags_options_spoken">"%1$s, options"</string>
+    <string name="update_out">"%1$s is out"</string>
+    <string name="update_have">"You have %1$s"</string>
+    <string name="update_hint">"Debugging has to be on. Your settings and trips are kept."</string>
+    <string name="update_new">"What\'s new"</string>
+    <string name="update_english">"in English"</string>
 </resources>

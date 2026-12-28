@@ -90,6 +90,8 @@ public final class DriverPageTest {
         // HUD on/off (#100): 1 = on, 2 = off (BYD's HUD page); anything else is no reading
         eq(DriverKeys.HUD_POWER_ON, 1);
         eq(DriverKeys.HUD_POWER_OFF, 2);
+        eq(DriverPage.hudPowerPick(DriverPage.hudPower(true, 1, 0), false), 2);
+        eq(DriverPage.hudPowerPick(DriverPage.hudPower(true, 2, 0), true), 1);
         eq(DriverPage.hudPower(true, DriverKeys.HUD_POWER_ON, 0).a, DriverKeys.HUD_POWER_ON);
         eq(DriverPage.hudPower(true, DriverKeys.HUD_POWER_OFF, 0).a, DriverKeys.HUD_POWER_OFF);
         eq(DriverPage.hudPower(true, 0, DriverKeys.HUD_POWER_ON).state, DriverPage.NO_READING);

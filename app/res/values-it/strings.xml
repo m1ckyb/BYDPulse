@@ -81,10 +81,31 @@
     <string name="trips_this_trip">"QUESTO VIAGGIO"</string>
     <!-- %1$s = day, %2$s = time -->
     <string name="trips_last_trip">"ULTIMO VIAGGIO  ·  %1$s %2$s"</string>
+    <string name="trips_picked_trip">"VIAGGIO  ·  %1$s %2$s → %3$s"</string>
+    <string name="route_full_map">"Mappa intera"</string>
+    <string name="route_close_spoken">"Torna all\'ultimo viaggio"</string>
     <string name="unit_km">"km"</string>
     <string name="unit_kwh_100km">"kWh/100km"</string>
     <string name="trips_record">"Registra i viaggi"</string>
     <string name="trips_record_sub">"Dal contachilometri parziale dell\'auto."</string>
+    <string name="trips_map">"Viaggi sulla mappa"</string>
+    <string name="trips_map_sub">"Salva dove guidi, solo sull'auto."</string>
+    <string name="trips_map_sub_on">"Tocca un viaggio per vederlo sulla mappa."</string>
+    <string name="trips_map_gps_off">"La posizione è spenta nelle impostazioni dell'auto."</string>
+    <string name="trips_map_ask">"Vedere i viaggi su una mappa?"</string>
+    <string name="trips_map_ask_text">"Mentre guidi, l'app salva la posizione dell'auto, così puoi aprire un viaggio e vedere dove sei stato."</string>
+    <string name="trips_map_ask_stays">"I percorsi restano sull'auto per 90 giorni. Non sono nei backup né nei rapporti, ma chiunque usi questo schermo può aprirli."</string>
+    <string name="trips_map_ask_osm">"La mappa arriva da OpenStreetMap via internet. Quando apri un viaggio i suoi server vedono quale zona guardi, non il tuo percorso."</string>
+    <string name="trips_map_yes">"Attiva"</string>
+    <string name="trips_map_denied">"Impossibile accedere alla posizione. Controlla che l'aiuto in background sia impostato, poi riprova."</string>
+    <string name="trips_map_delete">"Eliminare i percorsi salvati?"</string>
+    <string name="trips_map_delete_text">"Da ora non vengono salvati nuovi percorsi. I viaggi restano comunque nell'elenco."</string>
+    <string name="trips_map_delete_no">"Tieni i percorsi"</string>
+    <string name="trips_map_delete_yes">"Elimina i percorsi"</string>
+    <string name="route_offline">"Niente internet, si vede solo il percorso"</string>
+    <string name="route_map_spoken">"Il tuo percorso su una mappa"</string>
+    <string name="route_zoom_in">"Ingrandisci"</string>
+    <string name="route_zoom_out">"Riduci"</string>
     <!-- #81 the three summaries under Record trips. reset_at: %1$s = day, %2$s = time; charge: %1$d %2$d = battery %% before/after, %3$s %4$s = day, time -->
     <string name="trips_sum_start">"Dall\'avvio"</string>
     <string name="trips_sum_charge">"Da ricarica"</string>
@@ -555,9 +576,6 @@
     <!-- Spoken by the screen reader. -->
     <string name="main_quick_spoken">"Impostazioni del pulsante rapido"</string>
     <!-- Small capitals column labels over the rows. Must stay short. -->
-    <string name="main_col_car_now">"AUTO ORA"</string>
-    <string name="main_col_keep_off">"SPEGNI"</string>
-    <string name="main_col_safety">"SISTEMI DI SICUREZZA  ·  CHIEDE PRIMA DI SPEGNERNE UNO"</string>
     <!-- Spoken by the screen reader: a nag's switch. %1$s = the nag's name. -->
     <string name="main_keep_off_spoken">"%1$s, Spegni"</string>
     <!-- What the car says now, in a nag's row. Must stay short. -->
@@ -570,8 +588,7 @@
     <string name="main_lane_prevent">"Prevenzione"</string>
     <string name="main_lane_both">"Entrambi"</string>
     <!-- #55: what Keep off switches off for driver monitoring. -->
-    <string name="main_dms_sub">"%1$s Spento: %2$s ›"</string>
-    <string name="main_dms_all">"tutto"</string>
+    <string name="main_dms_sub">"%1$s Spento: %2$s"</string>
     <string name="main_dms_distraction">"solo distrazione"</string>
     <string name="main_dms_body">"Cosa spegne l\'interruttore Spegni. Solo distrazione lascia acceso l\'avviso di stanchezza, e sul cruscotto non compare la spia del monitoraggio spento."</string>
     <string name="main_dms_all_btn">"Tutto"</string>
@@ -646,13 +663,10 @@
     <!-- ===== About ===== -->
     <!-- %1$s = the app's version. "Nag Killer" is the app's name: keep it. -->
     <string name="main_about_title">"Nag Killer %1$s"</string>
-    <string name="main_about_what">"Tiene spenti gli avvisi che scegli a ogni avvio della BYD Sealion 7."</string>
-    <string name="main_about_tested">"Provata su una Sealion 7 australiana del 2025. Proprietari europei l\'hanno confermata sulle loro. Altri modelli non sono stati provati."</string>
-    <string name="main_about_safety">"Monitoraggio conducente, rilevamento presenza bambini, frenata automatica d\'emergenza, frenata traffico trasversale e mantenimento corsia d\'emergenza sono sistemi di sicurezza. Al volante ci sei sempre tu."</string>
     <string name="main_share_results">"Condividi i risultati del test batteria"</string>
-    <string name="main_share_results_sub">"Senza nome né VIN, così i proprietari possono confrontare le batterie. Vedi Salute."</string>
+    <string name="main_share_results_sub">"Senza nome né VIN"</string>
     <string name="main_prereleases">"Includi le versioni di prova"</string>
-    <string name="main_prereleases_sub">"Cerca aggiornamenti propone anche le versioni di prova."</string>
+    <string name="main_prereleases_sub">"Propone anche quelle di prova"</string>
     <string name="main_car_report">"Rapporto auto"</string>
     <string name="main_check_update">"Cerca aggiornamenti"</string>
     <!-- #53: the Live page (test build). -->
@@ -759,10 +773,7 @@
     <!-- Christmas coffee, 1 Dec to 6 Jan (TipSeason) -->
 
     <!-- ===== Updates ===== -->
-    <string name="main_update_available">"Aggiornamento disponibile"</string>
     <!-- %1$s = the new version's name, %2$s = the version installed now -->
-    <string name="main_update_is_out">"È uscita la %1$s. Tu hai la %2$s."</string>
-    <string name="main_update_note">"Il debug deve essere attivo nell\'auto, come quando hai installato. L\'app si chiude e torna da sola. Impostazioni e diario dei viaggi restano."</string>
     <string name="main_install">"Installa"</string>
     <string name="main_auto_check">"Controlla a ogni avvio"</string>
     <string name="main_auto_check_sub">"Una volta per viaggio, con una notifica quando c\'è una nuova versione."</string>
@@ -1025,7 +1036,7 @@
     <!-- The owner's electricity prices: %1$d / %2$d = cents per kWh. Short. -->
     <string name="batt_price_ac_only">"AC %1$d cent/kWh"</string>
     <string name="batt_price_dc_only">"DC rapida %1$d cent/kWh"</string>
-    <string name="batt_price_both">"AC %1$d cent  ·  DC rapida %2$d cent/kWh"</string>
+    <string name="batt_price_both">"AC %1$d cent/kWh  ·  DC rapida %2$d cent/kWh"</string>
     <!-- Spoken by the screen reader, before the bars of the chart. -->
     <string name="batt_chart_spoken">"Chilowattora caricati al mese:"</string>
     <!-- Spoken by the screen reader. %1$s = kWh, %2$d = number of charges, %3$s = money, e.g. "$42.10".
@@ -1064,6 +1075,16 @@
     <string name="batt_paid_label">"Quanto ti è costata questa ricarica, in euro"</string>
     <!-- Grey hint inside the empty box. -->
     <string name="batt_paid_hint">"lascia vuoto per usare il tuo prezzo solito"</string>
+    <string name="batt_free">"Gratis"</string>
+    <string name="batt_free_cost">"gratis"</string>
+    <string name="batt_other">"Altro…"</string>
+    <string name="batt_how_paid">"Come hai pagato questa ricarica?"</string>
+    <string name="batt_avg_kwh">"al kWh, in media"</string>
+    <string name="money_cents">"%1$d cent"</string>
+    <string name="batt_saved_about">"circa %1$s risparmiati"</string>
+    <string name="batt_free_note">"Gratis: il tuo fotovoltaico, o un caricatore che non hai pagato. I suoi kWh contano lo stesso, solo che non costano nulla."</string>
+    <string name="batt_paid_label_free">"In parte dalla rete? Quanto ti è costata quella parte, in euro"</string>
+    <string name="batt_paid_hint_free">"lascia vuoto se era tutto gratis"</string>
 
     <!-- ===== Your prices box ===== -->
     <string name="batt_prices_title">"I tuoi prezzi"</string>
@@ -1398,4 +1419,34 @@
     <string name="car_id_title">"ID anonimo dell\'auto"</string>
     <string name="car_id_body">"I rapporti auto portano questo ID casuale, così i rapporti della stessa auto contano come un\'auto sola. Non è ricavato dal VIN né da altro sull\'auto o su di te. Un nuovo ID conta come un\'auto nuova da lì in poi."</string>
     <string name="car_id_new">"Crea un nuovo ID"</string>
+    <string name="trip_regen_back">"%1$s kWh recuperati rallentando"</string>
+    <string name="trip_strip_at">"%1$s  ·  %2$s %3$s  ·  %4$s kW usati"</string>
+    <string name="trip_strip_at_back">"%1$s  ·  %2$s %3$s  ·  %4$s kW recuperati"</string>
+    <string name="trip_strip_spoken">"Potenza lungo il viaggio. Toccala per leggere un momento."</string>
+    <string name="live_view_car">"Auto"</string>
+    <string name="live_view_map">"Mappa"</string>
+    <string name="live_map_off">"Attiva Viaggi sulla mappa nella pagina Viaggi per vedere qui questo viaggio."</string>
+    <string name="live_map_wait">"In attesa della posizione dell\'auto"</string>
+    <string name="about_line">"Alcuni avvisi sono sistemi di sicurezza. Al volante ci sei sempre tu."</string>
+    <string name="about_report_sub">"Per quando qualcosa non va"</string>
+    <string name="about_backup_sub">"Impostazioni, viaggi, test batteria"</string>
+    <string name="about_licence">"Licenza"</string>
+    <string name="backup_open">"Scarica lì il file e tienilo al sicuro. La pagina si chiude quando chiudi questo."</string>
+    <string name="backup_no_wifi">"L\'auto non è su nessun Wi-Fi, quindi un telefono non la raggiunge. Collegala al tuo Wi-Fi o all\'hotspot del telefono e riprova."</string>
+    <string name="backup_failed">"Backup non riuscito: %1$s"</string>
+    <string name="backup_title">"Backup sul telefono"</string>
+    <string name="backup_page_title">"Backup di Nag Killer"</string>
+    <string name="backup_page_file">"Scarica settings-backup.txt"</string>
+    <string name="backup_page_keep">"Tienilo al sicuro (File, iCloud Drive, Google Drive). Contiene impostazioni, conducenti, viaggi e test della batteria. Non i percorsi: restano nell\'auto."</string>
+    <string name="backup_page_restore">"Per rimetterlo dopo un reset, metti il file in una cartella chiamata nag-killer-backup accanto all\'installer di Nag Killer su un computer e avvialo: chiede se rimettere le impostazioni."</string>
+    <string name="backup_page_csv">"Elenco viaggi come foglio di calcolo (CSV)"</string>
+    <string name="nags_everyday">"Avvisi di tutti i giorni"</string>
+    <string name="nags_safety">"Sistemi di sicurezza, chiede prima"</string>
+    <string name="nags_kept_off">"Spento"</string>
+    <string name="nags_options_spoken">"%1$s, opzioni"</string>
+    <string name="update_out">"È uscita la %1$s"</string>
+    <string name="update_have">"Tu hai la %1$s"</string>
+    <string name="update_hint">"Il debug deve essere attivo. Impostazioni e viaggi restano."</string>
+    <string name="update_new">"Novità"</string>
+    <string name="update_english">"novità in inglese"</string>
 </resources>

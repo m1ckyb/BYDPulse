@@ -22,9 +22,9 @@ BYD's stock homescreen leaves a lot to be desired — too many taps to reach eve
 - **Local ADB only where Android requires it**: Optional quality-of-life features that Android restricts (restoring BYD Pulse as Default Home after DiLink reboots, keeping Wi-Fi on with CarPlay/Android Auto, restoring ADB after reboots, and in-car OTA installs) run cleanly over the head unit's own local ADB loopback (`127.0.0.1:5555`).
 
 <p align="center">
-  <img src="img/pulse-launcher.png" width="100%" alt="BYD Pulse Split-Cockpit Home Launcher on BYD Sealion 7">
+  <img src="img/pulse-launcher.png" width="100%" alt="BYD Pulse Home Launcher">
   <br>
-  <em>BYD Pulse Split-Cockpit Home Launcher running live on a 2025 AU BYD Sealion 7 (1920×1080 DiLink 5)</em>
+  <em>BYD Pulse Cyber-Obsidian Home Launcher with glowing top-down Sealion 7 wireframe, live TPMS, dynamic seats & floating glass dock</em>
 </p>
 
 ---
@@ -59,9 +59,9 @@ Designed for BYD's 1920×1080 landscape screen (with automatic portrait support 
 - **Survives DiLink Reboots**: Optional **Keep as Default Home on reboot** automatically re-applies BYD Pulse as the default Home launcher via local ADB (`cmd package set-home-activity`).
 
 <p align="center">
-  <img src="img/preview-launcher-v2.png" width="100%" alt="BYD Pulse Launcher v2 with Top-Down Car TPMS & Live Monitor Tile">
+  <img src="img/pulse-cockpit.png" width="100%" alt="BYD Pulse Interactive Cockpit Hub">
   <br>
-  <em>Cockpit layout with top-down Vehicle & Tyre Pressure visualizer and Live Monitor tile</em>
+  <em>BYD Pulse Cockpit Hub — interactive top-down Sealion 7 schematic with glowing seat/mirror/tailgate controls, quick modes & floating bottom dock</em>
 </p>
 
 ---
@@ -99,10 +99,10 @@ Real-time driving gauges (powered by Nag Killer Live):
 - **Sunshade Auto-Open & Open at Start**: Automatically opens the electric sunshade to your chosen `%` on startup (or below a temperature threshold), plus automatic single or side-by-side split-screen app launch and up to **two per-driver background apps** on startup.
 
 <p align="center">
-  <img src="img/seats.png" width="49%" alt="Start-up Seat & Comfort Automation">
-  <img src="img/drivers.png" width="49%" alt="Driver Profiles">
+  <img src="img/pulse-nags.png" width="49%" alt="Start-up Nag Silencing">
+  <img src="img/pulse-drivers.png" width="49%" alt="Start-up Comfort & Driver Profiles">
   <br>
-  <em>Start-up comfort automation (left) and multi-driver profile switching (right)</em>
+  <em>Start-up nag silencing (left) and multi-driver start-up comfort profiles (right)</em>
 </p>
 
 ---
@@ -114,11 +114,11 @@ Real-time driving gauges (powered by Nag Killer Live):
 - **Car Report & Tester Diagnostics**: One-tap full AIDL readout (command numbers, seat/HVAC/battery probes, Live dash frame stats, event & crash logs) with optional daily tester report.
 
 <p align="center">
-  <img src="img/trips.png" width="32%" alt="Trip Log">
-  <img src="img/battery.png" width="32%" alt="Charging History">
-  <img src="img/health.png" width="32%" alt="Battery Health">
+  <img src="img/pulse-trips-summary.png" width="32%" alt="Trips Summary & FBT">
+  <img src="img/pulse-trips-log.png" width="32%" alt="Trip Log & Totals">
+  <img src="img/pulse-charging.png" width="32%" alt="Charging & Solar Tracker">
   <br>
-  <em>Trip Log (left), Charging Tracker (center), and Battery Health calibration (right)</em>
+  <em>Trips Summary & FBT (left), Trip Log & Totals (center), and Charging Tracker (right)</em>
 </p>
 
 ---
