@@ -325,6 +325,30 @@ final class PulseExtensions {
             timeRow.addView(time24Toggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
             lnCard.addView(timeRow, tlp);
 
+            // App Theme (Dark / Light / Auto Car Day-Night)
+            LinearLayout thRow = new LinearLayout(a);
+            thRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams thlp = new LinearLayout.LayoutParams(-1, -2);
+            thlp.topMargin = a.dp(12);
+            LinearLayout thTxt = new LinearLayout(a);
+            thTxt.setOrientation(LinearLayout.VERTICAL);
+            thTxt.addView(a.text("App Theme", 16, MainActivity.TEXT, true));
+            thTxt.addView(a.text("Dark (Cyber-Obsidian), Light (Clean Daylight), or Auto (follows BYD Day/Night).", 13, MainActivity.SUB, false));
+            thRow.addView(thTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            final TextView thBtn = a.text(PulseFeatures.THEME_WORDS[NagService.themeMode(a)], 14, BrandConfig.ACCENT, true);
+            thBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
+            thBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+            thBtn.setClickable(true);
+            thBtn.setOnClickListener(v -> {
+                int next = (NagService.themeMode(a) + 1) % PulseFeatures.THEME_WORDS.length;
+                NagService.setThemeMode(a, next);
+                MainActivity.applyTheme(a);
+                toast("Theme → " + PulseFeatures.THEME_WORDS[next]);
+                a.recreate();
+            });
+            thRow.addView(thBtn, new LinearLayout.LayoutParams(-2, -2));
+            lnCard.addView(thRow, thlp);
+
             // Dynamic Launcher Accent (Default / Driver / Pace)
             LinearLayout accRow = new LinearLayout(a);
             accRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -477,20 +501,15 @@ final class PulseExtensions {
             }, true);
             keyCard.addView(keyBtns, kbp);
 
-            // ---- Card 6: Local Backup & Restore ----
-            LinearLayout bkCard = a.card();
-            bkCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            bkCard.addView(a.text("Local Backup & Restore", 21, MainActivity.TEXT, true));
-            TextView bkSub = a.text("Back up settings, driver profiles, dock & trips to local storage (bydpulse-backup.json).",
-                    14, MainActivity.SUB, false);
-            bkSub.setPadding(0, a.dp(3), 0, a.dp(8));
-            bkCard.addView(bkSub);
+            // ---- Card 6: Backup & Restore (local + 28-day encrypted Online Backup) ----
+            LinearLayout bkInner = new LinearLayout(a);
+            bkInner.setOrientation(LinearLayout.VERTICAL);
 
             backupStatus = a.text("", 13, MainActivity.SUB, false);
             backupStatus.setPadding(0, a.dp(4), 0, a.dp(12));
-            bkCard.addView(backupStatus);
+            bkInner.addView(backupStatus);
             LinearLayout bkRow1 = new LinearLayout(a);
-            addActionBtn(bkRow1, "Backup Now", BrandConfig.ACCENT, BrandConfig.BG, () -> {
+            addActionBtn(bkRow1, "Save Local Backup", BrandConfig.ACCENT, BrandConfig.BG, () -> {
                 PulseBackup.Summary res = PulseBackup.backup(a);
                 refreshBackupStatus();
                 toast(res.message);
@@ -513,7 +532,17 @@ final class PulseExtensions {
                         .setNegativeButton("Cancel", null)
                         .show();
             }, true);
-            bkCard.addView(bkRow1, new LinearLayout.LayoutParams(-1, -2));
+            bkInner.addView(bkRow1, new LinearLayout.LayoutParams(-1, -2));
+
+            LinearLayout bkRow2 = new LinearLayout(a);
+            LinearLayout.LayoutParams bk2p = new LinearLayout.LayoutParams(-1, -2);
+            bk2p.topMargin = a.dp(8);
+            addActionBtn(bkRow2, "Online Backup (16-Letter Code)", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT,
+                    () -> new BackupBox(a).open(), false);
+            bkInner.addView(bkRow2, bk2p);
+
+            LinearLayout bkCard = collapsibleCard("Backup & Restore",
+                    "Local JSON backup & 28-day encrypted daily Online Backup.", bkInner);
 
             // ---- Card 7: Uninstall / Dealer Prep (collapsible maintenance card) ----
             LinearLayout unRow = new LinearLayout(a);

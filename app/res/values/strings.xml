@@ -1447,6 +1447,10 @@
     <string name="batt_checks_drive">"✓ Cross-checked against the driving"</string>
     <string name="batt_checks_disagree">"A cross-check disagrees: see the right"</string>
     <string name="live_dash_long">"Compare with long-term use"</string>
+    <string name="live_dash_over_phone">"Keep over phone maps"</string>
+    <string name="live_dash_over_phone_note">"Covers the phone's directions on the dash."</string>
+    <string name="live_dash_over_phone_need">"Permission missing: run the installer again."</string>
+    <string name="access_desc">"Starts Nag Killer after the screen restarts, and holds Live on the dash over phone maps. Reads nothing on the screen."</string>
     <string name="live_driver_left">"Driver sits on the left"</string>
     <string name="live_dash_vs_long">"Compared with long-term"</string>
     <string name="live_long">"Long-term use"</string>
@@ -1471,7 +1475,6 @@
     <string name="main_phone_no_answer">"The car's phone service didn't answer. Try again in a moment."</string>
     <string name="main_phone_no_phones">"The car doesn't list any phones. Pair the phone in the car's Bluetooth settings first."</string>
     <!-- Sealion 5 boot hook (NagAccess), shown in Android's accessibility list -->
-    <string name="access_desc">"Starts Nag Killer after the screen restarts. Reads nothing on the screen."</string>
     <!-- 0.10.23: anonymous car ID (About) -->
     <string name="main_car_id_reset">"Anonymous ID"</string>
     <string name="car_id_title">"Anonymous car ID"</string>
@@ -1502,17 +1505,17 @@
     <string name="backup_online_restore_btn">"Put back from a code"</string>
     <string name="backup_online_save_title">"Save online"</string>
     <string name="backup_online_saving">"Locking the backup and sending it…"</string>
-    <string name="backup_online_saved">"Write this code down or take a photo of it. With it you can put the backup back on this car, or after a reset, until %1$s. Then it\'s deleted."</string>
-    <string name="backup_online_private">"It\'s locked on the car before it goes. Nobody can open it without the code, us included."</string>
+    <string name="backup_online_saved">"Write this code down or take a photo of it. Your car will back up daily to this code automatically and keep it for 28 days after inactivity (currently until %1$s)."</string>
+    <string name="backup_online_private">"It\'s locked on the car before it goes. Nobody can open it without the code, us included. Map routes aren\'t in it."</string>
     <string name="backup_online_last">"Last online copy: %1$s, kept until %2$s"</string>
     <string name="backup_online_restore_title">"Put back from a code"</string>
     <string name="backup_online_restore_body">"Type the code you got when you saved online. This replaces the settings, drivers, trips and battery test on this car with the ones in the backup."</string>
     <string name="backup_online_restore_go">"Put back"</string>
     <string name="backup_online_fetching">"Fetching the backup…"</string>
-    <string name="backup_online_restored">"Put back. Nag Killer starts again in a moment with your settings."</string>
+    <string name="backup_online_restored">"Put back. BYD Pulse starts again in a moment with your settings."</string>
     <string name="backup_online_bad_code">"That isn\'t a code. It has 16 letters and numbers, like ABCD-EFGH-JKMN-PQRS."</string>
     <string name="backup_online_offline">"Couldn\'t reach the internet. Join Wi-Fi or your phone\'s hotspot and try again."</string>
-    <string name="backup_online_not_found">"No backup with that code. Check the letters. An online copy is kept 14 days."</string>
+    <string name="backup_online_not_found">"No backup with that code. Check the letters. An online copy is kept for 28 days after inactivity."</string>
     <string name="backup_online_wrong">"That code doesn\'t open this backup. Check the letters and try again."</string>
     <string name="backup_online_refused">"The server didn\'t take it. Try again later."</string>
     <string name="nags_everyday">"Everyday nags"</string>

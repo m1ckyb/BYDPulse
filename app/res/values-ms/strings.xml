@@ -948,6 +948,10 @@
     <string name="batt_checks_drive">"✓ Disemak dengan pemanduan"</string>
     <string name="batt_checks_disagree">"Satu semakan tidak sepadan: lihat di kanan"</string>
     <string name="live_dash_long">"Bandingkan dengan penggunaan jangka panjang"</string>
+    <string name="live_dash_over_phone">"Kekalkan di atas peta telefon"</string>
+    <string name="live_dash_over_phone_note">"Menutup arahan telefon di papan pemuka."</string>
+    <string name="live_dash_over_phone_need">"Tiada kebenaran: jalankan pemasang sekali lagi."</string>
+    <string name="access_desc">"Memulakan Nag Killer selepas skrin dimulakan semula, dan mengekalkan Live di papan pemuka di atas peta telefon. Tidak membaca apa-apa pada skrin."</string>
     <string name="live_driver_left">"Pemandu duduk di kiri"</string>
     <string name="live_dash_vs_long">"Berbanding jangka panjang"</string>
     <string name="live_long">"Penggunaan jangka panjang"</string>
@@ -1002,7 +1006,7 @@
     <string name="backup_online_save_title">"Simpan dalam talian"</string>
     <string name="backup_online_saving">"Mengunci sandaran dan menghantarnya…"</string>
     <string name="backup_online_saved">"Catat kod ini atau ambil gambarnya. Dengan kod ini anda boleh memulihkan sandaran ke kereta ini, juga selepas set semula, sehingga %1$s. Selepas itu ia dipadam."</string>
-    <string name="backup_online_private">"Ia dikunci dalam kereta sebelum dihantar. Tiada sesiapa boleh membukanya tanpa kod, termasuk kami."</string>
+    <string name="backup_online_private">"Ia dikunci dalam kereta sebelum dihantar. Tiada sesiapa boleh membukanya tanpa kod, termasuk kami. Laluan peta tidak termasuk."</string>
     <string name="backup_online_last">"Salinan dalam talian terakhir: %1$s, disimpan sehingga %2$s"</string>
     <string name="backup_online_restore_title">"Pulihkan dengan kod"</string>
     <string name="backup_online_restore_body">"Taip kod yang anda terima semasa menyimpan dalam talian. Tetapan, pemandu, perjalanan dan ujian bateri dalam kereta ini akan diganti dengan yang dalam sandaran."</string>

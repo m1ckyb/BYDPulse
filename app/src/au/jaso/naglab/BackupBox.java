@@ -78,8 +78,13 @@ final class BackupBox {
         else sh.text(Words.t("backup_no_wifi"));
         String last = BackupOnline.lastCode(a);
         if (last != null) {
-            sh.note(Words.f("backup_online_last", BackupCode.shown(last),
-                    Trips.dateShown(BackupOnline.lastUntil(a), java.util.Calendar.getInstance())));
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            String untilStr = Trips.dateShown(BackupOnline.lastUntil(a), cal);
+            long atMs = BackupOnline.lastAt(a);
+            String dailyNote = BackupOnline.isDailyOn(a)
+                    ? (atMs > 0 ? "Daily auto-backup ON (last: " + Trips.dateShown(atMs, cal) + ") · " : "Daily auto-backup ON · ")
+                    : "";
+            sh.note(dailyNote + Words.f("backup_online_last", BackupCode.shown(last), untilStr));
         }
         sheet = sh;
         sh.button(Words.t("backup_online_restore_btn"), false, this::askCode);
@@ -219,7 +224,7 @@ final class BackupBox {
 
     private static String page(boolean trips) {
         return "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-                + "<title>Nag Killer backup</title><body style='font:17px/1.5 sans-serif;max-width:36em;margin:1.5em auto;padding:0 1em'>"
+                + "<title>BYD Pulse backup</title><body style='font:17px/1.5 sans-serif;max-width:36em;margin:1.5em auto;padding:0 1em'>"
                 + "<h2 style='font-weight:500'>" + esc(Words.t("backup_page_title")) + "</h2>"
                 + "<p><a href='/" + SettingsFile.NAME + "' style='font-size:20px'>" + esc(Words.t("backup_page_file")) + "</a></p>"
                 + "<p>" + esc(Words.t("backup_page_keep")) + "</p>"

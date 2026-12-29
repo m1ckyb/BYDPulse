@@ -166,6 +166,18 @@ public final class PulseFeaturesTest {
             System.out.println("PulseFeaturesTest: " + fails + " FAILED");
             System.exit(1);
         }
+        // App Theme (Dark / Light / Auto Car Day-Night) + BrandConfig palette switch
+        eq(PulseFeatures.isLightTheme(PulseFeatures.THEME_DARK, true), false);
+        eq(PulseFeatures.isLightTheme(PulseFeatures.THEME_DARK, false), false);
+        eq(PulseFeatures.isLightTheme(PulseFeatures.THEME_LIGHT, true), true);
+        eq(PulseFeatures.isLightTheme(PulseFeatures.THEME_LIGHT, false), true);
+        eq(PulseFeatures.isLightTheme(PulseFeatures.THEME_AUTO, true), true);
+        eq(PulseFeatures.isLightTheme(PulseFeatures.THEME_AUTO, false), false);
+        eq(BrandConfig.applyPalette(true), true);
+        eq(BrandConfig.isLight, true);
+        eq(BrandConfig.applyPalette(false), true);
+        eq(BrandConfig.isLight, false);
+
         System.out.println("PulseFeaturesTest: ok");
     }
 

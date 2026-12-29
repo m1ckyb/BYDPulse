@@ -389,11 +389,16 @@ final class ShareClient {
     /** The collector's answer to a GET as text (also for 4xx), or null if it couldn't be
      *  reached. Blocking. */
     static String get(String path, int max) {
+        return getUrl(base + path, max);
+    }
+
+    static String getUrl(String fullUrl, int max) {
         HttpURLConnection h = null;
         try {
-            h = (HttpURLConnection) new URL(base + path).openConnection();
+            h = (HttpURLConnection) new URL(fullUrl).openConnection();
             h.setConnectTimeout(10_000);
             h.setReadTimeout(20_000);
+            h.setRequestProperty("User-Agent", BrandConfig.USER_AGENT);
             int code = h.getResponseCode();
             InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
             if (in == null) return "";
@@ -415,7 +420,7 @@ final class ShareClient {
         return postUrl(base + path, body);
     }
 
-    private static String postUrl(String fullUrl, String body) {
+    static String postUrl(String fullUrl, String body) {
         HttpURLConnection h = null;
         try {
             h = (HttpURLConnection) new URL(fullUrl).openConnection();
@@ -423,6 +428,7 @@ final class ShareClient {
             h.setReadTimeout(15_000);
             h.setRequestMethod("POST");
             h.setDoOutput(true);
+            h.setRequestProperty("User-Agent", BrandConfig.USER_AGENT);
             h.setRequestProperty("Content-Type", "application/json");
             byte[] out = body.getBytes(StandardCharsets.UTF_8);
             h.setFixedLengthStreamingMode(out.length);

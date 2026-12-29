@@ -949,6 +949,10 @@
     <string name="batt_checks_drive">"✓ Comprobado con la conducción"</string>
     <string name="batt_checks_disagree">"Una comprobación no coincide: mira a la derecha"</string>
     <string name="live_dash_long">"Comparar con el consumo a largo plazo"</string>
+    <string name="live_dash_over_phone">"Mantener sobre el mapa del móvil"</string>
+    <string name="live_dash_over_phone_note">"Tapa las indicaciones del móvil en el cuadro."</string>
+    <string name="live_dash_over_phone_need">"Falta un permiso: ejecuta otra vez el instalador."</string>
+    <string name="access_desc">"Inicia Nag Killer cuando se reinicia la pantalla y mantiene Live en el cuadro sobre el mapa del móvil. No lee nada en la pantalla."</string>
     <string name="live_driver_left">"Conductor a la izquierda"</string>
     <string name="live_dash_vs_long">"Frente al largo plazo"</string>
     <string name="live_long">"Consumo a largo plazo"</string>
@@ -1003,7 +1007,7 @@
     <string name="backup_online_save_title">"Guardar en línea"</string>
     <string name="backup_online_saving">"Cifrando la copia y enviándola…"</string>
     <string name="backup_online_saved">"Apunta este código o hazle una foto. Con él puedes recuperar la copia en este coche, también tras un reinicio, hasta el %1$s. Después se borra."</string>
-    <string name="backup_online_private">"Se cifra en el coche antes de enviarse. Nadie puede abrirla sin el código, ni siquiera nosotros."</string>
+    <string name="backup_online_private">"Se cifra en el coche antes de enviarse. Nadie puede abrirla sin el código, ni siquiera nosotros. No incluye las rutas del mapa."</string>
     <string name="backup_online_last">"Última copia en línea: %1$s, guardada hasta el %2$s"</string>
     <string name="backup_online_restore_title">"Recuperar con un código"</string>
     <string name="backup_online_restore_body">"Escribe el código que recibiste al guardar en línea. Los ajustes, conductores, trayectos y la prueba de batería de este coche se sustituyen por los de la copia."</string>

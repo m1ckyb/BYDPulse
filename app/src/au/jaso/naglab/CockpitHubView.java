@@ -91,7 +91,7 @@ final class CockpitHubView {
         drvRow.addView(drvLbl);
 
         LinearLayout seg = new LinearLayout(a);
-        seg.setBackground(pillBg(0xFF0A1222, BrandConfig.LINE, a.dp(18)));
+        seg.setBackground(pillBg(BrandConfig.RAISED, BrandConfig.LINE, a.dp(18)));
         seg.setPadding(a.dp(3), a.dp(3), a.dp(3), a.dp(3));
         String[] modeNames = {"Normal", "Eco", "Sport"};
         for (int i = 0; i < 3; i++) {
@@ -135,13 +135,13 @@ final class CockpitHubView {
         acp.topMargin = a.dp(12);
         aCard.addView(sectionHeader("ACTIVE AUTOMATIONS"));
 
-        nagsPill = statusPill("Nags Silenced", 0xFF0B2A22, BrandConfig.GREEN, BrandConfig.GREEN,
+        nagsPill = statusPill("Nags Silenced", BrandConfig.GREEN_DEEP, BrandConfig.GREEN, BrandConfig.GREEN,
                 () -> host.openTab(MainActivity.TAB_NAGS));
         LinearLayout.LayoutParams npp = new LinearLayout.LayoutParams(-1, -2);
         npp.topMargin = a.dp(10);
         aCard.addView(nagsPill, npp);
 
-        avgSpeedPill = statusPill("Avg Speed: Armed", 0xFF0C2438, BrandConfig.ACCENT_PRIMARY, BrandConfig.ACCENT_TEXT,
+        avgSpeedPill = statusPill("Avg Speed: Armed", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT_PRIMARY, BrandConfig.ACCENT_TEXT,
                 host::openAvgSpeedControls);
         LinearLayout.LayoutParams app = new LinearLayout.LayoutParams(-1, -2);
         app.topMargin = a.dp(8);
@@ -161,7 +161,7 @@ final class CockpitHubView {
 
         mediaArt = new ImageView(a);
         mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        mediaArt.setBackground(pillBg(0xFF0C2438, BrandConfig.LINE, a.dp(10)));
+        mediaArt.setBackground(pillBg(BrandConfig.RAISED, BrandConfig.LINE, a.dp(10)));
         LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(a.dp(54), a.dp(54));
         artLp.rightMargin = a.dp(12);
         mBody.addView(mediaArt, artLp);
@@ -320,7 +320,7 @@ final class CockpitHubView {
     private TextView actionTile(String text, Runnable onClick) {
         TextView tv = a.text(text, 14, BrandConfig.TEXT, true);
         tv.setGravity(Gravity.CENTER);
-        tv.setBackground(pillBg(BrandConfig.RAISED, 0xFF283752, a.dp(12)));
+        tv.setBackground(pillBg(BrandConfig.RAISED, BrandConfig.CARD_BORDER, a.dp(12)));
         tv.setPadding(a.dp(10), a.dp(11), a.dp(10), a.dp(11));
         tv.setClickable(true);
         tv.setOnClickListener(v -> onClick.run());
@@ -369,7 +369,7 @@ final class CockpitHubView {
             view = new LinearLayout(a);
             view.setOrientation(LinearLayout.HORIZONTAL);
             view.setGravity(Gravity.CENTER_VERTICAL);
-            view.setBackgroundColor(0xFF080E1D);
+            view.setBackgroundColor(BrandConfig.CARD);
             view.setPadding(a.dp(20), a.dp(8), a.dp(20), a.dp(8));
 
             // Left: pulse wave icon + BYD PULSE + COCKPIT HUB + gear pill
@@ -415,7 +415,7 @@ final class CockpitHubView {
                 if (vn != null && !vn.isEmpty()) ver = "v" + vn;
             } catch (Throwable ignored) {}
             TextView aboutBtn = a.text(ver, 12, BrandConfig.ACCENT_TEXT, true);
-            aboutBtn.setBackground(pillBg(0xFF0C2D42, 0xFF1E3A56, a.dp(10)));
+            aboutBtn.setBackground(pillBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT_PRIMARY, a.dp(10)));
             aboutBtn.setPadding(a.dp(10), a.dp(6), a.dp(10), a.dp(6));
             aboutBtn.setClickable(true);
             aboutBtn.setOnClickListener(v -> host.openAbout());
@@ -495,7 +495,7 @@ final class CockpitHubView {
 
             LinearLayout pill = new LinearLayout(a);
             pill.setOrientation(LinearLayout.HORIZONTAL);
-            pill.setBackground(pillBg(0xFF0B1326, 0xFF24344F, a.dp(20)));
+            pill.setBackground(pillBg(BrandConfig.DOCK_BG, BrandConfig.CARD_BORDER, a.dp(20)));
             pill.setPadding(a.dp(10), 0, a.dp(10), a.dp(4));
 
             int[] kind = {

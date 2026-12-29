@@ -45,16 +45,37 @@ import java.util.Map;
  */
 public class MainActivity extends Activity {
     // Palette: graphite + the icon's orange (#e2620e). Contrast against CARD in brackets.
-    // Palette: BYD Pulse Cyber-Obsidian Automotive (centralized in BrandConfig).
-    static final int BG = BrandConfig.BG, CARD = BrandConfig.CARD, LINE = BrandConfig.LINE, RAISED = BrandConfig.RAISED;
-    static final int TEXT = BrandConfig.TEXT;
-    static final int SUB = BrandConfig.SUB;
-    static final int DIM = BrandConfig.DIM;
-    static final int ACCENT = BrandConfig.ACCENT;
-    static final int ACCENT_TEXT = BrandConfig.ACCENT_TEXT;
-    static final int ACCENT_DEEP = BrandConfig.ACCENT_DEEP;
-    static final int GREEN = BrandConfig.GREEN;
-    static final int WARN = BrandConfig.WARN;
+    // Palette: BYD Pulse dynamic theme (Dark Cyber-Obsidian / Light Clean Daylight, centralized in BrandConfig).
+    static int BG = BrandConfig.BG, CARD = BrandConfig.CARD, LINE = BrandConfig.LINE, RAISED = BrandConfig.RAISED;
+    static int TEXT = BrandConfig.TEXT;
+    static int SUB = BrandConfig.SUB;
+    static int DIM = BrandConfig.DIM;
+    static int ACCENT = BrandConfig.ACCENT;
+    static int ACCENT_TEXT = BrandConfig.ACCENT_TEXT;
+    static int ACCENT_DEEP = BrandConfig.ACCENT_DEEP;
+    static int GREEN = BrandConfig.GREEN;
+    static int WARN = BrandConfig.WARN;
+
+    /** Applies the configured Dark / Light / Auto (Car Day/Night) palette. Returns true if theme flipped. */
+    static boolean applyTheme(android.content.Context c) {
+        int mode = NagService.themeMode(c);
+        boolean carDay = Live.dashDay(c.getResources().getConfiguration().uiMode);
+        boolean light = PulseFeatures.isLightTheme(mode, carDay);
+        boolean changed = BrandConfig.applyPalette(light);
+        BG = BrandConfig.BG;
+        CARD = BrandConfig.CARD;
+        LINE = BrandConfig.LINE;
+        RAISED = BrandConfig.RAISED;
+        TEXT = BrandConfig.TEXT;
+        SUB = BrandConfig.SUB;
+        DIM = BrandConfig.DIM;
+        ACCENT = BrandConfig.ACCENT;
+        ACCENT_TEXT = BrandConfig.ACCENT_TEXT;
+        ACCENT_DEEP = BrandConfig.ACCENT_DEEP;
+        GREEN = BrandConfig.GREEN;
+        WARN = BrandConfig.WARN;
+        return changed;
+    }
 
     /** "Connecting" / "..." give up after this and say so (unsupported car, service missing). */
     private static final long CONNECT_TIMEOUT_MS = 20_000;
@@ -141,6 +162,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        applyTheme(this);
         NagService.installCrashHook(this);
         Lang.apply(this);   // the words, in the car's language or the one picked in About
         NagService.loadDmsMode(this);
@@ -1820,12 +1842,12 @@ public class MainActivity extends Activity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(12f * d);
         if (on) {
-            bg.setColor(0xFF0C2D42);
+            bg.setColor(ACCENT_DEEP);
             bg.setStroke(Math.max(2, Math.round(1.5f * d)), ACCENT);
             v.setTextColor(ACCENT);
         } else {
-            bg.setColor(0xFF111A2E);
-            bg.setStroke(Math.max(1, Math.round(1f * d)), 0xFF1E293B);
+            bg.setColor(RAISED);
+            bg.setStroke(Math.max(1, Math.round(1f * d)), LINE);
             v.setTextColor(SUB);
         }
         v.setBackground(bg);
@@ -2603,8 +2625,8 @@ public class MainActivity extends Activity {
                 sh.body().addView(dailySwitch(), new LinearLayout.LayoutParams(-1, -2));
                 // the anonymous car ID the report carries, and a new one
                 sh.view(t).button(Words.t("main_car_id_reset"), false, this::carIdSheet)
-                        .button(Words.t("btn_close"), false, null)
-                        .button(Words.t("main_report_send"), true, () -> confirmSendReport(full)).show();
+                        .button(Words.t("btn_close"), false, null);
+                sh.button(Words.t("main_report_send"), true, () -> confirmSendReport(full)).show();
             });
         }, "naglab-report").start();
     }

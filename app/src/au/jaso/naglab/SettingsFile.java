@@ -41,16 +41,16 @@ final class SettingsFile {
      *  followed by a restore gives the car a new ID.) */
     static boolean skipKey(String k) {
         return k.startsWith("helper_ping_") || k.equals("helper_last_error")
-                || k.equals("boot_receiver_fixed") || k.equals("update_seen_at")
+                || k.equals("boot_receiver_fixed") || k.equals("update_seen_at") || k.equals("settings_restored_at")
                 || k.startsWith("live_dash_nav_") || k.startsWith("cabin_try_")
                 || k.equals("car_anon_id") || k.equals("byd_software_last") || k.equals("byd_software_change")
                 || k.equals("helper_handed_vc") || k.equals("helper_try_vc") || k.equals("helper_tries")
                 || k.startsWith("backup_online_");   // the code of the last online copy: this car's, and not inside its own copy
     }
 
-    /** naglab (the main settings) and naglab_driver_N (one per driver). */
+    /** naglab (the main settings), naglab_driver_N (one per driver), and bydpulse_launcher (dock & tiles). */
     static boolean prefsName(String n) {
-        return n.matches("naglab[a-z0-9_]*");
+        return n.matches("naglab[a-z0-9_]*") || "bydpulse_launcher".equals(n);
     }
 
     static boolean fileName(String n) {

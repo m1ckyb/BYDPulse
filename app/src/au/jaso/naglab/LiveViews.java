@@ -50,7 +50,8 @@ final class LiveViews {
             super(c);
             betaUi = NagService.isBetaUi(c);
             betaCarBmp = betaUi
-                    ? android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.car_topdown_wireframe)
+                    ? android.graphics.BitmapFactory.decodeResource(c.getResources(),
+                            BrandConfig.isLight ? R.drawable.car_topdown_wireframe_light : R.drawable.car_topdown_wireframe)
                     : null;
             float fs = c.getResources().getConfiguration().fontScale;
             glass.setColor(0xFF0E0F11);
@@ -344,7 +345,9 @@ final class LiveViews {
                     float py = wy[i / 2] + wh / 2f - ph / 2f;
                     boolean hasVal = p[i] != null && !p[i].equals("–") && !p[i].isEmpty();
                     int col = hasVal ? BrandConfig.GREEN : BrandConfig.SUB;
-                    pBg.setColor(hasVal ? 0xCC09261E : 0xCC0F1A2E);
+                    pBg.setColor(hasVal
+                            ? (BrandConfig.isLight ? 0xE6D1FAE5 : 0xCC09261E)
+                            : (BrandConfig.isLight ? 0xE6E2E8F0 : 0xCC0F1A2E));
                     pBd.setColor((col & 0x00FFFFFF) | 0xBB000000);
                     r.set(px, py, px + pw, py + ph);
                     cv.drawRoundRect(r, ph * 0.45f, ph * 0.45f, pBg);
@@ -361,8 +364,8 @@ final class LiveViews {
                     float bh = dp(c, 22);
                     float by = Math.min(h - bh - dp(c, 2), top + ch + dp(c, 4));
                     r.set(cx - bw / 2f, by, cx + bw / 2f, by + bh);
-                    pBg.setColor(0xCC0D182C);
-                    pBd.setColor(0x9924344F);
+                    pBg.setColor(BrandConfig.isLight ? 0xE6E2E8F0 : 0xCC0D182C);
+                    pBd.setColor(BrandConfig.isLight ? 0x99CBD5E1 : 0x9924344F);
                     cv.drawRoundRect(r, bh * 0.5f, bh * 0.5f, pBg);
                     cv.drawRoundRect(r, bh * 0.5f, bh * 0.5f, pBd);
                     pTxt.setColor(BrandConfig.ACCENT_TEXT);

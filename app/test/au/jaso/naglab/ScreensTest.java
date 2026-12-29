@@ -6230,7 +6230,8 @@ public class ScreensTest {
             root.layout(0, 0, root.getWidth(), root.getHeight());
             shown = new ArrayList<>();
             collect(root, shown);
-            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash", "live_dash_nav_wake", "live_dash_nav_wake_note", "live_driver_left"}) {
+            for (String w : new String[]{"live_settings", "live_mini", "live_mini_home", "live_mini_solid", "live_dash", "live_dash_nav_wake", "live_dash_nav_wake_note", "live_dash_over_phone",
+                    NagService.adbPermitted(app()) ? "live_dash_over_phone_note" : "live_dash_over_phone_need", "live_driver_left"}) {
                 boolean found = false;
                 for (TextView t : shown) if (t.getText().toString().equalsIgnoreCase(Words.t(w))) found = true;
                 if (!found) fail(scene + ": settings box has no " + w);
@@ -6303,6 +6304,21 @@ public class ScreensTest {
                 if (note.getLayout().getLineCount() != 1) {
                     problems.add(scene + ": \"" + note.getText() + "\" runs to " + note.getLayout().getLineCount() + " lines (shorten the words)");
                 }
+                // Keep over phone maps (#95): its line too, and the one that says the permission is missing
+                java.lang.reflect.Field of = LiveActivity.class.getDeclaredField("overNote");
+                of.setAccessible(true);
+                TextView over = (TextView) of.get(a);
+                boolean granted = NagService.adbPermitted(c);
+                if (!over.getText().toString().equals(Words.t(granted ? "live_dash_over_phone_note" : "live_dash_over_phone_need"))) {
+                    problems.add(scene + ": the line under Keep over phone maps says \"" + over.getText() + "\" with the permission " + (granted ? "there" : "missing"));
+                }
+                for (String w : new String[]{"live_dash_over_phone_note", "live_dash_over_phone_need"}) {
+                    float px = over.getPaint().measureText(Words.t(w));
+                    if (px > over.getWidth() && px > ((View) over.getParent()).getWidth()) {
+                        problems.add(scene + ": \"" + Words.t(w) + "\" doesn't fit on one line (" + Math.round(px) + " px, room for "
+                                + ((View) over.getParent()).getWidth() + ")");
+                    }
+                }
                 int[] rowAt = new int[2], noteAt = new int[2];
                 row.getLocationInWindow(rowAt);
                 note.getLocationInWindow(noteAt);
@@ -6370,6 +6386,13 @@ public class ScreensTest {
         f.setAccessible(true);
         View box = (View) f.get(a);
         if (box == null) return;
+        // Android ends the box at the screen's edge and squeezes its last rows (28 Dec, the eighth
+        // row): as tall as it wants to be, or something in it is cut
+        int has = box.getHeight();
+        box.measure(View.MeasureSpec.makeMeasureSpec(box.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
+        if (box.getMeasuredHeight() > has) {
+            problems.add(scene + ": the settings box needs " + box.getMeasuredHeight() + " px and has " + has + ": its last row is squeezed");
+        }
         int[] at = new int[2];
         box.getLocationInWindow(at);
         if (at[1] + box.getHeight() > root.getHeight()) {
@@ -7041,5 +7064,378 @@ public class ScreensTest {
                         + gap + " px apart, " + Math.round(need) + " needed)");
             }
         }
+    }
+
+    // ---- Keep over phone maps (#95): Android's accessibility list, as NagService leaves it
+
+    private static final String A11Y = "enabled_accessibility_services", OURS = "au.jaso.naglab/au.jaso.naglab.NagAccess", THEIRS = "com.other/.Reader";
+
+    private static void set(Object o, String field, Object v) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(o, v);
+    }
+
+    /** The service with its loops on this thread, no car, nothing started. */
+    private NagService bareService() throws Exception {
+        NagService n = Robolectric.buildService(NagService.class).get();
+        set(n, "h", new android.os.Handler(android.os.Looper.getMainLooper()));
+        set(n, "adas", new AdasClient(n));
+        java.lang.reflect.Field run = NagService.class.getDeclaredField("running");
+        run.setAccessible(true);
+        run.set(n, true);
+        return n;
+    }
+
+    private String a11yList() {
+        return android.provider.Settings.Secure.getString(app().getContentResolver(), A11Y);
+    }
+
+    private void a11yList(String v) {
+        android.provider.Settings.Secure.putString(app().getContentResolver(), A11Y, v);
+    }
+
+    private static void wantHook(NagService n) throws Exception {
+        java.lang.reflect.Method m = NagService.class.getDeclaredMethod("wantHook", long.class);
+        m.setAccessible(true);
+        m.invoke(n, SystemClock.elapsedRealtime());
+    }
+
+    private void secure(boolean granted) {
+        org.robolectric.shadows.ShadowApplication sa = org.robolectric.Shadows.shadowOf((android.app.Application) app().getApplicationContext());
+        if (granted) sa.grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS);
+        else sa.denyPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS);
+    }
+
+    /** Show on dash off (or a driver who doesn't have it): our service comes out, others stay. */
+    @Test
+    public void dashOffTakesTheHookOut() throws Exception {
+        NagService n = bareService();
+        try {
+            secure(true);
+            a11yList(THEIRS + ":" + OURS);
+            app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(NagService.KEY_LIVE_DASH, false).putBoolean(NagService.KEY_DASH_OVER, true).commit();
+            java.lang.reflect.Field f = NagService.class.getDeclaredField("dashLoop");
+            f.setAccessible(true);
+            ((Runnable) f.get(n)).run();
+            if (!THEIRS.equals(a11yList())) fail("Show on dash is off, and the list still reads " + a11yList());
+        } finally {
+            set(n, "running", false);
+            secure(false);
+            app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    /** The permission comes 25 minutes into the drive (3HXDF8 started without it): the service is
+     *  asked for then, not at the next start. With the car off the list is left alone. */
+    @Test
+    public void hookWaitsForItsPermissionAndTheCar() throws Exception {
+        NagService n = bareService();
+        try {
+            secure(false);
+            a11yList(THEIRS);
+            app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(NagService.KEY_LIVE_DASH, true).putBoolean(NagService.KEY_DASH_OVER, true).commit();
+            set(n, "adbSeedTried", true);   // no debugging connection in here
+            set(n, "carOn", true);
+            for (int i = 0; i < 25 * 60; i++) {
+                wantHook(n);
+                ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+            }
+            if (!THEIRS.equals(a11yList())) fail("no permission, and the list reads " + a11yList());
+            secure(true);
+            for (int i = 0; i < 15; i++) {
+                wantHook(n);
+                ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+            }
+            if (!(THEIRS + ":" + OURS).equals(a11yList())) fail("15 s after the permission came the list reads " + a11yList());
+
+            NagService off = bareService();
+            a11yList(THEIRS);
+            set(off, "carOn", false);
+            for (int i = 0; i < 60; i++) {
+                wantHook(off);
+                ShadowLooper.idleMainLooper(10, TimeUnit.SECONDS);
+            }
+            if (!THEIRS.equals(a11yList())) fail("the car is off, and the list reads " + a11yList());
+        } finally {
+            set(n, "running", false);
+            secure(false);
+            app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    // ---- The cabin light at a driver switch (#113), against a car that reads a write late
+
+    /** The car's body service: the front light's colour and brightness, read a second late. */
+    private static final class LateLight extends android.os.Binder {
+        static final int GET_COL = 1, SET_COL = 2, GET_BRIGHT = 3, SET_BRIGHT = 4, GET_FX = 5;
+        final int[] now = {12, 3}, next = {12, 3};
+        final long[] at = {0, 0};
+
+        private int read(int i) {
+            if (SystemClock.uptimeMillis() - at[i] >= 1_000) now[i] = next[i];
+            return now[i];
+        }
+
+        private void write(int i, int v) {
+            read(i);
+            next[i] = v;
+            at[i] = SystemClock.uptimeMillis();
+        }
+
+        @Override
+        protected boolean onTransact(int code, android.os.Parcel d, android.os.Parcel r, int flags) {
+            int out = 0;
+            d.enforceInterface("com.ts.lib.caradapter.body.ICarBodyService");
+            if (code == GET_COL) out = read(0);
+            else if (code == GET_BRIGHT) out = read(1);
+            else if (code == GET_FX) out = CabinLight.EFFECT_OFF;
+            else if (code == SET_COL || code == SET_BRIGHT) {
+                d.readInt();
+                write(code == SET_COL ? 0 : 1, d.readInt());
+            } else return false;
+            r.writeNoException();
+            r.writeInt(out);
+            return true;
+        }
+    }
+
+    private static void hands(NagService n) throws Exception {
+        java.lang.reflect.Method hand = NagService.class.getDeclaredMethod("handover", Context.class, String.class);
+        hand.setAccessible(true);
+        set(n, "lightHand", hand.invoke(null, n, CabinLight.Handover.KEY_COLOUR));
+        set(n, "brightHand", hand.invoke(null, n, CabinLight.Handover.KEY_BRIGHT));
+    }
+
+    /** Driver 2 tapped by mistake and driver 1 again half a second later: the car still reads
+     *  driver 1's light then, and driver 2 must keep their own colour and brightness. */
+    @Test
+    public void driverSwitchUndoneKeepsBothLights() throws Exception {
+        NagService n = bareService();
+        java.lang.reflect.Field inst = Codes.class.getDeclaredField("instance");
+        inst.setAccessible(true);
+        Object codesWas = inst.get(null);
+        try {
+            java.util.Map<String, Integer> body = new java.util.HashMap<>();
+            body.put("getIalColorFront", LateLight.GET_COL);
+            body.put("setIalColor", LateLight.SET_COL);
+            body.put("getIalBrightnessFront", LateLight.GET_BRIGHT);
+            body.put("setIalBrightness", LateLight.SET_BRIGHT);
+            body.put("getAmbientMulticolorState", LateLight.GET_FX);
+            body.put("getAmbientMusicModeState", LateLight.GET_FX);
+            java.util.Map<String, Integer> none = new java.util.HashMap<>();
+            java.lang.reflect.Constructor<?> k = Codes.class.getDeclaredConstructors()[0];
+            k.setAccessible(true);
+            Object codes = k.newInstance("car", null, 2, none, none, body, none, none, none, none, none, none);
+            set(codes, "writes", true);
+            inst.set(null, codes);
+            java.lang.reflect.Field af = NagService.class.getDeclaredField("adas");
+            af.setAccessible(true);
+            LateLight car = new LateLight();
+            java.lang.reflect.Method note = NagService.class.getDeclaredMethod("lightNoteIn", Context.class);
+            note.setAccessible(true);
+            set(n, "lightNote", note.invoke(null, n));
+            hands(n);
+            set(n, "quick", new QuickButton(n, () -> { }));
+            set(af.get(n), "assist", new android.os.Binder());
+            set(af.get(n), "body", car);
+
+            Context c = app();
+            c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(Drivers.KEY_COUNT, 2)
+                    .putInt(Drivers.KEY_CURRENT, 1).putBoolean(Drivers.KEY_AMBIENT_SYNC, true).commit();
+            Drivers.saveAmbientColour(c, 1, 12);
+            Drivers.saveAmbientBright(c, 1, 3);
+            Drivers.saveAmbientColour(c, 2, 108);
+            Drivers.saveAmbientBright(c, 2, 5);
+            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+            java.lang.reflect.Method sw = NagService.class.getDeclaredMethod("driverSwitched", List.class, boolean.class, int.class);
+            sw.setAccessible(true);
+            for (int to : new int[]{2, 1}) {
+                if (!Drivers.swapTo(c, to)) fail("no switch to driver " + to);
+                sw.invoke(n, new ArrayList<String>(), false, to);
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+            }
+            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+            String got = "driver 1 colour " + Drivers.ambientColour(c, 1) + " brightness " + Drivers.ambientBright(c, 1)
+                    + ", driver 2 colour " + Drivers.ambientColour(c, 2) + " brightness " + Drivers.ambientBright(c, 2);
+            if (!got.equals("driver 1 colour 12 brightness 3, driver 2 colour 108 brightness 5")) fail("after a switch and back: " + got);
+            if (car.read(0) != 12 || car.read(1) != 3) fail("the cabin isn't back on driver 1's light: " + car.read(0) + "/" + car.read(1));
+
+            // a switch that stays: driver 2's light shows, and what they then set is theirs
+            Drivers.swapTo(c, 2);
+            sw.invoke(n, new ArrayList<String>(), false, 2);
+            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+            if (car.read(1) != 5) fail("driver 2's brightness didn't go in: " + car.read(1));
+            car.write(1, 2);
+            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+            Drivers.swapTo(c, 1);
+            sw.invoke(n, new ArrayList<String>(), false, 1);
+            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+            if (Drivers.ambientBright(c, 2) != 2) fail("driver 2 set brightness 2 in BYD's menu, kept: " + Drivers.ambientBright(c, 2));
+
+            // to driver 2 before the car answers (a tap just after a start): the cabin still has
+            // driver 1's light then, and opening the driver page must not make it driver 2's
+            Object assist = new android.os.Binder();
+            set(af.get(n), "assist", null);
+            Drivers.swapTo(c, 2);
+            sw.invoke(n, new ArrayList<String>(), false, 2);
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+            set(af.get(n), "assist", assist);
+            java.lang.reflect.Field self = NagService.class.getDeclaredField("self");
+            self.setAccessible(true);
+            Object selfWas = self.get(null);
+            self.set(null, n);
+            try {
+                NagService.readForDriver(c, now -> { });
+                ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+            } finally {
+                self.set(null, selfWas);
+            }
+            if (Drivers.ambientColour(c, 2) != 108 || Drivers.ambientBright(c, 2) != 2) {
+                fail("switched before the car answered: driver 2 now has colour " + Drivers.ambientColour(c, 2) + " brightness " + Drivers.ambientBright(c, 2));
+            }
+        } finally {
+            inst.set(null, codesWas);
+            set(n, "running", false);
+            app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    /** Put back from a code on an app that was installed days ago: the process after it isn't a
+     *  car start (seats, sunshade, Hot day start would all run in the garage). The next one is. */
+    @Test
+    public void putBackIsNotACarStart() throws Exception {
+        Context c = app();
+        java.lang.reflect.Field up = NagService.class.getDeclaredField("updateProcess");
+        up.setAccessible(true);
+        Object was = up.get(null);
+        try {
+            android.content.pm.PackageInfo pi = org.robolectric.Shadows.shadowOf(c.getPackageManager()).getInternalMutablePackageInfo(c.getPackageName());
+            pi.lastUpdateTime = System.currentTimeMillis() - 3 * 86_400_000L;
+            up.set(null, null);
+            if (NagService.justUpdated(c)) fail("installed days ago, and it counts as just updated");
+            SettingsFile.Data d = SettingsFile.read(SettingsFile.write(SettingsBackup.snapshot(c)));
+            SettingsBackup.restore(c, d);
+            up.set(null, null);   // the app starts again
+            if (!NagService.justUpdated(c)) fail("the start after a put-back counts as a car start");
+            up.set(null, null);
+            if (NagService.justUpdated(c)) fail("the start after that one doesn't count as a car start");
+        } finally {
+            up.set(null, was);
+            c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    /** Trips opened in P and left open while driving off: this drive gets its row, with the
+     *  arrow that opens its map, and the list then stays as it is. */
+    @Test
+    public void tripsNowRowAfterDrivingOff() throws Exception {
+        store(history());
+        NagService.live = car(false, 0, 0, 0, 45, 240, 12114.8f, 2241.2f);
+        Trips.Trip p = new Trips.Trip();
+        p.start = p.end = System.currentTimeMillis();
+        p.min = 0;
+        p.kwh = 0;
+        p.socStart = p.socEnd = 45;
+        NagService.tripNow = p;
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        ShadowLooper.idleMainLooper(3, TimeUnit.SECONDS);
+        if (nowRows(a)[0] != 1) fail("driven off with Trips open: " + nowRows(a)[0] + " rows say now");
+        File dir = NagService.routesDir(app());
+        dir.mkdirs();
+        try {
+            for (int i = 0; i <= 8; i++) Routes.append(dir, new Routes.Point(NagService.tripNow.start + i * 60_000L, -27.47 + i * 0.002, 153.02 + i * 0.001));
+            // the page's clock is the computer's: let its ten seconds between looks be over
+            java.lang.reflect.Field ts = MainActivity.class.getDeclaredField("trips");
+            ts.setAccessible(true);
+            set(ts.get(a), "nowRowLooked", 0L);
+            ShadowLooper.idleMainLooper(3, TimeUnit.SECONDS);
+            if (nowRows(a)[1] != 1) fail("the route has begun and the row has " + nowRows(a)[1] + " arrows");
+        } finally {
+            File[] fs = dir.listFiles();
+            if (fs != null) for (File f : fs) f.delete();
+        }
+    }
+
+    private int[] nowRows(MainActivity a) {
+        List<TextView> l = new ArrayList<>();
+        collect(a.getWindow().getDecorView(), l);
+        int[] n = new int[2];
+        for (TextView t : l) {
+            if (t.getText().toString().endsWith("  \u00b7  " + Words.t("trips_now"))) n[0]++;
+            if (t.getText().toString().equals("\u203a")) n[1]++;
+        }
+        return n;
+    }
+
+    /** The drive's Full map: no reading while something else is on the screen, and when the drive
+     *  is over the page is that finished trip's, without the next drive's route in it. */
+    @Test
+    public void fullMapStopsWithTheDrive() throws Exception {
+        File dir = NagService.routesDir(app());
+        dir.mkdirs();
+        long t0 = System.currentTimeMillis() - 40 * 60_000L;
+        try {
+            for (int i = 0; i <= 10; i++) Routes.append(dir, new Routes.Point(t0 + i * 60_000L, -27.47 + i * 0.002, 153.02));
+            Trips.Trip cur = new Trips.Trip();
+            cur.start = t0;
+            cur.end = t0 + 10 * 60_000L;
+            cur.km = 8;
+            NagService.tripNow = cur;
+            android.app.Activity from = Robolectric.buildActivity(android.app.Activity.class).get();
+            RouteActivity.open(from, t0, 0, "Today 9:43  \u00b7  " + Words.t("trips_now"), "8 km");
+            android.content.Intent i = org.robolectric.Shadows.shadowOf(from).getNextStartedActivity();
+            org.robolectric.android.controller.ActivityController<RouteActivity> ac = Robolectric.buildActivity(RouteActivity.class, i).setup();
+            RouteActivity a = ac.get();
+            java.lang.reflect.Field mf = RouteActivity.class.getDeclaredField("map");
+            mf.setAccessible(true);
+            RouteMap map = (RouteMap) mf.get(a);
+            settle();
+            if (map.route().size() != 11) fail("this drive so far: " + map.route().size() + " points");
+            ac.pause().stop();
+            Routes.append(dir, new Routes.Point(t0 + 11 * 60_000L, -27.44, 153.02));
+            settle();
+            if (map.route().size() != 11) fail("off the screen, and the page still reads the route files");
+            // the first drive went on for 14 minutes after the page was left
+            Routes.append(dir, new Routes.Point(t0 + 24 * 60_000L, -27.42, 153.03));
+            // the next drive, a while later
+            for (int k = 0; k < 5; k++) Routes.append(dir, new Routes.Point(t0 + (30 + k) * 60_000L, -27.40, 153.05 + k * 0.002));
+            Trips.Trip next = new Trips.Trip();
+            next.start = t0 + 30 * 60_000L;
+            next.end = next.start + 4 * 60_000L;
+            next.km = 2;
+            NagService.tripNow = next;
+            cur.end = t0 + 24 * 60_000L;
+            cur.min = 24;
+            cur.kwh = 1.6f;
+            try (java.io.FileWriter w = new java.io.FileWriter(new File(app().getFilesDir(), NagService.TRIPS_FILE))) {
+                w.write(cur.line() + "\n");
+            }
+            ac.start().resume();
+            settle();
+            for (Routes.Point q : map.route()) if (q.wall >= next.start) fail("the next drive's route is drawn onto this one's");
+            if (map.route().size() != 13) fail("the whole of this drive has 13 points, drawn: " + map.route().size());
+            List<TextView> l = new ArrayList<>();
+            collect(a.getWindow().getDecorView(), l);
+            for (TextView t : l) if (t.getText().toString().contains(Words.t("trips_now"))) fail("the drive is over and the page says " + t.getText());
+            ac.pause().stop().destroy();
+        } finally {
+            NagService.tripNow = null;
+            new File(app().getFilesDir(), NagService.TRIPS_FILE).delete();
+            File[] fs = dir.listFiles();
+            if (fs != null) for (File f : fs) f.delete();
+        }
+    }
+
+    /** Ten seconds of the page's clock, with time for its reading threads in between. */
+    private static void settle() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS);
+            Thread.sleep(40);
+        }
+        ShadowLooper.idleMainLooper();
     }
 }

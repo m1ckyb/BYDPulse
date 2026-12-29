@@ -327,11 +327,15 @@ final class ValetOverlay {
         });
         climateBar.addView(acBtn);
 
+        boolean lhd = LiveActivity.sideLeft(app);
         passTempTv = txt("—", 18, BrandConfig.TEXT, true);
         LinearLayout passBox = tempStepper("Pass", passTempTv, () -> stepTemp(false, -1), () -> stepTemp(false, 1));
-        LinearLayout.LayoutParams passLp = new LinearLayout.LayoutParams(-2, -2);
-        passLp.leftMargin = dp(18);
-        climateBar.addView(passBox, passLp);
+        drvTempTv = txt("—", 18, BrandConfig.TEXT, true);
+        LinearLayout drvBox = tempStepper("Drv", drvTempTv, () -> stepTemp(true, -1), () -> stepTemp(true, 1));
+
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(-2, -2);
+        leftLp.leftMargin = dp(18);
+        climateBar.addView(lhd ? drvBox : passBox, leftLp);
 
         syncBtn = chipBtn("Sync", () -> {
             boolean cur = NagService.pulseTelemetry != null && NagService.pulseTelemetry.acSync == 1;
@@ -344,11 +348,9 @@ final class ValetOverlay {
         syncLp.leftMargin = dp(18);
         climateBar.addView(syncBtn, syncLp);
 
-        drvTempTv = txt("—", 18, BrandConfig.TEXT, true);
-        LinearLayout drvBox = tempStepper("Drv", drvTempTv, () -> stepTemp(true, -1), () -> stepTemp(true, 1));
-        LinearLayout.LayoutParams drvLp = new LinearLayout.LayoutParams(-2, -2);
-        drvLp.leftMargin = dp(18);
-        climateBar.addView(drvBox, drvLp);
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(-2, -2);
+        rightLp.leftMargin = dp(18);
+        climateBar.addView(lhd ? passBox : drvBox, rightLp);
 
         LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(-2, -2);
         clLp.topMargin = dp(14);

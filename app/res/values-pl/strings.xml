@@ -1470,6 +1470,10 @@
     <string name="batt_checks_drive">"✓ Sprawdzone z jazdą"</string>
     <string name="batt_checks_disagree">"Jedno sprawdzenie się nie zgadza: zobacz po prawej"</string>
     <string name="live_dash_long">"Porównuj ze zużyciem długoterminowym"</string>
+    <string name="live_dash_over_phone">"Zostaw nad mapą telefonu"</string>
+    <string name="live_dash_over_phone_note">"Zasłania nawigację telefonu na zegarach."</string>
+    <string name="live_dash_over_phone_need">"Brak uprawnienia: uruchom ponownie instalator."</string>
+    <string name="access_desc">"Uruchamia Nag Killera po restarcie ekranu i trzyma Live na zegarach nad mapą telefonu. Nie czyta niczego z ekranu."</string>
     <string name="live_driver_left">"Kierowca siedzi po lewej"</string>
     <string name="live_dash_vs_long">"W porównaniu z długoterminowym"</string>
     <string name="live_long">"Zużycie długoterminowe"</string>
@@ -1524,7 +1528,7 @@
     <string name="backup_online_save_title">"Zapisz online"</string>
     <string name="backup_online_saving">"Szyfrowanie i wysyłanie kopii…"</string>
     <string name="backup_online_saved">"Zapisz ten kod albo zrób mu zdjęcie. Dzięki niemu przywrócisz kopię w tym aucie, także po resecie, do %1$s. Potem zostanie usunięta."</string>
-    <string name="backup_online_private">"Jest szyfrowana w aucie, zanim zostanie wysłana. Nikt nie otworzy jej bez kodu, my też nie."</string>
+    <string name="backup_online_private">"Jest szyfrowana w aucie, zanim zostanie wysłana. Nikt nie otworzy jej bez kodu, my też nie. Nie zawiera tras na mapie."</string>
     <string name="backup_online_last">"Ostatnia kopia online: %1$s, przechowywana do %2$s"</string>
     <string name="backup_online_restore_title">"Przywróć z kodu"</string>
     <string name="backup_online_restore_body">"Wpisz kod otrzymany przy zapisie online. Ustawienia, kierowcy, trasy i test akumulatora w tym aucie zostaną zastąpione tymi z kopii."</string>

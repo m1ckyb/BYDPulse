@@ -429,6 +429,16 @@ final class PulseFeatures {
     static final int ACCENT_DEFAULT = 0, ACCENT_DRIVER = 1, ACCENT_PACE = 2;
     static final String[] ACCENT_WORDS = {"Default", "Driver", "Pace"};
 
+    /** App theme modes: 0 = Dark (Cyber-Obsidian), 1 = Light (Clean Daylight), 2 = Auto (follows BYD Day/Night). */
+    static final int THEME_DARK = 0, THEME_LIGHT = 1, THEME_AUTO = 2;
+    static final String[] THEME_WORDS = {"Dark", "Light", "Auto (Car)"};
+
+    static boolean isLightTheme(int mode, boolean carDay) {
+        if (mode == THEME_LIGHT) return true;
+        if (mode == THEME_AUTO) return carDay;
+        return false;
+    }
+
     static int clampAcTemp(int temp) {
         return Math.max(17, Math.min(33, temp));
     }

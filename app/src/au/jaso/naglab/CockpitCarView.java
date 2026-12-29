@@ -66,7 +66,8 @@ final class CockpitCarView extends View {
         this.listener = listener;
         setClickable(true);
 
-        carBmp = BitmapFactory.decodeResource(c.getResources(), R.drawable.car_topdown_wireframe);
+        carBmp = BitmapFactory.decodeResource(c.getResources(),
+                BrandConfig.isLight ? R.drawable.car_topdown_wireframe_light : R.drawable.car_topdown_wireframe);
 
         gridP.setColor(0x1438BDF8);
         gridP.setStrokeWidth(dp(1));
@@ -195,9 +196,9 @@ final class CockpitCarView extends View {
             float ttH = dp(24);
             float ttY = Math.max(dp(4), top - ttH - dp(4));
             RectF ttR = new RectF(cx - ttW / 2f, ttY, cx + ttW / 2f, ttY + ttH);
-            pillFillP.setColor(0xCC0D182C);
+            pillFillP.setColor(BrandConfig.isLight ? 0xF0E2E8F0 : 0xCC0D182C);
             c.drawRoundRect(ttR, ttH / 2f, ttH / 2f, pillFillP);
-            pillStrokeP.setColor(0x9924344F);
+            pillStrokeP.setColor(BrandConfig.isLight ? 0xFFCBD5E1 : 0x9924344F);
             pillStrokeP.setStrokeWidth(dp(1));
             c.drawRoundRect(ttR, ttH / 2f, ttH / 2f, pillStrokeP);
             textP.setColor(BrandConfig.ACCENT_TEXT);
@@ -212,7 +213,10 @@ final class CockpitCarView extends View {
         String mirText = mirrorsFolded == 1 ? "Mirrors: Folded"
                 : mirrorsFolded == 0 ? "Mirrors: Unfolded" : "Mirrors · Tap";
         hitMirrors.set(leftCallX, mirY, leftCallX + callW, mirY + pillH);
-        drawCallout(c, hitMirrors, mirText, 0xCC0D182C, 0xFF334155, BrandConfig.SUB,
+        drawCallout(c, hitMirrors, mirText,
+                BrandConfig.isLight ? 0xF5FFFFFF : 0xCC0D182C,
+                BrandConfig.isLight ? 0xFF94A3B8 : 0xFF334155,
+                BrandConfig.isLight ? BrandConfig.TEXT : BrandConfig.SUB,
                 true, left + dp(2), top + carH * 0.355f, false, 0);
 
         // Driver & Passenger Seats (y = 49% — points directly to the sculpted seats, RHD/LHD aware)
@@ -239,7 +243,9 @@ final class CockpitCarView extends View {
                 : sunshadePct >= 95 ? "Sunshade: Open"
                 : "Sunshade: " + sunshadePct + "%";
         hitSunshade.set(rightCallX, shdY, rightCallX + callW, shdY + pillH);
-        drawCallout(c, hitSunshade, shdText, 0xCC0A2236, 0xFF0EA5E9, BrandConfig.ACCENT_TEXT,
+        drawCallout(c, hitSunshade, shdText,
+                BrandConfig.isLight ? 0xF5E0F2FE : 0xCC0A2236,
+                BrandConfig.ACCENT_PRIMARY, BrandConfig.ACCENT_TEXT,
                 false, left + carW * 0.68f, top + carH * 0.65f, false, 0);
 
         // Rear TPMS (y = 77% of carH)
@@ -254,8 +260,10 @@ final class CockpitCarView extends View {
         float tlgW = Math.min(w - dp(24), dp(244));
         float tlgY = Math.min(h - dp(38), bot + dp(14));
         hitTailgate.set(cx - tlgW * 0.5f, tlgY, cx + tlgW * 0.5f, tlgY + dp(32));
-        int tlgCol = tailgateState == 1 ? BrandConfig.WARN : 0xFF0EA5E9;
-        int tlgBg = tailgateState == 1 ? 0xCC2E210A : 0xCC0A2236;
+        int tlgCol = tailgateState == 1 ? BrandConfig.WARN : BrandConfig.ACCENT_PRIMARY;
+        int tlgBg = tailgateState == 1
+                ? (BrandConfig.isLight ? 0xF5FFEDD5 : 0xCC2E210A)
+                : (BrandConfig.isLight ? 0xF5E0F2FE : 0xCC0A2236);
         leaderP.setColor(tlgCol & 0xAAFFFFFF);
         c.drawLine(cx, bot - dp(4), cx, hitTailgate.top, leaderP);
         dotP.setColor(tlgCol);
@@ -282,9 +290,10 @@ final class CockpitCarView extends View {
         int col = Float.isNaN(psi) ? BrandConfig.SUB
                 : alert == 2 ? 0xFFEF4444
                 : alert == 1 ? BrandConfig.WARN : BrandConfig.GREEN;
-        int bg = Float.isNaN(psi) ? 0xCC0F1A2E
-                : alert == 2 ? 0xCC2F1215
-                : alert == 1 ? 0xCC2E210A : 0xCC09261E;
+        int bg = Float.isNaN(psi) ? (BrandConfig.isLight ? 0xF5FFFFFF : 0xCC0F1A2E)
+                : alert == 2 ? (BrandConfig.isLight ? 0xF5FEE2E2 : 0xCC2F1215)
+                : alert == 1 ? (BrandConfig.isLight ? 0xF5FFEDD5 : 0xCC2E210A)
+                : (BrandConfig.isLight ? 0xF5D1FAE5 : 0xCC09261E);
         RectF r = new RectF(x, y, x + w, y + h);
         String label = Float.isNaN(psi) ? "-- PSI" : String.format(Locale.US, "%.1f PSI", psi);
         drawCallout(c, r, label, bg, col, col, isLeft, tx, ty, !Float.isNaN(psi), col);
@@ -328,13 +337,13 @@ final class CockpitCarView extends View {
     private static int seatAccent(int choice) {
         if (Seats.heat(choice)) return BrandConfig.WARN;
         if (isFan(choice)) return BrandConfig.ACCENT;
-        return 0xFF334155;
+        return BrandConfig.isLight ? 0xFF94A3B8 : 0xFF334155;
     }
 
     private static int seatPillBg(int choice) {
-        if (Seats.heat(choice)) return 0xCC2E210A;
-        if (isFan(choice)) return 0xCC0A283B;
-        return 0xCC0D182C;
+        if (Seats.heat(choice)) return BrandConfig.isLight ? 0xF5FFEDD5 : 0xCC2E210A;
+        if (isFan(choice)) return BrandConfig.isLight ? 0xF5E0F2FE : 0xCC0A283B;
+        return BrandConfig.isLight ? 0xF5FFFFFF : 0xCC0D182C;
     }
 
     private static String seatShort(int choice) {
