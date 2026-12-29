@@ -26,6 +26,8 @@ final class HomeTiles {
     static final String WHEEL_HEAT = "wheel_heat";
     static final String LIVE_DASH = "live_dash";
     static final String CABIN_REFRESH = "cabin_refresh";
+    static final String FAV_CONTACTS = "fav_contacts";
+    static final String FAV_CALL_PREFIX = "fav_call:";
 
     // Optional hold-only special IDs
     static final String NONE = "none";
@@ -73,6 +75,7 @@ final class HomeTiles {
             new Item(NIGHT_DIM, "Night 5%", "Night Highway Dim (5%)", false),
             new Item(WHEEL_HEAT, "Wheel", "Heated Steering Wheel", false),
             new Item(CABIN_REFRESH, "Defog", "Cabin Refresh / Rapid Defog (2 min)", false),
+            new Item(FAV_CONTACTS, "Fav Call", "Quick Call Favourite Contacts", false),
             new Item(LIVE_DASH, "Live", "Live Monitor / Dash", false),
     };
 
@@ -107,7 +110,20 @@ final class HomeTiles {
         return null;
     }
 
+    static boolean isDirectCall(String id) {
+        return id != null && id.startsWith(FAV_CALL_PREFIX) && id.length() > FAV_CALL_PREFIX.length();
+    }
+
+    static String directCallId(String cleanNumber) {
+        return FAV_CALL_PREFIX + (cleanNumber == null ? "" : cleanNumber);
+    }
+
+    static String directCallNumber(String id) {
+        return isDirectCall(id) ? id.substring(FAV_CALL_PREFIX.length()) : "";
+    }
+
     static boolean isAllowedWhileDriving(String id) {
+        if (isDirectCall(id)) return true;
         Item it = find(id);
         return it != null && !it.parkOnly;
     }
@@ -117,6 +133,7 @@ final class HomeTiles {
      * Enforces that Park-only items can never be active while Driving.
      */
     static String resolve(int slot, boolean driving, String savedId) {
+        if (isDirectCall(savedId)) return savedId;
         Item it = find(savedId);
         if (it == null) return defaultFor(slot, driving);
         if (driving && it.parkOnly) return defaultFor(slot, true);
@@ -149,6 +166,7 @@ final class HomeTiles {
     static String resolveHold(int slot, boolean driving, String savedId) {
         if (savedId == null) return defaultHoldFor(slot, driving);
         if (NONE.equals(savedId)) return NONE;
+        if (isDirectCall(savedId)) return savedId;
         Item it = findHold(savedId);
         if (it == null) return defaultHoldFor(slot, driving);
         if (driving && it.parkOnly) return NONE;

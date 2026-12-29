@@ -31,6 +31,8 @@ final class LauncherStore {
     private static final String PREFS = "bydpulse_launcher";
     private static final String KEY_DOCK = "dock_pkgs";
     private static final String KEY_KEEP_HOME = "keep_default_home";
+    static final String VIRTUAL_FAV_CONTACTS = "pulse:fav_contacts";
+    static final String VIRTUAL_FAV_CALL_PREFIX = "pulse:fav_call:";
     static final int DOCK_SLOTS = 6;
 
     /** Preferred default apps to auto-populate the dock on first run (only installed ones are added). */
@@ -72,6 +74,11 @@ final class LauncherStore {
     private LauncherStore() {
     }
 
+    static synchronized void invalidateAppCache() {
+        cachedApps = null;
+        cachedByPkg = null;
+    }
+
     static synchronized List<AppEntry> getApps(Context ctx, boolean forceRefresh) {
         if (cachedApps != null && !forceRefresh) return cachedApps;
         PackageManager pm = ctx.getPackageManager();
@@ -99,6 +106,20 @@ final class LauncherStore {
                 byPkg.put(pkg, entry);
             }
         }
+        // Virtual built-in BYD Pulse shortcuts (pinnable to any Dock slot)
+        AppEntry favEntry = new AppEntry("Fav Contacts", VIRTUAL_FAV_CONTACTS, "", null);
+        out.add(favEntry);
+        byPkg.put(VIRTUAL_FAV_CONTACTS, favEntry);
+        for (FavContacts.Contact c : FavContactsSheet.load(ctx, Drivers.current(ctx))) {
+            String clean = FavContacts.cleanNumber(c.number);
+            if (clean.isEmpty()) continue;
+            String vPkg = VIRTUAL_FAV_CALL_PREFIX + clean;
+            if (!byPkg.containsKey(vPkg)) {
+                AppEntry ce = new AppEntry("Call " + c.name, vPkg, "", null);
+                out.add(ce);
+                byPkg.put(vPkg, ce);
+            }
+        }
         Collections.sort(out, new Comparator<AppEntry>() {
             @Override
             public int compare(AppEntry a, AppEntry b) {
@@ -112,6 +133,11 @@ final class LauncherStore {
 
     static AppEntry findByPkg(Context ctx, String pkg) {
         if (pkg == null || pkg.isEmpty()) return null;
+        if (pkg.startsWith(VIRTUAL_FAV_CALL_PREFIX)) {
+            String num = pkg.substring(VIRTUAL_FAV_CALL_PREFIX.length());
+            FavContacts.Contact c = FavContactsSheet.findContact(ctx, num);
+            if (c != null) return new AppEntry("Call " + c.name, pkg, "", null);
+        }
         if (cachedByPkg == null) getApps(ctx, false);
         return cachedByPkg != null ? cachedByPkg.get(pkg) : null;
     }
@@ -163,6 +189,18 @@ final class LauncherStore {
 
     static boolean launchApp(Context ctx, String pkg) {
         if (pkg == null || pkg.isEmpty()) return false;
+        if (VIRTUAL_FAV_CONTACTS.equals(pkg)) {
+            if (ctx instanceof android.app.Activity) {
+                FavContactsSheet.showQuickCall((android.app.Activity) ctx);
+                return true;
+            }
+            return false;
+        }
+        if (pkg.startsWith(VIRTUAL_FAV_CALL_PREFIX)) {
+            String num = pkg.substring(VIRTUAL_FAV_CALL_PREFIX.length());
+            FavContacts.Contact c = FavContactsSheet.findContact(ctx, num);
+            return c != null && FavContactsSheet.dial(ctx, c);
+        }
         try {
             Intent i = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
             if (i == null) {

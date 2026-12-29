@@ -156,6 +156,38 @@ Built-in point-to-point (average speed) camera tracker designed to work seamless
 
 ---
 
+### 8. Per-Driver Bluetooth Favourite Contacts & 1-Tap Quick Call
+One-tap Bluetooth calling built right into the Cockpit Launcher and Pulse Hub, with separate favourite lists for **Driver 1** and **Driver 2**:
+
+> [!NOTE]
+> **Testing Status**: Verified on an AU Sealion 7 with **1 phone available**. Multi-driver / 2nd-phone switching uses BYD's per-MAC Bluetooth phonebook column (`Drivers.phoneMac`), but 2nd-driver phone reliability has not yet been car-tested — feedback with a 2nd phone is welcome!
+
+- **How It Works**:
+  - **Per-Driver Storage**: Driver 1 and Driver 2 each keep their own independent list of up to **12 favourites** stored locally in BYD Pulse. Switching drivers automatically switches your Quick Call grid (and with **Start-up → Phone** enabled, Bluetooth HFP switches to that driver's phone too).
+  - **Native BYD DiLink 5 BT Phonebook**: Reads BYD's built-in Bluetooth phonebook provider (`content://com.android.bluetooth/contactprovider`, matching the active driver's paired phone MAC when available), automatically splits multi-number contacts (`numberandnumber`, `,`, `;`, `|`, `/`) into separate selectable rows, and falls back to BYD's recent call log, Android `ContactsContract`, or manual **Name + Number** entry.
+  - **1-Tap HFP Calling**: Places calls directly via `ACTION_CALL` when `CALL_PHONE` is granted (includes a 1-tap **Grant via ADB** button), with automatic fallback to `ACTION_DIAL`.
+- **Three Ways to Call**:
+  1. **Launcher Dock**: Long-press any dock slot to pin **`Fav Contacts`** (opens your Quick Call grid) or pin a specific person (**`Call <Name>`**) for 1-tap direct dialling right from the dock.
+  2. **Home Tiles**: Assign **`Fav Call`** (Quick Call grid) or **`Direct Call: <Name>`** to any of the 6 Home Tiles (works both in Park and while Driving).
+  3. **Controls → Automations & Phone**: Dedicated **Favourite Contacts (Per Driver)** card with **Quick Call…** and **Manage Favourites…**.
+
+<p align="center">
+  <img src="img/fav-contacts-home.png" width="49%" alt="Launcher Home with Fav Contacts & Direct Call">
+  <img src="img/fav-contacts-quick-call.png" width="49%" alt="Quick Call Driver 1 Grid">
+  <br>
+  <em>Launcher Home with Direct-Call Tile &amp; Dock shortcuts (left) and 1-tap Quick Call sheet (right)</em>
+</p>
+
+<p align="center">
+  <img src="img/fav-contacts-manage.png" width="32%" alt="Manage Favourites">
+  <img src="img/fav-contacts-phonebook.png" width="32%" alt="Pick from Bluetooth Phonebook">
+  <img src="img/fav-contacts-controls.png" width="32%" alt="Controls -> Automations & Phone">
+  <br>
+  <em>Manage Favourites (left), Pick from BT Phonebook with multi-number split (center), and Controls → Phone (right)</em>
+</p>
+
+---
+
 ## Safety & In-Car Engineering Rules
 
 BYD Pulse follows strict in-car safety principles:

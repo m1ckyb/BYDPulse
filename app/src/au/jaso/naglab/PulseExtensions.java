@@ -66,7 +66,7 @@ final class PulseExtensions {
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
         private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn, avgSpeedBtn, avgSpeedDemoBtn, avgSpeedGrantBtn, avgSpeedStatusView;
         private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
-        private TextView hudAutoBtn, hudAutoRangeVal, semiBeamBtn, lightProbeVal;
+        private TextView hudAutoBtn, hudAutoRangeVal, semiBeamBtn, lightProbeVal, favContactsStatus;
         private final TextView[] ambAreaBtns = new TextView[3];
         private final TextView[] ambBrightBtns = new TextView[6];
         private List<Trips.Trip> cachedTrips;
@@ -1016,9 +1016,28 @@ final class PulseExtensions {
             ctrlHudPane.setOrientation(LinearLayout.VERTICAL);
             ctrlHudPane.addView(hudCard, new LinearLayout.LayoutParams(-1, -2));
 
+            // Per-Driver Bluetooth Favourite Contacts / Quick Call card (Controls -> Automations & Phone)
+            LinearLayout favCard = a.card();
+            favCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            favCard.addView(a.text("Favourite Contacts (Per Driver)", 21, MainActivity.TEXT, true));
+            TextView favSub = a.text("1-tap Bluetooth calling per driver profile. Pin \"Fav Contacts\" to your Launcher Dock or assign the \"Fav Call\" Home Tile.",
+                    14, MainActivity.SUB, false);
+            favSub.setPadding(0, a.dp(3), 0, a.dp(8));
+            favCard.addView(favSub);
+            favContactsStatus = a.text("", 13, BrandConfig.ACCENT, true);
+            favContactsStatus.setPadding(0, 0, 0, a.dp(10));
+            favCard.addView(favContactsStatus);
+            LinearLayout favRow = new LinearLayout(a);
+            addActionBtn(favRow, "📞 Quick Call…", BrandConfig.ACCENT, BrandConfig.BG,
+                    () -> FavContactsSheet.showQuickCall(a), false);
+            addActionBtn(favRow, "Manage Favourites…", MainActivity.RAISED, MainActivity.TEXT,
+                    () -> FavContactsSheet.showManager(a, this::onRender), true);
+            favCard.addView(favRow, new LinearLayout.LayoutParams(-1, -2));
+
             LinearLayout ctrlPhonePane = new LinearLayout(a);
             ctrlPhonePane.setOrientation(LinearLayout.VERTICAL);
             ctrlPhonePane.addView(avgSpeedCard, new LinearLayout.LayoutParams(-1, -2));
+            ctrlPhonePane.addView(favCard, gap);
             ctrlPhonePane.addView(phoneSmartCard, gap);
 
             ctrlTabPanes[0] = ctrlLightsPane;
@@ -1175,31 +1194,37 @@ final class PulseExtensions {
             return card;
         }
 
+        private String homeTileShortLabel(String id, boolean isHold) {
+            if (HomeTiles.isDirectCall(id)) {
+                FavContacts.Contact c = FavContactsSheet.findContact(a, HomeTiles.directCallNumber(id));
+                return c != null ? ("Call " + c.name) : "Call";
+            }
+            HomeTiles.Item it = isHold ? HomeTiles.findHold(id) : HomeTiles.find(id);
+            if (it == null || (isHold && HomeTiles.NONE.equals(it.id))) return "—";
+            return it.shortLabel;
+        }
+
         private void refreshHomeTileButtons() {
             for (int i = 0; i < HomeTiles.SLOT_COUNT; i++) {
                 if (parkTileBtns[i] != null) {
-                    HomeTiles.Item tap = HomeTiles.find(LauncherStore.getHomeTile(a, i, false));
-                    HomeTiles.Item hold = HomeTiles.findHold(LauncherStore.getHomeTileHold(a, i, false));
-                    String tapLbl = tap != null ? tap.shortLabel : "—";
-                    String holdLbl = (hold != null && !HomeTiles.NONE.equals(hold.id)) ? hold.shortLabel : "—";
+                    String tapLbl = homeTileShortLabel(LauncherStore.getHomeTile(a, i, false), false);
+                    String holdLbl = homeTileShortLabel(LauncherStore.getHomeTileHold(a, i, false), true);
                     parkTileBtns[i].setText("Slot " + (i + 1) + " · " + tapLbl + "\nHold: " + holdLbl);
                 }
                 if (driveTileBtns[i] != null) {
-                    HomeTiles.Item tap = HomeTiles.find(LauncherStore.getHomeTile(a, i, true));
-                    HomeTiles.Item hold = HomeTiles.findHold(LauncherStore.getHomeTileHold(a, i, true));
-                    String tapLbl = tap != null ? tap.shortLabel : "—";
-                    String holdLbl = (hold != null && !HomeTiles.NONE.equals(hold.id)) ? hold.shortLabel : "—";
+                    String tapLbl = homeTileShortLabel(LauncherStore.getHomeTile(a, i, true), false);
+                    String holdLbl = homeTileShortLabel(LauncherStore.getHomeTileHold(a, i, true), true);
                     driveTileBtns[i].setText("Slot " + (i + 1) + " · " + tapLbl + "\nHold: " + holdLbl);
                 }
             }
         }
 
         private void showHomeTileSlotMenu(final int slot, final boolean driving) {
-            HomeTiles.Item tap = HomeTiles.find(LauncherStore.getHomeTile(a, slot, driving));
-            HomeTiles.Item hold = HomeTiles.findHold(LauncherStore.getHomeTileHold(a, slot, driving));
+            String tapLbl = homeTileShortLabel(LauncherStore.getHomeTile(a, slot, driving), false);
+            String holdLbl = homeTileShortLabel(LauncherStore.getHomeTileHold(a, slot, driving), true);
             String[] choices = {
-                    "Tap Action: " + (tap != null ? tap.shortLabel : "—"),
-                    "Hold Action: " + (hold != null ? hold.shortLabel : "None")
+                    "Tap Action: " + tapLbl,
+                    "Hold Action: " + ("—".equals(holdLbl) ? "None" : holdLbl)
             };
             new android.app.AlertDialog.Builder(a)
                     .setTitle("Slot " + (slot + 1) + (driving ? " (While Driving)" : " (In Park)"))
@@ -1215,9 +1240,15 @@ final class PulseExtensions {
             final String curId = isHold
                     ? LauncherStore.getHomeTileHold(a, slot, driving)
                     : LauncherStore.getHomeTile(a, slot, driving);
-            final java.util.List<HomeTiles.Item> opts = isHold
+            final java.util.List<HomeTiles.Item> opts = new java.util.ArrayList<>(isHold
                     ? HomeTiles.holdOptionsFor(driving)
-                    : HomeTiles.optionsFor(driving);
+                    : HomeTiles.optionsFor(driving));
+            for (FavContacts.Contact c : FavContactsSheet.load(a, Drivers.current(a))) {
+                String clean = FavContacts.cleanNumber(c.number);
+                if (clean.isEmpty()) continue;
+                opts.add(new HomeTiles.Item(HomeTiles.directCallId(clean), "Call " + c.name,
+                        "Direct Call: " + c.name + " (" + c.number + ")", false));
+            }
             final String[] labels = new String[opts.size()];
             for (int i = 0; i < opts.size(); i++) {
                 HomeTiles.Item it = opts.get(i);
@@ -1308,6 +1339,12 @@ final class PulseExtensions {
                 keyToggle.setOn(SteeringKeys.isEnabled(a), false);
                 keyStatusVal.setText("Status: " + SteeringKeys.statusLine(a));
                 renderKeyBindingsList();
+            }
+            if (favContactsStatus != null) {
+                int d = Drivers.current(a);
+                int cnt = FavContactsSheet.load(a, d).size();
+                String callMode = FavContactsSheet.hasCallPerm(a) ? "Direct Call ready" : "Dialer mode (grant ADB for 1-tap)";
+                favContactsStatus.setText(Drivers.name(a, d) + ": " + cnt + " / " + FavContacts.MAX_FAVS + " saved · " + callMode);
             }
             adbStdVal.setText(st.adbEnabled == 1 ? "ON (1)" : st.adbEnabled == 0 ? "OFF (0)" : "—");
             adbStdVal.setTextColor(st.adbEnabled == 1 ? BrandConfig.GREEN : BrandConfig.WARN);

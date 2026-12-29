@@ -56,7 +56,10 @@ final class LauncherDockIcons {
         if (p.contains("radio") || p.contains("fmradio") || l.equals("radio")) {
             return RADIO;
         }
-        if (p.contains("dialer") || p.contains("btphone") || l.equals("phone")) {
+        if (p.equals(LauncherStore.VIRTUAL_FAV_CONTACTS)
+                || p.startsWith(LauncherStore.VIRTUAL_FAV_CALL_PREFIX)
+                || p.contains("dialer") || p.contains("btphone")
+                || l.equals("phone") || l.equals("fav contacts")) {
             return PHONE;
         }
         return NONE;

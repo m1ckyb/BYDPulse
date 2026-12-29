@@ -41,7 +41,7 @@ public class HomeTilesTest {
                 HomeTiles.ADAPTIVE, HomeTiles.REAR_DEF, HomeTiles.HILL_CTRL,
                 HomeTiles.FRONT_DEF, HomeTiles.RECIRC, HomeTiles.AC_POWER,
                 HomeTiles.NIGHT_DIM, HomeTiles.WHEEL_HEAT, HomeTiles.CABIN_REFRESH,
-                HomeTiles.LIVE_DASH
+                HomeTiles.FAV_CONTACTS, HomeTiles.LIVE_DASH
         };
         for (String id : nonGatedIds) {
             check(HomeTiles.isAllowedWhileDriving(id), id + " allowed while driving");
@@ -81,6 +81,16 @@ public class HomeTilesTest {
             check(!it.parkOnly, "no parkOnly item in driving hold picker: " + it.id);
         }
         check(HomeTiles.NONE.equals(driveHoldOpts.get(0).id), "None is first hold option");
+
+        // Direct-call favourite person tiles are allowed in both Park and Driving
+        String callSarah = HomeTiles.directCallId("0412345678");
+        check(HomeTiles.isDirectCall(callSarah), "isDirectCall true");
+        check(!HomeTiles.isDirectCall(HomeTiles.FAV_CALL_PREFIX), "empty number not direct call");
+        check("0412345678".equals(HomeTiles.directCallNumber(callSarah)), "directCallNumber extracted");
+        check(HomeTiles.isAllowedWhileDriving(callSarah), "direct call allowed while driving");
+        check(callSarah.equals(HomeTiles.resolve(2, true, callSarah)), "driving resolve keeps direct call");
+        check(callSarah.equals(HomeTiles.resolve(2, false, callSarah)), "park resolve keeps direct call");
+        check(callSarah.equals(HomeTiles.resolveHold(2, true, callSarah)), "driving hold resolve keeps direct call");
 
         System.out.println("HomeTilesTest: ok");
     }

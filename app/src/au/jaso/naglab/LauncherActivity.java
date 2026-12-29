@@ -1189,6 +1189,11 @@ public class LauncherActivity extends Activity {
             toast("Available in Park only");
             return;
         }
+        if (HomeTiles.isDirectCall(id)) {
+            FavContacts.Contact c = FavContactsSheet.findContact(this, HomeTiles.directCallNumber(id));
+            if (c != null) FavContactsSheet.dial(this, c);
+            return;
+        }
         switch (id) {
             case HomeTiles.WINDOWS:
                 onWinDynTap();
@@ -1297,6 +1302,9 @@ public class LauncherActivity extends Activity {
             case HomeTiles.CABIN_REFRESH:
                 NagService.pulseToggleCabinRefresh(this);
                 renderDynamicControls();
+                return;
+            case HomeTiles.FAV_CONTACTS:
+                FavContactsSheet.showQuickCall(this);
                 return;
             case HomeTiles.LIVE_DASH:
                 startActivity(new Intent(this, LiveActivity.class));
@@ -1764,10 +1772,14 @@ public class LauncherActivity extends Activity {
             slot.setClickable(true);
 
             if (entry != null) {
-                int vecKind = betaUi ? LauncherDockIcons.match(entry.pkg, entry.label) : LauncherDockIcons.NONE;
+                int vecKind = (betaUi || entry.icon == null)
+                        ? LauncherDockIcons.match(entry.pkg, entry.label) : LauncherDockIcons.NONE;
                 if (vecKind != LauncherDockIcons.NONE) {
                     int gSz = dp(24);
-                    slot.addView(new LauncherDockIcons.GlyphView(this, vecKind, 0xFF94A3B8),
+                    boolean isFav = LauncherStore.VIRTUAL_FAV_CONTACTS.equals(entry.pkg)
+                            || entry.pkg.startsWith(LauncherStore.VIRTUAL_FAV_CALL_PREFIX);
+                    int gCol = isFav ? BrandConfig.GREEN : 0xFF94A3B8;
+                    slot.addView(new LauncherDockIcons.GlyphView(this, vecKind, gCol),
                             new LinearLayout.LayoutParams(gSz, gSz));
                 } else if (entry.icon != null) {
                     ImageView iv = new ImageView(this);
@@ -1863,6 +1875,15 @@ public class LauncherActivity extends Activity {
                         ImageView iv = new ImageView(LauncherActivity.this);
                         iv.setImageDrawable(app.icon);
                         item.addView(iv, new LinearLayout.LayoutParams(dp(52), dp(52)));
+                    } else {
+                        int gKind = LauncherDockIcons.match(app.pkg, app.label);
+                        if (gKind != LauncherDockIcons.NONE) {
+                            boolean isFav = LauncherStore.VIRTUAL_FAV_CONTACTS.equals(app.pkg)
+                                    || app.pkg.startsWith(LauncherStore.VIRTUAL_FAV_CALL_PREFIX);
+                            int gCol = isFav ? BrandConfig.GREEN : BrandConfig.ACCENT;
+                            item.addView(new LauncherDockIcons.GlyphView(LauncherActivity.this, gKind, gCol),
+                                    new LinearLayout.LayoutParams(dp(44), dp(44)));
+                        }
                     }
                     TextView name = txt(app.label, 13, BrandConfig.TEXT, true);
                     name.setSingleLine(true);
@@ -2339,6 +2360,13 @@ public class LauncherActivity extends Activity {
         btn.setClickable(true);
         btn.setDimmed(false);
         String id = LauncherStore.getHomeTile(this, slot, !parkOk);
+        if (HomeTiles.isDirectCall(id)) {
+            FavContacts.Contact c = FavContactsSheet.findContact(this, HomeTiles.directCallNumber(id));
+            String label = c != null ? c.name : "Call";
+            btn.setCaption(label);
+            btn.set(R.drawable.ic_phone, 0, 0, 0, BrandConfig.GREEN, false, "Call " + label);
+            return;
+        }
         switch (id) {
             case HomeTiles.WINDOWS: {
                 btn.setCaption("Windows");
@@ -2459,6 +2487,12 @@ public class LauncherActivity extends Activity {
                 btn.setCaption(on && sec > 0 ? ("Defog " + sec + "s") : "Defog");
                 btn.set(R.drawable.ic_defrost_rear, 0, 0, 0, BrandConfig.ACCENT, on,
                         on ? "Cancel Cabin Refresh" : "Cabin Refresh / Rapid Defog (2 min)");
+                return;
+            }
+            case HomeTiles.FAV_CONTACTS: {
+                btn.setCaption("Fav Call");
+                btn.set(R.drawable.ic_phone, 0, 0, 0, BrandConfig.GREEN, false,
+                        "Quick Call Favourite Contacts");
                 return;
             }
             case HomeTiles.LIVE_DASH:
