@@ -140,6 +140,8 @@ public class LauncherActivity extends Activity {
     private boolean betaUi;
     private boolean lightUi;
     private boolean lhdUi;
+    private String appliedLocale = "";
+    private TextView favBtn;
     private FrameLayout rootShell;
 
     @Override
@@ -151,6 +153,7 @@ public class LauncherActivity extends Activity {
         betaUi = NagService.isBetaUi(this);
         lightUi = BrandConfig.isLight;
         lhdUi = LiveActivity.sideLeft(this);
+        appliedLocale = Words.locale().toLanguageTag();
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         portrait = dm.heightPixels > dm.widthPixels;
         rootShell = new FrameLayout(this);
@@ -166,13 +169,17 @@ public class LauncherActivity extends Activity {
 
     private void syncBetaUiShell() {
         MainActivity.applyTheme(this);
+        Lang.apply(this);
         boolean wantBeta = NagService.isBetaUi(this);
         boolean wantLight = BrandConfig.isLight;
         boolean wantLhd = LiveActivity.sideLeft(this);
-        if ((wantBeta == betaUi && wantLight == lightUi && wantLhd == lhdUi) || rootShell == null) return;
+        String wantLocale = Words.locale().toLanguageTag();
+        if ((wantBeta == betaUi && wantLight == lightUi && wantLhd == lhdUi
+                && wantLocale.equals(appliedLocale)) || rootShell == null) return;
         betaUi = wantBeta;
         lightUi = wantLight;
         lhdUi = wantLhd;
+        appliedLocale = wantLocale;
         rootShell.removeAllViews();
         rootShell.addView(buildRoot(), new FrameLayout.LayoutParams(-1, -1));
         if (radioWidgetHostBox != null) {
@@ -337,7 +344,7 @@ public class LauncherActivity extends Activity {
 
     private View buildTopBar() {
         // Live status pills (Drive Mode pill is interactive: tap to cycle, long-press to pick)
-        pillMode = statusPill("Mode: —", BrandConfig.ACCENT_TEXT);
+        pillMode = statusPill(Words.f("pulse_ui_mode_fmt", "—"), BrandConfig.ACCENT_TEXT);
         pillMode.setClickable(true);
         pillMode.setOnClickListener(v -> {
             if (!isParkControlReady()) {
@@ -345,7 +352,7 @@ public class LauncherActivity extends Activity {
                 return;
             }
             int next = NagService.pulseCycleDriveMode(this);
-            toast("Drive Mode → " + PulseFeatures.driveModeLabel(next));
+            toast(Words.f("pulse_ui_mode_fmt", PulseFeatures.driveModeLabel(next)));
             render();
         });
         pillMode.setOnLongClickListener(v -> {
@@ -356,13 +363,13 @@ public class LauncherActivity extends Activity {
             showDriveModePicker();
             return true;
         });
-        pillRegen = statusPill("Regen: —", BrandConfig.TEXT);
+        pillRegen = statusPill(Words.f("pulse_ui_regen_fmt", "—"), BrandConfig.TEXT);
         pillRegen.setClickable(true);
         pillRegen.setOnClickListener(v -> {
             int cur = NagService.pulseTelemetry != null ? NagService.pulseTelemetry.regen : -1;
             int next = (cur == 2) ? PulseFeatures.REGEN_STANDARD : PulseFeatures.REGEN_HIGH;
             NagService.setPulseRegenPick(this, next);
-            toast("Regen → " + (next == PulseFeatures.REGEN_HIGH ? "High" : "Standard"));
+            toast(Words.f("pulse_ui_regen_fmt", next == PulseFeatures.REGEN_HIGH ? "High" : "Standard"));
             render();
         });
         pill12v = statusPill("12V: —", BrandConfig.GREEN);
@@ -377,16 +384,22 @@ public class LauncherActivity extends Activity {
 
         dateTv = txt("Wed, 2 Dec", 14, BrandConfig.SUB, false);
 
-        // Car Modes Hub (Park-only: Away, Car Wash, Screen Clean, Valet/Kids/Guest + PIN/Accent), Towing Mode, and Driver Profiles
-        petBtn = topActionBtn("Modes", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
+        // Car Modes Hub, Towing Mode, Home-screen Favourite Contacts shortcut, and Driver Profiles
+        petBtn = topActionBtn(Words.t("pulse_ui_modes"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
             if (!isParkControlReady()) {
-                toast("Modes are only available in Park");
+                toast(Words.t("pulse_ui_modes_park_only"));
                 return;
             }
             showModesModal();
         });
-        towBtn = topActionBtn("Tow", BrandConfig.RAISED, BrandConfig.SUB, this::onTowTap);
-        driverBtn = topActionBtn("👤 Drivers", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, this::showDriverModal);
+        towBtn = topActionBtn(Words.t("pulse_ui_tow"), BrandConfig.RAISED, BrandConfig.SUB, this::onTowTap);
+        favBtn = topActionBtn(Words.t("pulse_ui_favs"), BrandConfig.GREEN_DEEP, BrandConfig.GREEN,
+                () -> FavContactsSheet.showQuickCall(this));
+        favBtn.setOnLongClickListener(v -> {
+            FavContactsSheet.showManager(this, this::rebuildDock);
+            return true;
+        });
+        driverBtn = topActionBtn("👤 " + Words.t("pulse_ui_drivers"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, this::showDriverModal);
 
         if (portrait) {
             LinearLayout wrap = new LinearLayout(this);
@@ -403,6 +416,7 @@ public class LauncherActivity extends Activity {
             row1.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
             addPill(row1, petBtn);
             addPill(row1, towBtn);
+            addPill(row1, favBtn);
             addPill(row1, driverBtn);
             wrap.addView(row1, new LinearLayout.LayoutParams(-1, -2));
 
@@ -439,7 +453,7 @@ public class LauncherActivity extends Activity {
             brandRow.setGravity(Gravity.CENTER_VERTICAL);
             brandTv.setTextSize(16);
             brandRow.addView(brandTv);
-            heroSpeed = txt("P · PARKED", 12, BrandConfig.GREEN, true);
+            heroSpeed = txt("P · " + Words.t("pulse_ui_parked"), 12, BrandConfig.GREEN, true);
             heroSpeed.setBackground(pillBg(BrandConfig.GREEN_DEEP, dp(99), BrandConfig.GREEN, dp(1)));
             heroSpeed.setPadding(dp(10), dp(2), dp(10), dp(2));
             LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(-2, -2);
@@ -468,6 +482,9 @@ public class LauncherActivity extends Activity {
             addPill(bar, pillRegen);
             addPill(bar, pill12v);
             addPill(bar, pillOutTemp);
+            favBtn.setBackground(pillBg(BrandConfig.GREEN_DEEP, dp(99), BrandConfig.GREEN, dp(1)));
+            favBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
+            addPill(bar, favBtn);
             driverBtn.setBackground(pillBg(BrandConfig.PILL_BG, dp(99), BrandConfig.CARD_BORDER, dp(1)));
             driverBtn.setPadding(dp(16), dp(6), dp(16), dp(6));
             addPill(bar, driverBtn);
@@ -491,6 +508,7 @@ public class LauncherActivity extends Activity {
         addPill(bar, pillRegen);
         addPill(bar, pill12v);
         addPill(bar, pillOutTemp);
+        addPill(bar, favBtn);
         addPill(bar, driverBtn);
 
         return bar;
@@ -551,9 +569,9 @@ public class LauncherActivity extends Activity {
             LinearLayout hdrRow = new LinearLayout(this);
             hdrRow.setOrientation(LinearLayout.HORIZONTAL);
             hdrRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView batLbl = txt("BATTERY & RANGE", 11, BrandConfig.SUB, true);
+            TextView batLbl = txt(Words.t("pulse_ui_bat_range"), 11, BrandConfig.SUB, true);
             batLbl.setLetterSpacing(0.1f);
-            heroSpeed = txt("PARKED", 14, BrandConfig.ACCENT, true);
+            heroSpeed = txt(Words.t("pulse_ui_parked"), 14, BrandConfig.ACCENT, true);
             heroSpeed.setGravity(Gravity.END);
             hdrRow.addView(batLbl, new LinearLayout.LayoutParams(0, -2, 1f));
             hdrRow.addView(heroSpeed, new LinearLayout.LayoutParams(-2, -2));
@@ -589,11 +607,11 @@ public class LauncherActivity extends Activity {
         pwrHdr.setOrientation(LinearLayout.HORIZONTAL);
         pwrHdr.setGravity(Gravity.CENTER_VERTICAL);
         pwrHdr.setPadding(0, dp(10), 0, dp(4));
-        TextView regenLbl = txt("◀ REGEN", 10, BrandConfig.GREEN, true);
+        TextView regenLbl = txt(Words.t("pulse_ui_regen_lbl"), 10, BrandConfig.GREEN, true);
         regenLbl.setLetterSpacing(0.08f);
         powerValTv = txt("0 kW", 12, BrandConfig.SUB, true);
         powerValTv.setGravity(Gravity.CENTER);
-        TextView useLbl = txt("POWER ▶", 10, 0xFFEF4444, true);
+        TextView useLbl = txt(Words.t("pulse_ui_power_lbl"), 10, 0xFFEF4444, true);
         useLbl.setLetterSpacing(0.08f);
         useLbl.setGravity(Gravity.END);
         pwrHdr.addView(regenLbl, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -614,7 +632,7 @@ public class LauncherActivity extends Activity {
         LinearLayout chTop = new LinearLayout(this);
         chTop.setOrientation(LinearLayout.HORIZONTAL);
         chTop.setGravity(Gravity.CENTER_VERTICAL);
-        chargeTitleTv = txt("⚡ CHARGING", 12, BrandConfig.GREEN, true);
+        chargeTitleTv = txt(Words.t("pulse_ui_charging"), 12, BrandConfig.GREEN, true);
         chargeEtaTv = txt("", 11, BrandConfig.TEXT, true);
         chargeEtaTv.setGravity(Gravity.END);
         chTop.addView(chargeTitleTv, new LinearLayout.LayoutParams(0, -2, 1.2f));
@@ -705,7 +723,7 @@ public class LauncherActivity extends Activity {
             climTile.setPadding(dp(11), dp(8), dp(11), dp(8));
             climTile.setClickable(true);
             climTile.setOnClickListener(v -> showQuickClimateDialog());
-            TextView climLbl = txt("CLIMATE & PAD ›", 10, BrandConfig.SUB, true);
+            TextView climLbl = txt(Words.t("pulse_ui_climate_pad"), 10, BrandConfig.SUB, true);
             climLbl.setLetterSpacing(0.08f);
             heroCabin = txt("— / —", 14, BrandConfig.TEXT, true);
             heroCabin.setSingleLine(true);
@@ -724,11 +742,11 @@ public class LauncherActivity extends Activity {
             liveTile.setPadding(dp(11), dp(8), dp(11), dp(8));
             liveTile.setClickable(true);
             liveTile.setOnClickListener(v -> startActivity(new Intent(this, LiveActivity.class)));
-            TextView liveLbl = txt("LIVE MONITOR", 10, BrandConfig.SUB, true);
+            TextView liveLbl = txt(Words.t("pulse_ui_live_monitor"), 10, BrandConfig.SUB, true);
             liveLbl.setLetterSpacing(0.08f);
             liveMiniVal = txt("0 kW", 14, BrandConfig.TEXT, true);
             liveMiniVal.setSingleLine(true);
-            TextView liveSub = txt("Open Live Dials ›", 11, BrandConfig.SUB, false);
+            TextView liveSub = txt(Words.t("pulse_ui_open_dials"), 11, BrandConfig.SUB, false);
             liveSub.setSingleLine(true);
             liveTile.addView(liveLbl);
             liveTile.addView(liveMiniVal);
@@ -746,7 +764,7 @@ public class LauncherActivity extends Activity {
         right.setGravity(Gravity.CENTER_HORIZONTAL);
 
         if (!betaUi || portrait) {
-            TextView tpLbl = txt("VEHICLE & TYRES", 11, BrandConfig.SUB, true);
+            TextView tpLbl = txt(Words.t("pulse_ui_vehicle_tyres"), 11, BrandConfig.SUB, true);
             tpLbl.setLetterSpacing(0.1f);
             tpLbl.setGravity(Gravity.CENTER);
             right.addView(tpLbl, new LinearLayout.LayoutParams(-1, -2));
@@ -879,14 +897,14 @@ public class LauncherActivity extends Activity {
         meta.setPadding(dp(14), 0, dp(10), 0);
         meta.setClickable(true);
         meta.setOnClickListener(v -> MediaWidgetHelper.openActiveApp(this));
-        mediaApp = txt("NOW PLAYING", 11, BrandConfig.ACCENT_TEXT, true);
+        mediaApp = txt(Words.t("pulse_ui_now_playing"), 11, BrandConfig.ACCENT_TEXT, true);
         mediaApp.setLetterSpacing(0.08f);
         mediaApp.setClickable(true);
         mediaApp.setOnClickListener(v -> showAudioSourcePicker());
-        mediaTitle = txt("Nothing playing", 18, BrandConfig.TEXT, true);
+        mediaTitle = txt(Words.t("pulse_ui_nothing_playing"), 18, BrandConfig.TEXT, true);
         mediaTitle.setSingleLine(true);
         mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
-        mediaArtist = txt("Start Spotify, YouTube Music, BT Audio or Radio", 14, BrandConfig.SUB, false);
+        mediaArtist = txt(Words.t("pulse_ui_media_hint"), 14, BrandConfig.SUB, false);
         mediaArtist.setSingleLine(true);
         mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
         meta.addView(mediaApp);
@@ -936,7 +954,7 @@ public class LauncherActivity extends Activity {
         hdrRow.setOrientation(LinearLayout.HORIZONTAL);
         hdrRow.setGravity(Gravity.CENTER_VERTICAL);
         hdrRow.setPadding(0, 0, 0, dp(8));
-        TextView hdr = txt(betaUi ? "COMFORT & SEATS" : "COMFORT & DYNAMIC SEATS", 11, BrandConfig.SUB, true);
+        TextView hdr = txt(betaUi ? Words.t("pulse_ui_comfort_seats") : Words.t("pulse_ui_comfort_dyn_seats"), 11, BrandConfig.SUB, true);
         hdr.setLetterSpacing(0.1f);
         hdrRow.addView(hdr, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -959,21 +977,21 @@ public class LauncherActivity extends Activity {
         LinearLayout scenes = new LinearLayout(this);
         if (betaUi) {
             scenes.setOrientation(LinearLayout.HORIZONTAL);
-            TextView wBtn = betaScenePill("Winter Warmup", BrandConfig.ORANGE_DEEP, BrandConfig.WARN, () -> {
+            TextView wBtn = betaScenePill(Words.t("pulse_ui_winter_warmup"), BrandConfig.ORANGE_DEEP, BrandConfig.WARN, () -> {
                 NagService.pulseScene(this, "winter");
-                toast("Winter Warmup triggered");
+                toast(Words.t("pulse_ui_winter_warmup"));
             });
-            TextView sBtn = betaScenePill("Summer Cool", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
+            TextView sBtn = betaScenePill(Words.t("pulse_ui_summer_cool"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
                 NagService.pulseScene(this, "summer");
-                toast("Summer Cool triggered");
+                toast(Words.t("pulse_ui_summer_cool"));
             });
-            TextView oBtn = betaScenePill("All Off", BrandConfig.PILL_BG, BrandConfig.CARD_BORDER, () -> {
+            TextView oBtn = betaScenePill(Words.t("pulse_ui_all_off"), BrandConfig.PILL_BG, BrandConfig.CARD_BORDER, () -> {
                 NagService.pulseScene(this, "comfort_off");
                 NagService.seatDriver = Seats.OFF;
                 NagService.seatPass = Seats.OFF;
                 NagService.wheelHeat = Seats.WHEEL_OFF;
                 renderDynamicControls();
-                toast("All seat & wheel comfort off");
+                toast(Words.t("pulse_ui_all_off"));
             });
             scenes.addView(wBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
@@ -984,24 +1002,24 @@ public class LauncherActivity extends Activity {
             scenes.addView(oBtn, oLp);
             c.addView(scenes, new LinearLayout.LayoutParams(-1, -2));
         } else {
-            addIconTile(scenes, R.drawable.ic_heat, "Warm up", BrandConfig.WARN, true,
-                    "Winter Warmup: seat heat, wheel heat and sunshade open", () -> {
+            addIconTile(scenes, R.drawable.ic_heat, Words.t("pulse_ui_warm_up"), BrandConfig.WARN, true,
+                    Words.t("pulse_ui_winter_warmup"), () -> {
                         NagService.pulseScene(this, "winter");
-                        toast("Winter Warmup triggered");
+                        toast(Words.t("pulse_ui_winter_warmup"));
                     }, false);
-            addIconTile(scenes, R.drawable.ic_cool, "Cool down", BrandConfig.ACCENT, true,
-                    "Summer Cool: seat fan, sunshade close and vent windows", () -> {
+            addIconTile(scenes, R.drawable.ic_cool, Words.t("pulse_ui_cool_down"), BrandConfig.ACCENT, true,
+                    Words.t("pulse_ui_summer_cool"), () -> {
                         NagService.pulseScene(this, "summer");
-                        toast("Summer Cool triggered");
+                        toast(Words.t("pulse_ui_summer_cool"));
                     }, true);
-            addIconTile(scenes, R.drawable.ic_power, "All off", BrandConfig.ACCENT, false,
-                    "All comfort off: seats, wheel, sunshade and windows", () -> {
+            addIconTile(scenes, R.drawable.ic_power, Words.t("pulse_ui_all_off"), BrandConfig.ACCENT, false,
+                    Words.t("pulse_ui_all_off"), () -> {
                         NagService.pulseScene(this, "comfort_off");
                         NagService.seatDriver = Seats.OFF;
                         NagService.seatPass = Seats.OFF;
                         NagService.wheelHeat = Seats.WHEEL_OFF;
                         renderDynamicControls();
-                        toast("All seat & wheel comfort off");
+                        toast(Words.t("pulse_ui_all_off"));
                     }, true);
             c.addView(scenes, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
@@ -1013,10 +1031,10 @@ public class LauncherActivity extends Activity {
         //   RHD (AU/UK): Passenger on left, Wheel Heat center, Driver on right
         //   LHD (EU/US): Driver on left, Wheel Heat center, Passenger on right
         boolean lhd = LiveActivity.sideLeft(this);
-        passSeatBtn = new IconTile(R.drawable.ic_seat_vent, "Passenger", "Passenger seat", () -> cycleSeat(false));
-        extraSeatBtn = new IconTile(R.drawable.ic_steering, "Wheel heat", "Steering wheel heat", this::onExtraSeatTap);
+        passSeatBtn = new IconTile(R.drawable.ic_seat_vent, Words.t("pulse_ui_passenger"), Words.t("pulse_ui_passenger"), () -> cycleSeat(false));
+        extraSeatBtn = new IconTile(R.drawable.ic_steering, Words.t("pulse_ui_wheel_heat"), Words.t("pulse_ui_wheel_heat"), this::onExtraSeatTap);
         extraSeatBtn.setVisibility(View.GONE);
-        driverSeatBtn = new IconTile(R.drawable.ic_seat_vent, "Driver", "Driver seat", () -> cycleSeat(true));
+        driverSeatBtn = new IconTile(R.drawable.ic_seat_vent, Words.t("pulse_ui_driver"), Words.t("pulse_ui_driver"), () -> cycleSeat(true));
         IconTile leftTile = lhd ? driverSeatBtn : passSeatBtn;
         IconTile rightTile = lhd ? passSeatBtn : driverSeatBtn;
         leftTile.setMirrored(true);
@@ -1077,7 +1095,7 @@ public class LauncherActivity extends Activity {
 
     private View buildBodyCard() {
         LinearLayout c = card();
-        TextView hdr = txt(betaUi ? "BODY & QUICK MODES (PARK)" : "DYNAMIC BODY CONTROLS", 11, BrandConfig.SUB, true);
+        TextView hdr = txt(betaUi ? Words.t("pulse_ui_body_park") : Words.t("pulse_ui_body_dyn"), 11, BrandConfig.SUB, true);
         hdr.setLetterSpacing(0.1f);
         hdr.setPadding(0, 0, 0, dp(6));
         c.addView(hdr);
@@ -1096,7 +1114,7 @@ public class LauncherActivity extends Activity {
             sliderBox.setPadding(dp(2), dp(2), dp(2), dp(2));
         }
 
-        shadePctLbl = txt("Shade 0%", 13, BrandConfig.TEXT, true);
+        shadePctLbl = txt(Words.f("pulse_ui_shade_fmt", 0), 13, BrandConfig.TEXT, true);
         shadePctLbl.setMinWidth(dp(74));
         sliderBox.addView(shadePctLbl);
 
@@ -1108,7 +1126,7 @@ public class LauncherActivity extends Activity {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 if (fromUser) {
-                    shadePctLbl.setText("Shade " + (progress * 5) + "%");
+                    shadePctLbl.setText(Words.f("pulse_ui_shade_fmt", progress * 5));
                 }
             }
 
@@ -1125,9 +1143,9 @@ public class LauncherActivity extends Activity {
                 shadeMovingUntil = SystemClock.elapsedRealtime() + 8000;
                 shadeTargetOpen = pct >= 25;
                 shadeHasOptimistic = true;
-                shadePctLbl.setText("Shade " + pct + "%");
+                shadePctLbl.setText(Words.f("pulse_ui_shade_fmt", pct));
                 renderDynamicControls();
-                toast("Sunshade -> " + pct + "%");
+                toast(Words.f("pulse_ui_shade_fmt", pct));
             }
         });
         sliderBox.addView(shadeSlider, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1140,7 +1158,7 @@ public class LauncherActivity extends Activity {
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(-1, 0, 1.45f);
         bLp.topMargin = dp(8);
         if (!betaUi) {
-            shadeDynBtn = new IconTile(R.drawable.ic_sunshade_closed, "Sunshade", "Sunshade", this::onShadeDynTap);
+            shadeDynBtn = new IconTile(R.drawable.ic_sunshade_closed, Words.t("pulse_ui_sunshade"), Words.t("pulse_ui_sunshade"), this::onShadeDynTap);
             shadeDynBtn.setIconSize(42);
             bodyRow.addView(shadeDynBtn, new LinearLayout.LayoutParams(0, -1, 1f));
         } else {
@@ -1668,14 +1686,14 @@ public class LauncherActivity extends Activity {
             db.setPadding(dp(10), dp(4), dp(10), dp(4));
             LauncherDockIcons.GlyphView g = new LauncherDockIcons.GlyphView(this, LauncherDockIcons.APPS, 0xFF94A3B8);
             db.addView(g, new LinearLayout.LayoutParams(dp(24), dp(24)));
-            TextView lbl = txt(portrait ? "All Apps" : "Apps", 11, 0xFF94A3B8, false);
+            TextView lbl = txt(portrait ? Words.t("pulse_ui_all_apps") : Words.t("pulse_ui_apps"), 11, 0xFF94A3B8, false);
             lbl.setPadding(0, dp(4), 0, 0);
             db.addView(lbl);
             db.setClickable(true);
             db.setOnClickListener(v -> openAppDrawer(-1));
             drawerBtn = db;
         } else {
-            TextView db = txt(portrait ? "⊞  All Apps" : "⊞  Apps", 15, BrandConfig.ACCENT, true);
+            TextView db = txt(portrait ? "⊞  " + Words.t("pulse_ui_all_apps") : "⊞  " + Words.t("pulse_ui_apps"), 15, BrandConfig.ACCENT, true);
             db.setGravity(Gravity.CENTER);
             db.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(12), BrandConfig.ACCENT_PRIMARY, dp(1)));
             db.setPadding(dp(18), 0, dp(18), 0);
@@ -1807,7 +1825,7 @@ public class LauncherActivity extends Activity {
                 slot.addView(lbl);
                 slot.setOnClickListener(v -> LauncherStore.launchApp(this, entry.pkg));
             } else {
-                TextView plus = txt(portrait ? "+ Pin" : "+ Pin App", portrait ? 11 : 13, BrandConfig.SUB, false);
+                TextView plus = txt(portrait ? Words.t("pulse_ui_pin") : Words.t("pulse_ui_pin_app"), portrait ? 11 : 13, BrandConfig.SUB, false);
                 slot.addView(plus);
                 slot.setOnClickListener(v -> openAppDrawer(slotIdx));
             }
@@ -1948,7 +1966,7 @@ public class LauncherActivity extends Activity {
         if (driverBtn != null) {
             int cur = Drivers.current(this);
             boolean two = Drivers.two(this);
-            String dName = two ? Drivers.name(this, cur) : "Drivers";
+            String dName = two ? Drivers.name(this, cur) : Words.t("pulse_ui_drivers");
             int col = two ? driverAccentColor(cur) : BrandConfig.ACCENT;
             driverBtn.setText("👤 " + dName);
             driverBtn.setTextColor(BrandConfig.TEXT);
@@ -2003,7 +2021,7 @@ public class LauncherActivity extends Activity {
                 heroSpeed.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(99), dynAccent, dp(1)));
             }
         } else {
-            heroSpeed.setText(betaUi ? "P · PARKED" : "PARKED");
+            heroSpeed.setText(betaUi ? "P · " + Words.t("pulse_ui_parked") : Words.t("pulse_ui_parked"));
             heroSpeed.setTextColor(betaUi ? BrandConfig.GREEN : BrandConfig.SUB);
             if (betaUi && !portrait) {
                 heroSpeed.setBackground(pillBg(BrandConfig.GREEN_DEEP, dp(99), BrandConfig.GREEN, dp(1)));
@@ -2014,14 +2032,14 @@ public class LauncherActivity extends Activity {
         if (petBtn != null) {
             boolean modeActive = PulseModes.activeMode != PulseModes.MODE_NONE;
             petBtn.setAlpha(parkOk || modeActive ? 1f : 0.40f);
-            petBtn.setText(modeActive ? "Modes ●" : "Modes");
+            petBtn.setText(modeActive ? Words.t("pulse_ui_modes") + " ●" : Words.t("pulse_ui_modes"));
             petBtn.setTextColor(modeActive ? BrandConfig.WARN : (parkOk ? dynAccent : BrandConfig.SUB));
             petBtn.setBackground(pillBg(modeActive ? 0xFF3A2408 : (parkOk ? BrandConfig.ACCENT_DEEP : BrandConfig.RAISED),
                     dp(10), modeActive ? BrandConfig.WARN : (parkOk ? dynAccent : BrandConfig.LINE), dp(1)));
         }
         if (towBtn != null) {
             boolean towOn = NagService.isTowModeOn(this);
-            towBtn.setText(towOn ? "Tow: ON" : "Tow");
+            towBtn.setText(towOn ? Words.t("pulse_ui_tow") + ": ON" : Words.t("pulse_ui_tow"));
             towBtn.setAlpha(parkOk || towOn ? 1f : 0.40f);
             towBtn.setTextColor(towOn ? BrandConfig.WARN : (parkOk ? BrandConfig.TEXT : BrandConfig.SUB));
             towBtn.setBackground(pillBg(towOn ? 0xFF3A2408 : BrandConfig.RAISED,
@@ -2030,7 +2048,7 @@ public class LauncherActivity extends Activity {
         PulseFeatures.Telemetry t = NagService.pulseTelemetry;
         if (t != null) {
             int dm = t.driveMode;
-            pillMode.setText("Mode: " + PulseFeatures.driveModeLabel(dm) + (parkOk ? " ↻" : ""));
+            pillMode.setText(Words.f("pulse_ui_mode_fmt", PulseFeatures.driveModeLabel(dm)) + (parkOk ? " ↻" : ""));
             if (parkOk) {
                 int dmColor = dm == 1 ? BrandConfig.GREEN
                         : dm == 2 ? BrandConfig.WARN
@@ -2045,7 +2063,7 @@ public class LauncherActivity extends Activity {
                 pillMode.setBackground(pillBg(BrandConfig.RAISED, dp(10), BrandConfig.LINE, dp(1)));
                 pillMode.setAlpha(0.45f);
             }
-            pillRegen.setText("Regen: " + PulseFeatures.regenLabel(t.regen));
+            pillRegen.setText(Words.f("pulse_ui_regen_fmt", PulseFeatures.regenLabel(t.regen)));
             String v12 = PulseFeatures.voltage12vLabel(t.battery12v, t.undervoltage12v);
             pill12v.setText("12V: " + v12);
             pill12v.setTextColor("Low".equals(v12) ? BrandConfig.WARN : BrandConfig.GREEN);
@@ -2379,127 +2397,126 @@ public class LauncherActivity extends Activity {
         }
         switch (id) {
             case HomeTiles.WINDOWS: {
-                btn.setCaption("Windows");
+                btn.setCaption(Words.t("pulse_tile_windows"));
                 boolean open = isWinOpen();
                 btn.set(open ? R.drawable.ic_window_open : R.drawable.ic_window_closed,
                         open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
                         0, 0, BrandConfig.ACCENT, open,
-                        open ? "Windows open, tap to close (hold to customize or 100%)"
-                                : "Windows closed, tap to vent 10% (hold to customize or 100%)");
+                        Words.t("pulse_tile_windows"));
                 return;
             }
             case HomeTiles.MIRRORS: {
                 boolean folded = st != null && st.mirrorsFolded == 1;
-                btn.setCaption(folded ? "Unfold" : "Mirrors");
+                btn.setCaption(folded ? Words.t("pulse_tile_unfold") : Words.t("pulse_tile_mirrors"));
                 btn.set(R.drawable.ic_mirror, 0, 0, 0, BrandConfig.ACCENT, folded,
-                        folded ? "Mirrors folded, tap to unfold" : "Mirrors unfolded, tap to fold");
+                        Words.t("pulse_tile_mirrors"));
                 return;
             }
             case HomeTiles.TAILGATE: {
-                btn.setCaption("Tailgate");
+                btn.setCaption(Words.t("pulse_tile_tailgate"));
                 if (now < tgMovingUntil) {
-                    btn.set(R.drawable.ic_stop, 0, 0, 0, BrandConfig.WARN, true, "Stop tailgate");
+                    btn.set(R.drawable.ic_stop, 0, 0, 0, BrandConfig.WARN, true, Words.t("pulse_tile_tailgate"));
                 } else {
                     boolean open = isTgOpen();
                     btn.set(open ? R.drawable.ic_tailgate_open : R.drawable.ic_tailgate_closed,
                             open ? R.drawable.ic_arrow_down : R.drawable.ic_arrow_up,
                             0, 0, BrandConfig.ACCENT, open,
-                            open ? "Tailgate open, tap to close" : "Tailgate closed, tap to open");
+                            Words.t("pulse_tile_tailgate"));
                 }
                 return;
             }
             case HomeTiles.CAR_WASH:
-                btn.setCaption("Car Wash");
-                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.ACCENT, false, "Car Wash Mode");
+                btn.setCaption(Words.t("pulse_tile_car_wash"));
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.ACCENT, false, Words.t("pulse_tile_car_wash"));
                 return;
             case HomeTiles.PET_MODE:
-                btn.setCaption("Pet Mode");
-                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.GREEN, false, "Pet / Away Mode");
+                btn.setCaption(Words.t("pulse_tile_pet_mode"));
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.GREEN, false, Words.t("pulse_tile_pet_mode"));
                 return;
             case HomeTiles.VALET_MODE:
-                btn.setCaption("Valet");
-                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.WARN, false, "Valet Mode");
+                btn.setCaption(Words.t("pulse_tile_valet"));
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.WARN, false, Words.t("pulse_tile_valet"));
                 return;
             case HomeTiles.SCREEN_CLEAN:
-                btn.setCaption("Clean");
-                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.ACCENT, false, "Screen Clean Mode");
+                btn.setCaption(Words.t("pulse_tile_clean"));
+                btn.set(R.drawable.ic_mode_shield, 0, 0, 0, BrandConfig.ACCENT, false, Words.t("pulse_tile_clean"));
                 return;
             case HomeTiles.ADAPTIVE: {
                 boolean on = st != null && st.adaptiveLights == 1;
-                btn.setCaption("Adaptive");
+                btn.setCaption(Words.t("pulse_tile_adaptive"));
                 btn.set(R.drawable.ic_adaptive_lights, 0, 0, 0, BrandConfig.ACCENT, on,
-                        "Adaptive Lights " + (on ? "ON" : "OFF"));
+                        Words.t("pulse_tile_adaptive"));
                 return;
             }
             case HomeTiles.REAR_DEF: {
                 boolean on = st != null && st.defrostRear == 1;
-                btn.setCaption("Rear Def");
+                btn.setCaption(Words.t("pulse_tile_rear_def"));
                 btn.set(R.drawable.ic_defrost_rear, 0, 0, 0, BrandConfig.WARN, on,
-                        "Rear & Mirror Defrost " + (on ? "ON" : "OFF"));
+                        Words.t("pulse_tile_rear_def"));
                 return;
             }
             case HomeTiles.HILL_CTRL: {
                 tgMovingUntil = 0;
                 boolean on = st != null && st.hillControl == 1;
-                btn.setCaption("Hill Ctrl");
+                btn.setCaption(Words.t("pulse_tile_hill_ctrl"));
                 btn.set(R.drawable.ic_hill_control, 0, 0, 0, BrandConfig.ACCENT, on,
-                        "Hill Control " + (on ? "ON" : "OFF"));
+                        Words.t("pulse_tile_hill_ctrl"));
                 return;
             }
             case HomeTiles.FRONT_DEF: {
                 boolean on = st != null && st.defrostFront == 1;
-                btn.setCaption("Front Def");
+                btn.setCaption(Words.t("pulse_tile_front_def"));
                 btn.set(R.drawable.ic_defrost_rear, 0, 0, 0, BrandConfig.WARN, on,
-                        "Front Defrost " + (on ? "ON" : "OFF"));
+                        Words.t("pulse_tile_front_def"));
                 return;
             }
             case HomeTiles.RECIRC: {
                 boolean on = st != null && st.acCycleMode == 1;
-                btn.setCaption(on ? "Recirc" : "Fresh");
+                btn.setCaption(on ? Words.t("pulse_tile_recirc") : Words.t("pulse_tile_fresh"));
                 btn.set(R.drawable.ic_cool, 0, 0, 0, BrandConfig.ACCENT, on,
-                        on ? "Air Recirculate ON" : "Fresh Air ON");
+                        Words.t("pulse_tile_recirc"));
                 return;
             }
             case HomeTiles.AC_POWER: {
                 boolean on = st != null && st.acOn == 1;
-                btn.setCaption("A/C");
+                btn.setCaption(Words.t("pulse_tile_ac"));
                 btn.set(R.drawable.ic_power, 0, 0, 0, BrandConfig.GREEN, on,
-                        "Climate A/C " + (on ? "ON" : "OFF"));
+                        Words.t("pulse_tile_ac"));
                 return;
             }
             case HomeTiles.NIGHT_DIM: {
                 boolean on = NagService.cabinSmart.isManualNightDim();
-                btn.setCaption(on ? "Restore" : "Night 5%");
+                btn.setCaption(on ? Words.t("pulse_tile_restore") : Words.t("pulse_tile_night"));
                 btn.set(R.drawable.ic_adaptive_lights, 0, 0, 0, BrandConfig.WARN, on,
-                        on ? "Restore screen brightness" : "Dim screen to 5%");
+                        Words.t("pulse_tile_night"));
                 return;
             }
             case HomeTiles.WHEEL_HEAT: {
                 int w = NagService.wheelHeat;
                 boolean on = w == Seats.WHEEL_LOW || w == Seats.WHEEL_MED || w == Seats.WHEEL_HIGH;
-                btn.setCaption("Wheel");
+                btn.setCaption(Words.t("pulse_tile_wheel"));
                 btn.set(R.drawable.ic_steering, 0, 0, 0, BrandConfig.WARN, on,
-                        "Steering wheel heat " + (on ? "ON" : "OFF"));
+                        Words.t("pulse_tile_wheel"));
                 return;
             }
             case HomeTiles.CABIN_REFRESH: {
                 boolean on = NagService.isCabinRefreshActive();
                 int sec = NagService.cabinSmart.cabinRefreshRemainingSec(android.os.SystemClock.elapsedRealtime());
-                btn.setCaption(on && sec > 0 ? ("Defog " + sec + "s") : "Defog");
+                btn.setCaption(on && sec > 0 ? (Words.t("pulse_tile_defog") + " " + sec + "s") : Words.t("pulse_tile_defog"));
                 btn.set(R.drawable.ic_defrost_rear, 0, 0, 0, BrandConfig.ACCENT, on,
-                        on ? "Cancel Cabin Refresh" : "Cabin Refresh / Rapid Defog (2 min)");
+                        Words.t("pulse_tile_defog"));
                 return;
             }
             case HomeTiles.FAV_CONTACTS: {
-                btn.setCaption("Fav Call");
+                btn.setCaption(Words.t("pulse_tile_fav_call"));
                 btn.set(R.drawable.ic_phone, 0, 0, 0, BrandConfig.GREEN, false,
-                        "Quick Call Favourite Contacts");
+                        Words.t("pulse_tile_fav_call"));
                 return;
             }
             case HomeTiles.LIVE_DASH:
             default:
-                btn.setCaption("Live");
-                btn.set(R.drawable.ic_hill_control, 0, 0, 0, BrandConfig.ACCENT, false, "Live Monitor / Dash");
+                btn.setCaption(Words.t("pulse_tile_live"));
+                btn.set(R.drawable.ic_hill_control, 0, 0, 0, BrandConfig.ACCENT, false, Words.t("pulse_tile_live"));
                 return;
         }
     }

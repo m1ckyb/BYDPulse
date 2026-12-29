@@ -80,13 +80,13 @@ final class CockpitHubView {
 
         // Card 1: QUICK MODES
         LinearLayout qCard = styledCard();
-        qCard.addView(sectionHeader("QUICK MODES"));
+        qCard.addView(sectionHeader(Words.t("pulse_hub_quick_modes")));
 
         LinearLayout drvRow = new LinearLayout(a);
         drvRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams drp = new LinearLayout.LayoutParams(-1, -2);
         drp.topMargin = a.dp(10);
-        TextView drvLbl = a.text("Drive:", 15, BrandConfig.SUB, false);
+        TextView drvLbl = a.text(Words.t("pulse_hub_drive_lbl"), 15, BrandConfig.SUB, false);
         drvLbl.setPadding(0, 0, a.dp(10), 0);
         drvRow.addView(drvLbl);
 
@@ -114,11 +114,11 @@ final class CockpitHubView {
         LinearLayout subRow = new LinearLayout(a);
         LinearLayout.LayoutParams srp = new LinearLayout.LayoutParams(-1, -2);
         srp.topMargin = a.dp(10);
-        regenBtn = actionTile("Regen: —", () -> {
+        regenBtn = actionTile(Words.f("pulse_ui_regen_fmt", "—"), () -> {
             PulseFeatures.Telemetry t = NagService.pulseTelemetry;
             int next = (t != null && t.regen == 2) ? 1 : 2;
             NagService.pulseSetRegenLive(a, next);
-            toast("Regen → " + (next == 2 ? "High" : "Standard"));
+            toast(Words.f("pulse_ui_regen_fmt", next == 2 ? "High" : "Standard"));
             refresh();
         });
         hudBtn = actionTile("HUD: Auto", host::openHudControls);
@@ -133,15 +133,15 @@ final class CockpitHubView {
         LinearLayout aCard = styledCard();
         LinearLayout.LayoutParams acp = new LinearLayout.LayoutParams(-1, -2);
         acp.topMargin = a.dp(12);
-        aCard.addView(sectionHeader("ACTIVE AUTOMATIONS"));
+        aCard.addView(sectionHeader(Words.t("pulse_hub_active_auto")));
 
-        nagsPill = statusPill("Nags Silenced", BrandConfig.GREEN_DEEP, BrandConfig.GREEN, BrandConfig.GREEN,
+        nagsPill = statusPill(Words.f("pulse_hub_nags_silenced", 0), BrandConfig.GREEN_DEEP, BrandConfig.GREEN, BrandConfig.GREEN,
                 () -> host.openTab(MainActivity.TAB_NAGS));
         LinearLayout.LayoutParams npp = new LinearLayout.LayoutParams(-1, -2);
         npp.topMargin = a.dp(10);
         aCard.addView(nagsPill, npp);
 
-        avgSpeedPill = statusPill("Avg Speed: Armed", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT_PRIMARY, BrandConfig.ACCENT_TEXT,
+        avgSpeedPill = statusPill(Words.f("pulse_hub_avg_speed_armed", "Armed"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT_PRIMARY, BrandConfig.ACCENT_TEXT,
                 host::openAvgSpeedControls);
         LinearLayout.LayoutParams app = new LinearLayout.LayoutParams(-1, -2);
         app.topMargin = a.dp(8);
@@ -152,7 +152,7 @@ final class CockpitHubView {
         LinearLayout mCard = styledCard();
         LinearLayout.LayoutParams mcp = new LinearLayout.LayoutParams(-1, 0, 1f);
         mcp.topMargin = a.dp(12);
-        mCard.addView(sectionHeader("NOW PLAYING"));
+        mCard.addView(sectionHeader(Words.t("pulse_ui_now_playing")));
 
         LinearLayout mBody = new LinearLayout(a);
         mBody.setGravity(Gravity.CENTER_VERTICAL);
@@ -168,10 +168,10 @@ final class CockpitHubView {
 
         LinearLayout mTxt = new LinearLayout(a);
         mTxt.setOrientation(LinearLayout.VERTICAL);
-        mediaTitle = a.text("Nothing Playing", 16, BrandConfig.TEXT, true);
+        mediaTitle = a.text(Words.t("pulse_ui_nothing_playing"), 16, BrandConfig.TEXT, true);
         mediaTitle.setSingleLine(true);
         mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
-        mediaArtist = a.text("Tap play or open media", 13, BrandConfig.SUB, false);
+        mediaArtist = a.text(Words.t("pulse_ui_media_hint"), 13, BrandConfig.SUB, false);
         mediaArtist.setSingleLine(true);
         mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
         mTxt.addView(mediaTitle);
@@ -251,7 +251,7 @@ final class CockpitHubView {
             driveBtns[i].setTextColor(act ? BrandConfig.BG : BrandConfig.SUB);
         }
 
-        String regenText = (t != null && t.regen > 0) ? ("Regen: " + PulseFeatures.regenLabel(t.regen)) : "Regen: —";
+        String regenText = (t != null && t.regen > 0) ? Words.f("pulse_ui_regen_fmt", PulseFeatures.regenLabel(t.regen)) : Words.f("pulse_ui_regen_fmt", "—");
         regenBtn.setText(regenText);
 
         boolean hudAuto = NagService.isHudAuto(a);
@@ -267,14 +267,14 @@ final class CockpitHubView {
         for (String n : coreNags) {
             if (NagService.state(n) == 0) silenced++;
         }
-        nagsPill.setText("✓  Nags Silenced (" + silenced + "/4)");
+        nagsPill.setText(Words.f("pulse_hub_nags_silenced", silenced));
 
         boolean avgOn = NagService.isAvgSpeedEnabled(a);
         if (avgOn) {
             String st = NagService.avgSpeedStatusLine(a);
-            avgSpeedPill.setText("◎  Avg Speed: " + (st != null && !st.isEmpty() ? st : "Armed"));
+            avgSpeedPill.setText(Words.f("pulse_hub_avg_speed_armed", st != null && !st.isEmpty() ? st : "Armed"));
         } else {
-            avgSpeedPill.setText("◎  Avg Speed: Off (tap to enable)");
+            avgSpeedPill.setText(Words.t("pulse_hub_avg_speed_off"));
         }
 
         refreshMedia();
@@ -295,8 +295,8 @@ final class CockpitHubView {
                     mediaArt.setImageDrawable(null);
                 }
             } else {
-                mediaTitle.setText("Nothing Playing");
-                mediaArtist.setText("Start Spotify, Radio, or CarPlay");
+                mediaTitle.setText(Words.t("pulse_ui_nothing_playing"));
+                mediaArtist.setText(Words.t("pulse_ui_media_hint"));
                 mediaPlayBtn.setText("▶");
                 mediaArt.setImageDrawable(null);
             }
@@ -423,14 +423,14 @@ final class CockpitHubView {
             abLp.rightMargin = a.dp(8);
             view.addView(aboutBtn, abLp);
 
-            TextView classicBtn = a.text("Classic UI", 12, BrandConfig.SUB, true);
+            TextView classicBtn = a.text(Words.t("pulse_hub_classic_ui"), 12, BrandConfig.SUB, true);
             classicBtn.setBackground(pillBg(BrandConfig.RAISED, BrandConfig.LINE, a.dp(10)));
             classicBtn.setPadding(a.dp(10), a.dp(6), a.dp(10), a.dp(6));
             classicBtn.setClickable(true);
             classicBtn.setOnClickListener(v -> host.switchToClassicUi());
             view.addView(classicBtn);
 
-            driverPill = a.text("👤 Drivers", 14, BrandConfig.TEXT, true);
+            driverPill = a.text("👤 " + Words.t("pulse_ui_drivers"), 14, BrandConfig.TEXT, true);
             driverPill.setBackground(pillBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, a.dp(10)));
             driverPill.setPadding(a.dp(14), a.dp(6), a.dp(14), a.dp(6));
             driverPill.setClickable(true);
@@ -456,7 +456,7 @@ final class CockpitHubView {
 
             boolean two = Drivers.two(c);
             int cur = Drivers.current(c);
-            String dName = two ? Drivers.name(c, cur) : "Drivers";
+            String dName = two ? Drivers.name(c, cur) : Words.t("pulse_ui_drivers");
             if (dName == null || dName.trim().isEmpty()) dName = "Driver " + Math.max(1, cur);
             int col = two ? driverAccentColor(c, cur) : BrandConfig.ACCENT;
             driverPill.setText("👤 " + dName);
@@ -502,7 +502,14 @@ final class CockpitHubView {
                     DockIcon.HOME, DockIcon.COCKPIT, DockIcon.NAGS,
                     DockIcon.CONTROLS, DockIcon.TRIPS, DockIcon.SYSTEM
             };
-            String[] names = {"Home", "Cockpit", "Nags", "Controls", "Trips", "System"};
+            String[] names = {
+                    Words.t("pulse_dock_home"),
+                    Words.t("pulse_dock_cockpit"),
+                    Words.t("pulse_dock_nags"),
+                    Words.t("pulse_dock_controls"),
+                    Words.t("pulse_dock_trips"),
+                    Words.t("pulse_dock_system")
+            };
             Runnable[] actions = {
                     host::openLauncherHome,
                     () -> host.openTab(TAB_COCKPIT),
