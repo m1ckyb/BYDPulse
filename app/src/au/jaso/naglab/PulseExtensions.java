@@ -78,7 +78,7 @@ final class PulseExtensions {
             pg.setOrientation(LinearLayout.VERTICAL);
             pg.setPadding(0, 0, 0, a.dp(28));
 
-            pageTitle = a.text("Controls", 32, MainActivity.TEXT, false);
+            pageTitle = a.text(Words.t("pulse_dock_controls"), 32, MainActivity.TEXT, false);
             pageTitle.setVisibility(View.GONE);
 
             // Sub-tab bar kept hidden because System/Telemetry/Controls are driven from MainActivity
@@ -102,7 +102,7 @@ final class PulseExtensions {
             // ---- Card 3: Live Vehicle Telemetry ----
             LinearLayout tele = a.card();
             tele.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            tele.addView(a.text("Live Vehicle Telemetry", 21, MainActivity.TEXT, true));
+            tele.addView(a.text(Words.t("pulse_sys_live_tele"), 21, MainActivity.TEXT, true));
             TextView tpLbl = a.eyebrow("TYRE PRESSURES");
             tpLbl.setPadding(0, a.dp(12), 0, a.dp(6));
             tele.addView(tpLbl);
@@ -253,8 +253,8 @@ final class PulseExtensions {
             lnHead.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout lnTitles = new LinearLayout(a);
             lnTitles.setOrientation(LinearLayout.VERTICAL);
-            lnTitles.addView(a.text("Custom Home Launcher", 21, MainActivity.TEXT, true));
-            lnTitles.addView(a.text("Split-cockpit BYD home screen. Auto-restores as Default Home after DiLink reboots.",
+            lnTitles.addView(a.text(Words.t("pulse_sys_launcher"), 21, MainActivity.TEXT, true));
+            lnTitles.addView(a.text(Words.t("pulse_sys_launcher_sub"),
                     14, MainActivity.SUB, false));
             lnHead.addView(lnTitles, new LinearLayout.LayoutParams(0, -2, 1f));
             homeKeepToggle = new Toggle(a);
@@ -275,10 +275,10 @@ final class PulseExtensions {
             LinearLayout lnRow = new LinearLayout(a);
             LinearLayout.LayoutParams lrp = new LinearLayout.LayoutParams(-1, -2);
             lrp.topMargin = a.dp(12);
-            addActionBtn(lnRow, "Open Cockpit Home", BrandConfig.ACCENT, BrandConfig.BG, () -> {
+            addActionBtn(lnRow, Words.t("pulse_sys_open_home"), BrandConfig.ACCENT, BrandConfig.BG, () -> {
                 a.startActivity(new android.content.Intent(a, LauncherActivity.class));
             }, false);
-            addActionBtn(lnRow, "Default Launcher Settings", MainActivity.RAISED, MainActivity.TEXT, () -> {
+            addActionBtn(lnRow, Words.t("pulse_sys_default_home"), MainActivity.RAISED, MainActivity.TEXT, () -> {
                 LauncherStore.openDefaultLauncherSettings(a);
             }, true);
             lnCard.addView(lnRow, lrp);
@@ -290,8 +290,8 @@ final class PulseExtensions {
             blp.topMargin = a.dp(14);
             LinearLayout betaTxt = new LinearLayout(a);
             betaTxt.setOrientation(LinearLayout.VERTICAL);
-            betaTxt.addView(a.text("Use Classic UI (Nag Killer layout)", 16, MainActivity.TEXT, true));
-            betaTxt.addView(a.text("Switch back to the classic sidebar layout instead of the default Cockpit Hub + Bottom Dock.",
+            betaTxt.addView(a.text(Words.t("pulse_sys_classic_ui"), 16, MainActivity.TEXT, true));
+            betaTxt.addView(a.text(Words.t("pulse_sys_classic_ui_sub"),
                     13, MainActivity.SUB, false));
             betaRow.addView(betaTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             Toggle classicUiToggle = new Toggle(a);
@@ -312,8 +312,8 @@ final class PulseExtensions {
             tlp.topMargin = a.dp(14);
             LinearLayout timeTxt = new LinearLayout(a);
             timeTxt.setOrientation(LinearLayout.VERTICAL);
-            timeTxt.addView(a.text("24-Hour Time", 16, MainActivity.TEXT, true));
-            timeTxt.addView(a.text("Show 21:57 instead of 9:57 pm on Launcher and Trips.", 13, MainActivity.SUB, false));
+            timeTxt.addView(a.text(Words.t("pulse_sys_time24"), 16, MainActivity.TEXT, true));
+            timeTxt.addView(a.text(Words.t("pulse_sys_time24_sub"), 13, MainActivity.SUB, false));
             timeRow.addView(timeTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             Toggle time24Toggle = new Toggle(a);
             time24Toggle.setLabel("24-Hour Time");
@@ -332,8 +332,8 @@ final class PulseExtensions {
             thlp.topMargin = a.dp(12);
             LinearLayout thTxt = new LinearLayout(a);
             thTxt.setOrientation(LinearLayout.VERTICAL);
-            thTxt.addView(a.text("App Theme", 16, MainActivity.TEXT, true));
-            thTxt.addView(a.text("Dark (Cyber-Obsidian), Light (Clean Daylight), or Auto (follows BYD Day/Night).", 13, MainActivity.SUB, false));
+            thTxt.addView(a.text(Words.t("pulse_sys_theme"), 16, MainActivity.TEXT, true));
+            thTxt.addView(a.text(Words.t("pulse_sys_theme_sub"), 13, MainActivity.SUB, false));
             thRow.addView(thTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             final TextView thBtn = a.text(PulseFeatures.THEME_WORDS[NagService.themeMode(a)], 14, BrandConfig.ACCENT, true);
             thBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
@@ -356,8 +356,8 @@ final class PulseExtensions {
             alp.topMargin = a.dp(12);
             LinearLayout accTxt = new LinearLayout(a);
             accTxt.setOrientation(LinearLayout.VERTICAL);
-            accTxt.addView(a.text("Launcher Accent", 16, MainActivity.TEXT, true));
-            accTxt.addView(a.text("Default cyan, Driver profile colour, or Pace (shifts with live kW power / charging).", 13, MainActivity.SUB, false));
+            accTxt.addView(a.text(Words.t("pulse_sys_accent"), 16, MainActivity.TEXT, true));
+            accTxt.addView(a.text(Words.t("pulse_sys_accent_sub"), 13, MainActivity.SUB, false));
             accRow.addView(accTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             final TextView accBtn = a.text(PulseFeatures.ACCENT_WORDS[NagService.launcherAccentMode(a)], 14, BrandConfig.ACCENT, true);
             accBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
@@ -379,8 +379,8 @@ final class PulseExtensions {
             tplp.topMargin = a.dp(12);
             LinearLayout tpTxt = new LinearLayout(a);
             tpTxt.setOrientation(LinearLayout.VERTICAL);
-            tpTxt.addView(a.text("Tyre Pressure Unit", 16, MainActivity.TEXT, true));
-            tpTxt.addView(a.text("Auto matches the car's unit, or force PSI, BAR, or kPa.", 13, MainActivity.SUB, false));
+            tpTxt.addView(a.text(Words.t("pulse_sys_tyre_unit"), 16, MainActivity.TEXT, true));
+            tpTxt.addView(a.text(Words.t("pulse_sys_tyre_unit_sub"), 13, MainActivity.SUB, false));
             tpRow.addView(tpTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             final TextView tpBtn = a.text(PulseFeatures.TYRE_UNIT_WORDS[NagService.tyreUnitPref(a)], 14, BrandConfig.ACCENT, true);
             tpBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
@@ -402,8 +402,8 @@ final class PulseExtensions {
             mlp.topMargin = a.dp(12);
             LinearLayout modeTxt = new LinearLayout(a);
             modeTxt.setOrientation(LinearLayout.VERTICAL);
-            modeTxt.addView(a.text("App Mode", 16, MainActivity.TEXT, true));
-            modeTxt.addView(a.text("Switch between Launcher + Nag Killer or Launcher Only (for standalone Nag Killer).", 13, MainActivity.SUB, false));
+            modeTxt.addView(a.text(Words.t("pulse_sys_app_mode"), 16, MainActivity.TEXT, true));
+            modeTxt.addView(a.text(Words.t("pulse_sys_app_mode_sub"), 13, MainActivity.SUB, false));
             modeRow.addView(modeTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             appModeBtn = a.text(Onboarding.modeLabel(NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL),
                     14, BrandConfig.ACCENT, true);
@@ -449,8 +449,8 @@ final class PulseExtensions {
             keyHead.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout keyTitles = new LinearLayout(a);
             keyTitles.setOrientation(LinearLayout.VERTICAL);
-            keyTitles.addView(a.text("Steering-Wheel Key Mapping", 21, MainActivity.TEXT, true));
-            keyTitles.addView(a.text("Map ANY steering-wheel button (short press, long press, or scroll wheel) to BYD Pulse actions.",
+            keyTitles.addView(a.text(Words.t("pulse_sys_keys"), 21, MainActivity.TEXT, true));
+            keyTitles.addView(a.text(Words.t("pulse_sys_keys_sub"),
                     14, MainActivity.SUB, false));
             keyHead.addView(keyTitles, new LinearLayout.LayoutParams(0, -2, 1f));
             keyToggle = new Toggle(a);
@@ -590,8 +590,8 @@ final class PulseExtensions {
             // Controls Tab 0: Cabin, Lights & HUD
             LinearLayout extrasCard = a.card();
             extrasCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            extrasCard.addView(a.text("Cabin & Exterior Lights", 21, MainActivity.TEXT, true));
-            TextView exSub = a.text("Ambient lighting, headlight aim & smart welcome lights.",
+            extrasCard.addView(a.text(Words.t("pulse_ctrl_lights"), 21, MainActivity.TEXT, true));
+            TextView exSub = a.text(Words.t("pulse_ctrl_lights_sub"),
                     14, MainActivity.SUB, false);
             exSub.setPadding(0, a.dp(3), 0, a.dp(12));
             extrasCard.addView(exSub);
@@ -804,8 +804,8 @@ final class PulseExtensions {
             // Controls Tab 2: Card 2 — Phone, Voice & Cabin Smart
             LinearLayout phoneSmartCard = a.card();
             phoneSmartCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            phoneSmartCard.addView(a.text("Phone, Voice & Cabin Smart", 21, MainActivity.TEXT, true));
-            TextView psSub = a.text("Bluetooth phone switching, wireless CarPlay / AA follow-up, voice alerts & cabin automations.",
+            phoneSmartCard.addView(a.text(Words.t("pulse_ctrl_phone_smart"), 21, MainActivity.TEXT, true));
+            TextView psSub = a.text(Words.t("pulse_ctrl_phone_smart_sub"),
                     14, MainActivity.SUB, false);
             psSub.setPadding(0, a.dp(3), 0, a.dp(10));
             phoneSmartCard.addView(psSub);
@@ -891,8 +891,8 @@ final class PulseExtensions {
             // HUD Controls + Automatic HUD Brightness card (Controls -> HUD tab)
             LinearLayout hudCard = a.card();
             hudCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            hudCard.addView(a.text("Head-Up Display (HUD)", 21, MainActivity.TEXT, true));
-            TextView hudSub = a.text("Full HUD controls plus ambient-light automatic HUD brightness (per driver).",
+            hudCard.addView(a.text(Words.t("pulse_ctrl_hud"), 21, MainActivity.TEXT, true));
+            TextView hudSub = a.text(Words.t("pulse_ctrl_hud_sub"),
                     14, MainActivity.SUB, false);
             hudSub.setPadding(0, a.dp(3), 0, a.dp(10));
             hudCard.addView(hudSub);
@@ -1067,7 +1067,7 @@ final class PulseExtensions {
             // Per-Driver Bluetooth Favourite Contacts / Quick Call card (Controls -> Automations & Phone)
             LinearLayout favCard = a.card();
             favCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            favCard.addView(a.text("Favourite Contacts (Per Driver)", 21, MainActivity.TEXT, true));
+            favCard.addView(a.text(Words.t("pulse_ctrl_favs"), 21, MainActivity.TEXT, true));
             TextView favSub = a.text("1-tap Bluetooth calling per driver profile. Pin \"Fav Contacts\" to your Launcher Dock or assign the \"Fav Call\" Home Tile.",
                     14, MainActivity.SUB, false);
             favSub.setPadding(0, a.dp(3), 0, a.dp(8));
@@ -1104,7 +1104,7 @@ final class PulseExtensions {
             LinearLayout testRow = new LinearLayout(a);
             addActionBtn(testRow, "Run Check Settings Self-Test…", BrandConfig.ACCENT, BrandConfig.BG,
                     this::showSelfTestSheet, false);
-            LinearLayout testCard = collapsibleCard("Check Settings (Safe Self-Test)",
+            LinearLayout testCard = collapsibleCard(Words.t("pulse_ctrl_self_test"),
                     "Park-only diagnostic: tests 8 non-safety settings one at a time, verifies read-back, and restores every original value automatically.",
                     testRow);
 

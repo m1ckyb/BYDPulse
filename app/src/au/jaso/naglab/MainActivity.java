@@ -159,9 +159,22 @@ public class MainActivity extends Activity {
                 new ColorDrawable(0xFFFFFFFF));
     }
 
+    static final String EXTRA_OPEN_HUB = "open_hub";
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Intent launchIn = getIntent();
+        if (launchIn != null
+                && Intent.ACTION_MAIN.equals(launchIn.getAction())
+                && launchIn.hasCategory(Intent.CATEGORY_LAUNCHER)
+                && !launchIn.getBooleanExtra(EXTRA_OPEN_HUB, false)) {
+            Intent home = new Intent(this, LauncherActivity.class);
+            home.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            startActivity(home);
+            finish();
+            return;
+        }
         applyTheme(this);
         NagService.installCrashHook(this);
         Lang.apply(this);   // the words, in the car's language or the one picked in About
@@ -224,6 +237,8 @@ public class MainActivity extends Activity {
         rightWrap.addView(sysSubBar, new LinearLayout.LayoutParams(-1, -2));
         tripsSubBar = buildTripsSubBar();
         rightWrap.addView(tripsSubBar, new LinearLayout.LayoutParams(-1, -2));
+        controlsSubBar = buildControlsSubBar();
+        rightWrap.addView(controlsSubBar, new LinearLayout.LayoutParams(-1, -2));
         rightWrap.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         LinearLayout outer = new LinearLayout(this);
@@ -314,7 +329,8 @@ public class MainActivity extends Activity {
     private CockpitHubView cockpitHub;
     private CockpitHubView.TopBar betaTopBar;
     private CockpitHubView.BottomDock betaDock;
-    private LinearLayout pulseMenuBox, sysSubBar, tripsSubBar;
+    private LinearLayout pulseMenuBox, sysSubBar, tripsSubBar, controlsSubBar;
+    private TextView ctrlTabPulseBtn, ctrlTabStartBtn;
     private TextView sysTabSystemBtn, sysTabTilesBtn, sysTabTeleBtn, sysTabHealthBtn;
     private TextView tripsTabSummaryBtn, tripsTabLogBtn, tripsTabChargingBtn;
     private ScrollView menuScroll;
@@ -339,7 +355,7 @@ public class MainActivity extends Activity {
         if (betaUi) bar.setGravity(Gravity.CENTER_HORIZONTAL);
         bar.setVisibility(View.GONE);
 
-        tripsTabSummaryBtn = text("Summary", 15, TEXT, true);
+        tripsTabSummaryBtn = text(Words.t("pulse_sub_summary"), 15, TEXT, true);
         tripsTabSummaryBtn.setGravity(Gravity.CENTER);
         tripsTabSummaryBtn.setSingleLine(true);
         tripsTabSummaryBtn.setClickable(true);
@@ -348,7 +364,7 @@ public class MainActivity extends Activity {
             showTab(TAB_TRIPS);
         });
 
-        tripsTabLogBtn = text("Trip Log", 15, TEXT, true);
+        tripsTabLogBtn = text(Words.t("pulse_sub_trip_log"), 15, TEXT, true);
         tripsTabLogBtn.setGravity(Gravity.CENTER);
         tripsTabLogBtn.setSingleLine(true);
         tripsTabLogBtn.setClickable(true);
@@ -380,31 +396,61 @@ public class MainActivity extends Activity {
         return bar;
     }
 
+    private LinearLayout buildControlsSubBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(0, 0, 0, dp(10));
+        if (betaUi) bar.setGravity(Gravity.CENTER_HORIZONTAL);
+        bar.setVisibility(View.GONE);
+
+        ctrlTabPulseBtn = text(Words.t("pulse_dock_controls"), 15, TEXT, true);
+        ctrlTabPulseBtn.setGravity(Gravity.CENTER);
+        ctrlTabPulseBtn.setSingleLine(true);
+        ctrlTabPulseBtn.setClickable(true);
+        ctrlTabPulseBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE));
+
+        ctrlTabStartBtn = text(Words.t("pulse_sub_start_auto"), 15, TEXT, true);
+        ctrlTabStartBtn.setGravity(Gravity.CENTER);
+        ctrlTabStartBtn.setSingleLine(true);
+        ctrlTabStartBtn.setClickable(true);
+        ctrlTabStartBtn.setOnClickListener(v -> showTab(TAB_START));
+
+        TextView[] btns = {ctrlTabPulseBtn, ctrlTabStartBtn};
+        for (int i = 0; i < btns.length; i++) {
+            btns[i].setMinWidth(dp(148));
+            btns[i].setPadding(dp(22), 0, dp(22), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
+            if (i > 0) lp.leftMargin = dp(10);
+            bar.addView(btns[i], lp);
+        }
+        return bar;
+    }
+
     private LinearLayout buildSystemSubBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, 0, 0, dp(12));
         if (betaUi) bar.setGravity(Gravity.CENTER_HORIZONTAL);
         bar.setVisibility(View.GONE);
-        sysTabSystemBtn = text("General", 15, TEXT, true);
+        sysTabSystemBtn = text(Words.t("pulse_sub_general"), 15, TEXT, true);
         sysTabSystemBtn.setGravity(Gravity.CENTER);
         sysTabSystemBtn.setSingleLine(true);
         sysTabSystemBtn.setClickable(true);
         sysTabSystemBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_SYS));
 
-        sysTabTilesBtn = text("Home Tiles", 15, TEXT, true);
+        sysTabTilesBtn = text(Words.t("pulse_sub_home_tiles"), 15, TEXT, true);
         sysTabTilesBtn.setGravity(Gravity.CENTER);
         sysTabTilesBtn.setSingleLine(true);
         sysTabTilesBtn.setClickable(true);
         sysTabTilesBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_TILES));
 
-        sysTabTeleBtn = text("Telemetry", 15, TEXT, true);
+        sysTabTeleBtn = text(Words.t("pulse_sub_telemetry"), 15, TEXT, true);
         sysTabTeleBtn.setGravity(Gravity.CENTER);
         sysTabTeleBtn.setSingleLine(true);
         sysTabTeleBtn.setClickable(true);
         sysTabTeleBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_TELE));
 
-        sysTabHealthBtn = text("Battery Health", 15, TEXT, true);
+        sysTabHealthBtn = text(Words.t("pulse_sub_battery_health"), 15, TEXT, true);
         sysTabHealthBtn.setGravity(Gravity.CENTER);
         sysTabHealthBtn.setSingleLine(true);
         sysTabHealthBtn.setClickable(true);
@@ -1198,6 +1244,14 @@ public class MainActivity extends Activity {
                 paintSubTab(tripsTabSummaryBtn, tab == TAB_TRIPS && sub == 0, betaUi);
                 paintSubTab(tripsTabLogBtn, tab == TAB_TRIPS && sub == 1, betaUi);
                 paintSubTab(tripsTabChargingBtn, tab == TAB_BATTERY, betaUi);
+            }
+        }
+        if (controlsSubBar != null) {
+            boolean inCtrlGroup = betaUi && !launcherOnly && (tab == PulseExtensions.TAB_PULSE || tab == TAB_START);
+            controlsSubBar.setVisibility(inCtrlGroup ? View.VISIBLE : View.GONE);
+            if (inCtrlGroup) {
+                paintSubTab(ctrlTabPulseBtn, tab == PulseExtensions.TAB_PULSE, betaUi);
+                paintSubTab(ctrlTabStartBtn, tab == TAB_START, betaUi);
             }
         }
     }

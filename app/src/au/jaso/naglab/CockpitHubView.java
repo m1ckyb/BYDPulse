@@ -146,6 +146,12 @@ final class CockpitHubView {
         LinearLayout.LayoutParams app = new LinearLayout.LayoutParams(-1, -2);
         app.topMargin = a.dp(8);
         aCard.addView(avgSpeedPill, app);
+
+        TextView startAutoPill = statusPill(Words.t("pulse_hub_start_auto"), BrandConfig.RAISED, BrandConfig.CARD_BORDER, BrandConfig.TEXT,
+                () -> host.openTab(MainActivity.TAB_START));
+        LinearLayout.LayoutParams sap = new LinearLayout.LayoutParams(-1, -2);
+        sap.topMargin = a.dp(8);
+        aCard.addView(startAutoPill, sap);
         rightCol.addView(aCard, acp);
 
         // Card 3: NOW PLAYING

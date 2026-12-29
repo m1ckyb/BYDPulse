@@ -1721,7 +1721,8 @@ public class LauncherActivity extends Activity {
             lbl.setPadding(0, dp(4), 0, 0);
             pb.addView(lbl);
             pb.setClickable(true);
-            pb.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)));
+            pb.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)
+                    .putExtra(MainActivity.EXTRA_OPEN_HUB, true)));
             pulseBtn = pb;
         } else {
             TextView pb = txt("⚡ Pulse Hub", 15, BrandConfig.BG, true);
@@ -1730,7 +1731,8 @@ public class LauncherActivity extends Activity {
             pb.setPadding(dp(18), 0, dp(18), 0);
             pb.setClickable(true);
             pb.setOnClickListener(v -> {
-                Intent i = new Intent(this, MainActivity.class);
+                Intent i = new Intent(this, MainActivity.class)
+                        .putExtra(MainActivity.EXTRA_OPEN_HUB, true);
                 startActivity(i);
             });
             pulseBtn = pb;
