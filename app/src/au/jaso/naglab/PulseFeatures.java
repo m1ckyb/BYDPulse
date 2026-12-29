@@ -91,14 +91,64 @@ final class PulseFeatures {
         return (cur + 1) % 4;
     }
 
-    /** Convert BYD TPMS raw float (tenths of PSI 330..650, kPa 100..329, PSI 15..99, bar 0.8..6.0) to PSI. */
+    static final int TYRE_UNIT_AUTO = 0, TYRE_UNIT_PSI = 1, TYRE_UNIT_BAR = 2, TYRE_UNIT_KPA = 3;
+    static final String[] TYRE_UNIT_WORDS = {"Auto", "PSI", "BAR", "kPa"};
+
+    /** Auto-detect BYD TPMS raw unit (car reports tenths of its own unit:
+     *  8..65 = tenths of BAR (0.8..6.5 BAR), 150..650 = tenths of PSI (15..65 PSI),
+     *  1000..6500 = tenths of kPa (100..650 kPa), 0.8..6.5 = direct BAR). */
+    static int detectTyreUnit(float raw) {
+        if (Float.isNaN(raw) || raw <= 0f || raw >= 6500f) return TYRE_UNIT_PSI;
+        if (raw >= 1000f) return TYRE_UNIT_KPA;
+        if (raw >= 150f) return TYRE_UNIT_PSI;
+        if (raw >= 100f) return TYRE_UNIT_KPA;
+        if (raw >= 8f && raw <= 65f) return TYRE_UNIT_BAR;
+        if (raw >= 0.8f && raw <= 6.5f) return TYRE_UNIT_BAR;
+        return TYRE_UNIT_PSI;
+    }
+
+    /** Resolve display unit suffix ("PSI", "BAR", or "kPa") from user pref + live tyre readings. */
+    static String tyreUnitSuffix(float fl, float fr, float rl, float rr, int prefUnit) {
+        int u = prefUnit;
+        if (u == TYRE_UNIT_AUTO) {
+            float sample = (!Float.isNaN(fl) && fl > 0f && fl < 6500f) ? fl
+                    : (!Float.isNaN(fr) && fr > 0f && fr < 6500f) ? fr
+                    : (!Float.isNaN(rl) && rl > 0f && rl < 6500f) ? rl
+                    : (!Float.isNaN(rr) && rr > 0f && rr < 6500f) ? rr : Float.NaN;
+            u = Float.isNaN(sample) ? TYRE_UNIT_PSI : detectTyreUnit(sample);
+        }
+        return (u == TYRE_UNIT_BAR) ? "BAR" : (u == TYRE_UNIT_KPA) ? "kPa" : "PSI";
+    }
+
+    /** Convert BYD TPMS raw float (tenths of BAR 8..65, tenths of PSI 150..650, tenths of kPa 1000..6500,
+     *  or direct BAR 0.8..6.5) to PSI for consistent alert threshold checks. */
     static float tyrePsi(float raw) {
-        if (Float.isNaN(raw) || raw <= 0f || raw > 650f) return Float.NaN;
-        if (raw >= 330f) return raw / 10f;
-        if (raw >= 100f) return raw * 0.145038f;
-        if (raw >= 15f) return raw;
-        if (raw >= 0.8f && raw <= 6.0f) return raw * 14.5038f;
+        if (Float.isNaN(raw) || raw <= 0f || raw >= 6500f) return Float.NaN;
+        if (raw >= 1000f) return (raw / 10f) * 0.145038f;   // tenths of kPa (e.g. 2900 -> 290 kPa -> 42.1 PSI)
+        if (raw >= 150f && raw <= 650f) return raw / 10f;   // tenths of PSI (e.g. 423 -> 42.3 PSI)
+        if (raw >= 100f && raw < 150f) return raw * 0.145038f; // direct kPa fallback
+        if (raw >= 8f && raw <= 65f) return (raw / 10f) * 14.5038f; // tenths of BAR (e.g. 29 -> 2.9 BAR -> 42.1 PSI)
+        if (raw >= 0.8f && raw <= 6.5f) return raw * 14.5038f;      // direct BAR (e.g. 2.5 -> 36.3 PSI)
         return Float.NaN;
+    }
+
+    /** Format just the numeric value (e.g. "2.9", "42.3", "290", or "–") in the target unit (Auto/PSI/BAR/kPa). */
+    static String tyreNumberText(float raw, int prefUnit) {
+        float psi = tyrePsi(raw);
+        if (Float.isNaN(psi)) return "–";
+        int u = (prefUnit == TYRE_UNIT_AUTO) ? detectTyreUnit(raw) : prefUnit;
+        if (u == TYRE_UNIT_BAR) return String.format(Locale.US, "%.1f", psi / 14.5038f);
+        if (u == TYRE_UNIT_KPA) return String.valueOf(Math.round(psi / 0.145038f));
+        return String.format(Locale.US, "%.1f", psi);
+    }
+
+    /** Format value + unit label (e.g. "2.9 BAR", "42.3 PSI", "290 kPa", or "—"). */
+    static String tyreText(float raw, int prefUnit) {
+        String num = tyreNumberText(raw, prefUnit);
+        if ("–".equals(num)) return "—";
+        int u = (prefUnit == TYRE_UNIT_AUTO) ? detectTyreUnit(raw) : prefUnit;
+        String unit = (u == TYRE_UNIT_BAR) ? "BAR" : (u == TYRE_UNIT_KPA) ? "kPa" : "PSI";
+        return num + " " + unit;
     }
 
     /** Tyre alert level: 0 = normal, 1 = amber warning (<36 PSI or >3 PSI below highest tyre),
@@ -142,24 +192,9 @@ final class PulseFeatures {
         return sb.toString();
     }
 
-    /** Format a TPMS float reading (tenths of PSI 330..650, kPa 100..329, PSI 15..99, or bar 0.8..6.0) as PSI. */
+    /** Format a TPMS float reading using auto-detected unit (BAR / PSI / kPa). */
     static String tyreText(float raw) {
-        if (Float.isNaN(raw) || raw <= 0f || raw > 650f) return "—";
-        if (raw >= 330f) {
-            return String.format(Locale.US, "%.1f PSI", raw / 10f);
-        }
-        if (raw >= 100f) {
-            int psi = Math.round(raw * 0.145038f);
-            return psi + " PSI";
-        }
-        if (raw >= 15f) {
-            return Math.round(raw) + " PSI";
-        }
-        if (raw >= 0.8f && raw <= 6.0f) {
-            int psi = Math.round(raw * 14.5038f);
-            return psi + " PSI";
-        }
-        return "—";
+        return tyreText(raw, TYRE_UNIT_AUTO);
     }
 
     static String voltage12vLabel(int raw) {

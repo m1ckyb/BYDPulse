@@ -168,6 +168,13 @@ final class Trips {
         /** The battery kWh figure moves in 0.2 steps; more than this up while standing = charging. */
         static final float BAT_RISE = 0.4f;
 
+        /** Percent of the battery the drive used (#104: "36% → 11%, 25% used"), -1 when the car
+         *  didn't give both ends. A rise (charged with the car on along the way) counts as 0. */
+        int used() {
+            if (socStart < 0 || socEnd < 0) return -1;
+            return Math.max(0, socStart - socEnd);
+        }
+
         /** A snapshot for the screens: the service keeps extending its own trip on its thread. */
         Trip copy() {
             Trip t = new Trip();
@@ -256,7 +263,9 @@ final class Trips {
             if (Float.isNaN(batStart)) batStart = r.bat;
             // Charged with the car switched on, then driven off without a restart: the trip
             // starts from the charged battery, so the charge shows up before it.
-            if (r.km < MIN_KM && r.soc > socStart && socStart >= 0) {
+            // The kWh count too: a short top-up can add a kWh or two without moving the %.
+            if (r.km < MIN_KM && socStart >= 0 && (r.soc > socStart
+                    || (r.soc == socStart && !Float.isNaN(r.bat) && !Float.isNaN(batStart) && r.bat > batStart + BAT_RISE))) {
                 socStart = r.soc;
                 rise = r.wall;
                 if (!Float.isNaN(r.bat)) batStart = r.bat;
@@ -691,6 +700,23 @@ final class Trips {
     static final int TEST_FROM_PCT = 10;
     /** Smaller rises are rounding or the battery settling, not a charge. */
     static final int MIN_CHARGE_PCT = 2;
+    /** A rise in the car's own kWh count this big is a charge even when the % moved less than
+     *  MIN_CHARGE_PCT: a short top-up (owner, 29 Dec: 1.68 kWh at the wall, 16 min, ~1.5 kWh
+     *  into the battery, under 2% of the pack) was missed. The kWh figure moves in 0.2 steps, so
+     *  1 kWh is well clear of it settling. */
+    static final float MIN_CHARGE_KWH = 1.0f;
+
+    /** Charged between a and b: the % rose by MIN_CHARGE_PCT, or the car's kWh count rose by
+     *  MIN_CHARGE_KWH with the % agreeing (not down, and the kWh no more than the % rise plus
+     *  rounding can hold: a kWh jump the % doesn't show is a bad reading, not a charge). */
+    static boolean charged(int socFrom, int socTo, float batFrom, float batTo) {
+        if (socFrom < 0 || socTo < 0) return false;
+        int pct = socTo - socFrom;
+        if (pct >= MIN_CHARGE_PCT) return true;
+        if (pct < 0 || Float.isNaN(batFrom) || Float.isNaN(batTo)) return false;
+        float kwh = batTo - batFrom;
+        return kwh >= MIN_CHARGE_KWH && kwh <= (pct + 1.5f) * PACK_KWH / 100f;
+    }
 
     static final class Charge {
         /** Between these two times (end of one trip, start of the next). */
@@ -734,7 +760,7 @@ final class Trips {
         }
 
         static Charge between(Trip a, Trip b) {
-            if (a.socEnd < 0 || b.socStart < 0 || b.socStart - a.socEnd < MIN_CHARGE_PCT) return null;
+            if (!charged(a.socEnd, b.socStart, a.batEnd, b.batStart)) return null;
             Charge c = new Charge();
             c.from = a.end;
             c.to = b.start;

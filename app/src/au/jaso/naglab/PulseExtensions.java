@@ -66,7 +66,7 @@ final class PulseExtensions {
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
         private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn, avgSpeedBtn, avgSpeedDemoBtn, avgSpeedGrantBtn, avgSpeedStatusView;
         private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
-        private TextView hudAutoBtn, hudAutoRangeVal, semiBeamBtn, lightProbeVal, favContactsStatus;
+        private TextView hudAutoBtn, hudAutoRangeVal, favContactsStatus;
         private final TextView[] ambAreaBtns = new TextView[3];
         private final TextView[] ambBrightBtns = new TextView[6];
         private List<Trips.Trip> cachedTrips;
@@ -347,6 +347,29 @@ final class PulseExtensions {
             });
             accRow.addView(accBtn, new LinearLayout.LayoutParams(-2, -2));
             lnCard.addView(accRow, alp);
+
+            // Tyre Pressure Unit (Auto / PSI / BAR / kPa)
+            LinearLayout tpRow = new LinearLayout(a);
+            tpRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams tplp = new LinearLayout.LayoutParams(-1, -2);
+            tplp.topMargin = a.dp(12);
+            LinearLayout tpTxt = new LinearLayout(a);
+            tpTxt.setOrientation(LinearLayout.VERTICAL);
+            tpTxt.addView(a.text("Tyre Pressure Unit", 16, MainActivity.TEXT, true));
+            tpTxt.addView(a.text("Auto matches the car's unit, or force PSI, BAR, or kPa.", 13, MainActivity.SUB, false));
+            tpRow.addView(tpTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            final TextView tpBtn = a.text(PulseFeatures.TYRE_UNIT_WORDS[NagService.tyreUnitPref(a)], 14, BrandConfig.ACCENT, true);
+            tpBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
+            tpBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+            tpBtn.setClickable(true);
+            tpBtn.setOnClickListener(v -> {
+                int next = (NagService.tyreUnitPref(a) + 1) % PulseFeatures.TYRE_UNIT_WORDS.length;
+                NagService.setTyreUnitPref(a, next);
+                tpBtn.setText(PulseFeatures.TYRE_UNIT_WORDS[next]);
+                toast("Tyre Pressure Unit → " + PulseFeatures.TYRE_UNIT_WORDS[next]);
+            });
+            tpRow.addView(tpBtn, new LinearLayout.LayoutParams(-2, -2));
+            lnCard.addView(tpRow, tplp);
 
             // App Mode (Launcher + Nag Killer vs Launcher Only) + Re-run Setup Wizard
             LinearLayout modeRow = new LinearLayout(a);
@@ -686,10 +709,6 @@ final class PulseExtensions {
             wlLp.leftMargin = a.dp(8);
             ltRow.addView(welcomeBtn, wlLp);
             extrasCard.addView(ltRow, new LinearLayout.LayoutParams(-1, -2));
-
-            // Semi-Auto High Beam is hidden in full release (tracked in v2026.12.11-exp*)
-            semiBeamBtn = null;
-            lightProbeVal = null;
 
             // Controls Tab 2: Card 1 — Average Speed Zones (NSW, ACT & VIC)
             LinearLayout avgSpeedCard = a.card();
@@ -1368,16 +1387,6 @@ final class PulseExtensions {
             if (ambRhyBtn != null) ambRhyBtn.setText("Rhythm: " + (t.ambientRhythm == 1 ? "ON" : t.ambientRhythm == 0 ? "OFF" : "—"));
             if (hlVal != null) hlVal.setText("Level " + PulseExtras.headlightLabel(t.headlightLevel));
             if (welcomeBtn != null) welcomeBtn.setText("Welcome: " + (t.welcomeLights == 1 ? "ON" : t.welcomeLights == 0 ? "OFF" : "—"));
-            if (semiBeamBtn != null) {
-                boolean on = NagService.isSemiAutoBeam(a);
-                String stTxt = on ? ("ON (" + NagService.semiAutoBeam.stateLabel() + ")") : "OFF";
-                semiBeamBtn.setText("Semi-Auto High Beam: " + stTxt);
-                MainActivity.paintPick(semiBeamBtn, on);
-            }
-            if (lightProbeVal != null) {
-                lightProbeVal.setText("HB=" + t.highBeam + " · Auto=" + t.adaptiveLights
-                        + " (2B4=" + t.aiLight2B4 + " / 316=" + t.aiLight316 + ")");
-            }
             if (appModeBtn != null) {
                 appModeBtn.setText(Onboarding.modeLabel(
                         NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL));

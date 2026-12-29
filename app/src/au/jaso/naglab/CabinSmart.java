@@ -81,6 +81,12 @@ final class CabinSmart {
 
     /** Returns an alert message when any tyre drops below 34 PSI or >4 PSI below the highest tyre, else null. */
     synchronized String checkTpmsAlert(long nowMs, float rawFl, float rawFr, float rawRl, float rawRr) {
+        return checkTpmsAlert(nowMs, rawFl, rawFr, rawRl, rawRr, PulseFeatures.TYRE_UNIT_AUTO);
+    }
+
+    /** Returns an alert message formatted in the car's/user's tyre unit (Auto / PSI / BAR / kPa). */
+    synchronized String checkTpmsAlert(long nowMs, float rawFl, float rawFr, float rawRl, float rawRr, int prefUnit) {
+        float[] raws = {rawFl, rawFr, rawRl, rawRr};
         float[] psi = {
                 PulseFeatures.tyrePsi(rawFl), PulseFeatures.tyrePsi(rawFr),
                 PulseFeatures.tyrePsi(rawRl), PulseFeatures.tyrePsi(rawRr)
@@ -110,7 +116,7 @@ final class CabinSmart {
         if (worstIdx < 0) return null;
         lastAlertMs[worstIdx] = nowMs;
         lastAlertPsi[worstIdx] = worstPsi;
-        return String.format(Locale.US, "Low Tyre: %s %.1f PSI", TYRE_NAMES[worstIdx], worstPsi);
+        return "Low Tyre: " + TYRE_NAMES[worstIdx] + " " + PulseFeatures.tyreText(raws[worstIdx], prefUnit);
     }
 
     // ---- 3. Arrival Trip Summary Pill ----

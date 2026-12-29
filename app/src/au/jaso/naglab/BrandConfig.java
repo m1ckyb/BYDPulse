@@ -7,10 +7,11 @@ package au.jaso.naglab;
  */
 final class BrandConfig {
     static final String APP_NAME = "BYD Pulse";
-    static final String NAG_KILLER_BASE = "0.10.27";
+    static final String NAG_KILLER_BASE = "0.10.28-exp5";
     static final String PACKAGE_ID = "au.m1ckyb.bydpulse";
     static final String REPO_URL = "https://github.com/m1ckyb/BYDPulse";
     static final String REPO_DISPLAY = "github.com/m1ckyb/BYDPulse";
+    static final String REPORT_COLLECTOR_URL = "https://bydpulse-reports.michael-768.workers.dev";
     static final String APK_NAME = "bydpulse.apk";
     static final String USER_AGENT = "BYDPulse";
     static final String WATCHDOG_PREFIX = "bydpulse_watchdog";

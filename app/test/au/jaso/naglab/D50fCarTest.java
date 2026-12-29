@@ -135,6 +135,62 @@ public class D50fCarTest {
         assertTrue(r, r.contains("Other.SAFETY_PASSENGER_STATUS = 13"));
     }
 
+    /** The light section (D63): values and names, cabin lights first, and no setter ever called. */
+    @Test
+    public void lightReportReadsAndNeverWrites() {
+        android.hardware.bydauto.light.BYDAutoLightDevice d =
+                android.hardware.bydauto.light.BYDAutoLightDevice.getInstance(D50fCar.wrap(c));
+        String r = D50fLights.report(c);
+        assertTrue(r, r.contains("getInteriorLightMode() = 2"));
+        assertTrue(r, r.contains("getLightStatus(int) 0..9 = 30 31 32 33 34 35 36 37 38 39"));
+        assertTrue(r, r.contains("setInteriorLight(int,int)\n"));
+        assertTrue(r, r.contains("Light.LIGHT_INTERIOR_FRONT (700000001) = 1"));
+        assertTrue(r, r.contains("Light.LIGHT_INTERIOR_FRONT_SET (700000002)\n"));
+        assertTrue(r, r.indexOf("LIGHT_INTERIOR_FRONT") < r.indexOf("LIGHT_HIGH_BEAM"));
+        assertTrue(r, r.length() <= 11 * 1024);
+        assertEquals(0, d.setterCalls);
+        assertTrue(d.writes.isEmpty());
+        assertTrue(BYDAutoSettingDevice.getInstance(D50fCar.wrap(c)).writes.isEmpty());
+    }
+
+    /** The phone section (D63, two iPhones and a wired CarPlay box): which phone apps and services
+     *  the car has, BYD's phone settings with their values, and nothing ever written. */
+    @Test
+    public void phoneReportReadsAndNeverWrites() {
+        android.content.pm.PackageInfo pi = new android.content.pm.PackageInfo();
+        pi.packageName = "com.byd.carplay.ui";
+        pi.versionName = "1.0";
+        android.content.pm.ServiceInfo si = new android.content.pm.ServiceInfo();
+        si.packageName = pi.packageName;
+        si.name = "com.byd.carplay.ui.CarPlayService";
+        si.exported = true;
+        pi.services = new android.content.pm.ServiceInfo[]{si};
+        pi.applicationInfo = new android.content.pm.ApplicationInfo();
+        pi.applicationInfo.packageName = pi.packageName;
+        pi.applicationInfo.flags = android.content.pm.ApplicationInfo.FLAG_SYSTEM;
+        android.content.pm.PackageInfo mine = new android.content.pm.PackageInfo();   // one the owner installed
+        mine.packageName = "org.someone.phonelink";
+        mine.applicationInfo = new android.content.pm.ApplicationInfo();
+        mine.applicationInfo.packageName = mine.packageName;
+        org.robolectric.Shadows.shadowOf(c.getPackageManager()).installPackage(mine);
+        org.robolectric.Shadows.shadowOf(c.getPackageManager()).installPackage(pi);
+        BYDAutoSettingDevice d = BYDAutoSettingDevice.getInstance(D50fCar.wrap(c));
+        d.values.put(Setting.SETTING_CARPLAY_AUTO_CONNECT, 4);
+        String r = D50fPhones.report(c);
+        assertTrue(r, r.startsWith("Phones on this car (D50F, read only, nothing was changed):\n"));
+        assertTrue(r, r.contains("Sealion 7 phone service (com.ts.car.dcm.dccontroller): not on this car"));
+        assertTrue(r, r.contains("com.byd.carplay.ui 1.0\n"));
+        assertTrue(r, r.contains("      service com.byd.carplay.ui.CarPlayService (exported)\n"));
+        assertTrue(r, r.contains("Setting.SETTING_CARPLAY_AUTO_CONNECT (700000101) = 4"));
+        assertTrue(r, r.contains("Setting.SETTING_CARPLAY_AUTO_CONNECT_SET (700000102)\n"));
+        assertTrue(r, r.contains("Setting.SETTING_BLUETOOTH_PHONE_PRIORITY (700000103) ="));
+        assertTrue(r, !r.contains("LIGHT_"));
+        assertTrue(r, !r.contains("org.someone.phonelink"));
+        assertTrue(r, r.indexOf("SETTING_CARPLAY_AUTO_CONNECT") < r.indexOf("com.byd.carplay.ui"));
+        assertTrue(r, r.length() <= 4 * 1024);
+        assertTrue(d.writes.isEmpty());
+    }
+
     /** It sits near the top of a report that is cut at 98,304: under 30 KB whatever the car lists,
      *  and what goes is the long lists, never a reading. */
     @Test

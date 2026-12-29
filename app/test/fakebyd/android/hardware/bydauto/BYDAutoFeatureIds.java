@@ -16,6 +16,9 @@ public final class BYDAutoFeatureIds {
         public static int SETTING_DMS_DRIVER_MONITOR_ASSISTANCE_STATUS = 545259574;
         public static int SETTING_OIL_LIFE_NOT_WATCHED = 1;
         public static int SET_LF_MEMORY_LOCATION_SET = 1276186678;
+        public static int SETTING_CARPLAY_AUTO_CONNECT = 700000101;
+        public static int SETTING_CARPLAY_AUTO_CONNECT_SET = 700000102;
+        public static int SETTING_BLUETOOTH_PHONE_PRIORITY = 700000103;
     }
 
     public static final class Bodywork {
@@ -430,6 +433,12 @@ public final class BYDAutoFeatureIds {
         public static int ZZ_FLOODING_LOCATION_ID_WITH_A_VERY_LONG_NAME_LIKE_SOME_REAL_ONES_397 = 900000397;
         public static int ZZ_FLOODING_LOCATION_ID_WITH_A_VERY_LONG_NAME_LIKE_SOME_REAL_ONES_398 = 900000398;
         public static int ZZ_FLOODING_LOCATION_ID_WITH_A_VERY_LONG_NAME_LIKE_SOME_REAL_ONES_399 = 900000399;
+    }
+
+    public static final class Light {
+        public static int LIGHT_INTERIOR_FRONT = 700000001;
+        public static int LIGHT_INTERIOR_FRONT_SET = 700000002;
+        public static int LIGHT_HIGH_BEAM = 700000003;
     }
 
     public static final class Safety {

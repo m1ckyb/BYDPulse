@@ -16,6 +16,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
             NagService.event(c.getApplicationContext(), "boot broadcast came, up "
                     + android.os.SystemClock.elapsedRealtime() / 60_000 + " min since screen boot");
+            D50fKeep.carStarted();
         }
         AdbRescue.onBoot(c, action);
         LauncherStore.onBoot(c);
@@ -34,7 +35,7 @@ public class BootReceiver extends BroadcastReceiver {
 
                     @Override
                     public void done(boolean ok, String text) {
-                        NagService.event(c.getApplicationContext(), "helper after update: " + (ok ? "ok" : "failed") + ", " + text);
+                        NagService.event(c.getApplicationContext(), "helper after update: " + (ok ? "ok" : "failed") + ", " + text + HelperSetup.why());
                     }
                 });
             }

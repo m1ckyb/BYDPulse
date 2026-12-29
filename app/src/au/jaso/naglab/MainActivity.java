@@ -2259,8 +2259,9 @@ public class MainActivity extends Activity {
 
     private void showUpdatePrompt(final String tag, final String url, String name, String have) {
         Updater.clearNotification(this);
-        List<ReleaseNotes.Line> notes = ReleaseNotes.since(Updater.lastFeed, have, tag);
-        Sheet sh = new Sheet(this, Words.f("update_out", name)).note(Words.f("update_have", have) + inEnglish(notes));
+        boolean[] mine = new boolean[1];
+        List<ReleaseNotes.Line> notes = ReleaseNotes.since(Updater.lastFeed, have, tag, Words.t("lang_code"), mine);
+        Sheet sh = new Sheet(this, Words.f("update_out", name)).note(Words.f("update_have", have) + inEnglish(notes, mine[0]));
         addNotes(sh, notes);
         addAutoCheckSwitch(sh);
         sh.hint(Words.t("update_hint"));
@@ -2268,9 +2269,10 @@ public class MainActivity extends Activity {
                 .button(Words.t("main_install"), true, () -> runUpdate(url)).show();
     }
 
-    /** The notes are written once, in English: said up front to anyone using another language. */
-    private static String inEnglish(List<ReleaseNotes.Line> notes) {
-        return notes.isEmpty() || "en".equals(Words.t("lang_code")) ? "" : "  ·  " + Words.t("update_english");
+    /** The notes are written in English, some also in German (#103): when any of what's shown is
+     *  English, that's said up front to anyone using another language. */
+    private static String inEnglish(List<ReleaseNotes.Line> notes, boolean translated) {
+        return notes.isEmpty() || translated || "en".equals(Words.t("lang_code")) ? "" : "  ·  " + Words.t("update_english");
     }
 
     /** A release's notes in a box, which scrolls if they're long. */
@@ -2289,8 +2291,8 @@ public class MainActivity extends Activity {
     }
 
     /** What the version on the car changed (from Check for update, when there's nothing newer). */
-    private void whatsNew(List<ReleaseNotes.Line> notes) {
-        Sheet sh = new Sheet(this, Words.t("update_new")).note("Nag Killer " + version() + inEnglish(notes));
+    private void whatsNew(List<ReleaseNotes.Line> notes, boolean translated) {
+        Sheet sh = new Sheet(this, Words.t("update_new")).note("Nag Killer " + version() + inEnglish(notes, translated));
         addNotes(sh, notes);
         sh.button(Words.t("btn_close"), true, null).show();
     }
@@ -2350,8 +2352,9 @@ public class MainActivity extends Activity {
     private void upToDate() {
         Sheet up = new Sheet(this, Words.t("main_up_to_date")).text(Words.f("main_newest_version", version()));
         addAutoCheckSwitch(up);
-        List<ReleaseNotes.Line> notes = ReleaseNotes.of(Updater.lastFeed, version());
-        if (!notes.isEmpty()) up.button(Words.t("update_new"), false, () -> whatsNew(notes));
+        boolean[] mine = new boolean[1];
+        List<ReleaseNotes.Line> notes = ReleaseNotes.of(Updater.lastFeed, version(), Words.t("lang_code"), mine);
+        if (!notes.isEmpty()) up.button(Words.t("update_new"), false, () -> whatsNew(notes, mine[0]));
         up.button(Words.t("btn_close"), true, null).show();
     }
 
@@ -2652,22 +2655,12 @@ public class MainActivity extends Activity {
     /** Send the report the owner has just been shown, on their say-so: it is never sent by itself.
      *  Offers a 2-button choice: Send to BYD Pulse (self-hosted collector) vs Send to Nag Killer. */
     private void confirmSendReport(final String full) {
-        String pulseUrl = ShareClient.pulseCollectorUrl(this);
-        String note = pulseUrl.isEmpty()
-                ? "BYD Pulse collector: not configured yet (tap Send to BYD Pulse to set your /v1/report URL)."
-                : "BYD Pulse collector: " + pulseUrl;
+        final String pulseUrl = ShareClient.pulseCollectorUrl(this);
         new Sheet(this, Words.t("main_report_send_title")).text(Words.t("main_report_send_body"))
-                .note(note)
+                .note("Sends to BYD Pulse Car Report collector (" + pulseUrl + ") and returns a 6-character code to post on GitHub.")
                 .button(Words.t("btn_cancel"), false, null)
-                .button("Send to Nag Killer", false, () -> sendReportTo(full, Share.URL, "Nag Killer"))
-                .button("Send to BYD Pulse", true, () -> {
-                    String u = ShareClient.pulseCollectorUrl(this);
-                    if (u.isEmpty()) {
-                        promptPulseCollectorUrl(full);
-                    } else {
-                        sendReportTo(full, u, "BYD Pulse");
-                    }
-                }).show();
+                .button("Send to BYD Pulse", true, () -> sendReportTo(full, pulseUrl, "BYD Pulse"))
+                .show();
     }
 
     private void promptPulseCollectorUrl(final String full) {

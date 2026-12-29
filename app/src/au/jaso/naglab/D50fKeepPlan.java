@@ -79,7 +79,7 @@ final class D50fKeepPlan {
     }
 
     static final int OK = 0, WRITE = 1, WAIT = 2, UNKNOWN = 3, UNREAD = 4, GAVE_UP = 5;
-    /** Writes that didn't take in one app run before it stops trying that switch. */
+    /** Writes that didn't take in one start before it stops trying that switch until the next. */
     static final int MAX_FAILS = 3;
 
     /** What to do with one switch. now = its reading (app route), motion = D50fPlan.motion(). */
@@ -91,6 +91,16 @@ final class D50fKeepPlan {
         if (failures >= MAX_FAILS) return GAVE_UP;
         if (!"parked".equals(motion)) return WAIT;   // parked only, as in the test
         return WRITE;
+    }
+
+    /**
+     * Did the car just start? The app often stays running from one drive to the next here, so its
+     * own start says nothing (VGR2KE and RXM6HD: up 17 and 21 h). Driver monitoring, fatigue,
+     * distraction and child presence stay off all night and all come back on together at a real
+     * start; lane keeping comes back every few minutes on the parked car, so it doesn't count.
+     */
+    static boolean startSign(Proof p, Integer before, int now) {
+        return p != null && !"elka".equals(p.key) && before != null && before == p.off && now == p.on;
     }
 
     // ---------------------------------------------------------------- lane assist (D63)
@@ -152,6 +162,25 @@ final class D50fKeepPlan {
         if (now <= target) return OK;
         if (failures >= MAX_FAILS) return GAVE_UP;
         return parked ? WRITE : WAIT;
+    }
+
+    /**
+     * After MAX_FAILS writes didn't take, when to have another go in the same start. kosmos5457's
+     * car refused three in a row at 10:34 on 28 Dec (X4C8WS) and the app then left lane keeping and
+     * lane assist on for the rest of that drive, until the next start. 10 minutes, then 20, then
+     * 40, and after those three goes it waits for the next start: the app often runs all night on
+     * the parked car, which refuses writes then, and writing all night would only cost battery.
+     */
+    static final long RETRY_FIRST_MS = 10 * 60_000L, RETRY_MAX_MS = 60 * 60_000L;
+    static final int MAX_ROUNDS = 3;
+
+    /** rounds = how many times it already went again in this start. */
+    static long retryAfter(int rounds) {
+        return Math.min(RETRY_FIRST_MS << Math.min(Math.max(rounds, 0), 3), RETRY_MAX_MS);
+    }
+
+    static boolean retryDue(Long gaveUpAtMs, long nowMs, int rounds) {
+        return gaveUpAtMs != null && rounds < MAX_ROUNDS && nowMs - gaveUpAtMs >= retryAfter(rounds);
     }
 
     /** Look every QUICK_MS for QUICK_FOR_MS after a start or a wake (the car may put them back

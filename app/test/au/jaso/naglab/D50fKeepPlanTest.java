@@ -149,11 +149,31 @@ public class D50fKeepPlanTest {
         check(D50fKeepPlan.action(dms, 0, "parked", D50fKeepPlan.MAX_FAILS) == D50fKeepPlan.GAVE_UP, "3 writes that didn't take: stop for this run");
         check(D50fKeepPlan.action(null, 0, "parked", 0) == D50fKeepPlan.UNKNOWN, "no proof: never write");
 
+        // a new start with the app still running (VGR2KE, RXM6HD): these come back on only then
+        check(D50fKeepPlan.startSign(dms, 2, 0) && D50fKeepPlan.startSign(f, 2, 1), "driver monitoring or fatigue back on: the car started");
+        check(!D50fKeepPlan.startSign(elka, 0, 1), "lane keeping back on is not a start: it does that all night");
+        check(!D50fKeepPlan.startSign(dms, 0, 0) && !D50fKeepPlan.startSign(dms, 2, 2), "unchanged is not a start");
+        check(!D50fKeepPlan.startSign(dms, null, 0), "the first look is not a start by itself");
+        check(!D50fKeepPlan.startSign(dms, 2, 65535) && !D50fKeepPlan.startSign(null, 2, 0), "no value, or not proven: not a start");
+
         // pace: quick after a start or a wake, then once a minute
         check(D50fKeepPlan.delay(0) == D50fKeepPlan.QUICK_MS && D50fKeepPlan.delay(D50fKeepPlan.QUICK_FOR_MS - 1) == D50fKeepPlan.QUICK_MS,
                 "every 5 s for the first 3 minutes");
         check(D50fKeepPlan.delay(D50fKeepPlan.QUICK_FOR_MS) == D50fKeepPlan.SLOW_MS, "then every minute");
         check(D50fKeepPlan.QUICK_MS == 5_000 && D50fKeepPlan.SLOW_MS == 60_000 && D50fKeepPlan.QUICK_FOR_MS == 180_000, "the numbers");
+
+        // gave up in the middle of a start (X4C8WS, 28 Dec 10:35): another go later in the same start
+        long min = 60_000L;
+        check(D50fKeepPlan.retryAfter(0) == 10 * min, "first go again 10 minutes after it stopped");
+        check(D50fKeepPlan.retryAfter(1) == 20 * min && D50fKeepPlan.retryAfter(2) == 40 * min, "then 20, then 40");
+        check(D50fKeepPlan.retryAfter(3) == 60 * min && D50fKeepPlan.retryAfter(30) == 60 * min, "never more than an hour apart");
+        check(!D50fKeepPlan.retryDue(1_000L, 1_000L + 10 * min - 1, 0), "9 min 59 s: not yet");
+        check(D50fKeepPlan.retryDue(1_000L, 1_000L + 10 * min, 0), "10 min: go again");
+        check(!D50fKeepPlan.retryDue(1_000L, 1_000L + 10 * min, 1), "second time it waits 20");
+        check(!D50fKeepPlan.retryDue(null, Long.MAX_VALUE, 0), "never stopped: nothing to retry");
+        check(D50fKeepPlan.retryDue(1_000L, 1_000L + 40 * min, 2), "third go 40 min after");
+        check(!D50fKeepPlan.retryDue(1_000L, Long.MAX_VALUE, D50fKeepPlan.MAX_ROUNDS), "after three goes: wait for the next start (not all night)");
+        check(D50fKeepPlan.MAX_ROUNDS == 3, "three goes");
 
         lane();
 

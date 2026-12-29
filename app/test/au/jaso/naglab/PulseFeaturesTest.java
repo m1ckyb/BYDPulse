@@ -84,14 +84,20 @@ public final class PulseFeaturesTest {
         eq(PulseFeatures.petModeMessage("   "), PulseFeatures.DEFAULT_PET_MESSAGE);
         eq(PulseFeatures.petModeMessage("Back in 5 mins!"), "Back in 5 mins!");
 
+        // TPMS Auto / PSI / BAR / kPa parsing, conversion & formatting
         eq(PulseFeatures.tyreText(423f), "42.3 PSI");
         eq(PulseFeatures.tyreText(435f), "43.5 PSI");
-        eq(PulseFeatures.tyreText(250f), "36 PSI");
-        eq(PulseFeatures.tyreText(41f), "41 PSI");
-        eq(PulseFeatures.tyreText(2.5f), "36 PSI");
+        eq(PulseFeatures.tyreText(29f), "2.9 BAR");       // tenths of BAR (EU car)
+        eq(PulseFeatures.tyreText(24f), "2.4 BAR");
+        eq(PulseFeatures.tyreText(2.5f), "2.5 BAR");      // direct BAR
+        eq(PulseFeatures.tyreText(2900f), "290 kPa");     // tenths of kPa
+        eq(PulseFeatures.tyreText(423f, PulseFeatures.TYRE_UNIT_BAR), "2.9 BAR");
+        eq(PulseFeatures.tyreText(29f, PulseFeatures.TYRE_UNIT_PSI), "42.1 PSI");
+        eq(PulseFeatures.tyreText(29f, PulseFeatures.TYRE_UNIT_KPA), "290 kPa");
+        eq(PulseFeatures.tyreAlertLevel(PulseFeatures.tyrePsi(29f), new float[]{PulseFeatures.tyrePsi(29f)}), 0); // 2.9 BAR = 42.1 PSI -> normal!
         eq(PulseFeatures.tyreText(0f), "—");
         eq(PulseFeatures.tyreText(Float.NaN), "—");
-        eq(PulseFeatures.tyreText(999f), "—");
+        eq(PulseFeatures.tyreText(9999f), "—");
 
         eq(PulseFeatures.voltage12vLabel(1), "Normal");
         eq(PulseFeatures.voltage12vLabel(0), "Low");

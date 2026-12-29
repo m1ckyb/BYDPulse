@@ -508,6 +508,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 // there isn't the car's answer to this one (lightColour)
                 int read = colour > 0 ? s.lightColour() : s.adas.ambientBrightness();
                 int r = colour > 0 ? DriverPage.colourVerdict(colour, read) : DriverPage.brightVerdict(bright, read);
+                // only while nothing newer went to the light (a driver switch since: its wait stands)
+                if (r == DriverPage.TOOK && colour > 0 && ask == s.lightAsk) s.lightHand.chosen();
                 if (r == DriverPage.TOOK && follow) {
                     Drivers.saveAmbientColour(app, n, colour);
                     Drivers.saveAmbientBright(app, n, bright);
@@ -524,6 +526,63 @@ public class NagService extends Service implements DmsClient.Listener {
                 answer(cb, r);
             }, PAGE_READ_BACK_MS);
         });
+    }
+
+    /** The colour sent to the cabin at the last driver switch, until it shows (#113). Handler thread. */
+    private final CabinLight.Handover lightHand = new CabinLight.Handover();
+    /** A driver switch's light is read back after this: the car reads a write about a second late. */
+    private static final long LIGHT_SWITCH_READ_MS = 1500L;
+
+    /** Driver n's light at a driver switch (colour 1-127 and brightness 1-6, 0 = leave it), sent
+     *  the way their page sends it: BYD's multi-colour and music effects off first when either
+     *  reads on (they run the light by themselves, so the colour never showed: #113), the colour
+     *  sent again after LIGHT_AGAIN_MS, then read back and written as one event line. Until the
+     *  cabin shows the colour, it isn't kept as anyone's (lightHand). Handler thread. */
+    private void lightToDriver(final int n, final int col, final int b, int cabinBefore) {
+        final int[] fx = CabinLight.needsStill(col, b) ? adas.lightEffects() : null;
+        final boolean still = fx != null && (CabinLight.effectOn(fx[0]) || CabinLight.effectOn(fx[1]));
+        if (still) adas.lightEffectsOff(fx);
+        if (col > 0) lightGiven();
+        lightAsk++;
+        final Runnable send = () -> {
+            if (col > 0) adas.setAmbientRawIal(col);
+            if (b > 0) adas.setAmbientBrightness(b);
+        };
+        send.run();
+        lightHand.sent(col, cabinBefore);
+        final int ask = lightAsk;
+        if (still) h.postDelayed(() -> {
+            if (ask == lightAsk && adas.isReady()) send.run();
+        }, LIGHT_AGAIN_MS);
+        if (col <= 0 && !still) return;
+        h.postDelayed(() -> {
+            // something newer went to the light meanwhile: this read-back would judge that one
+            if (ask != lightAsk || !adas.isReady()) return;
+            StringBuilder line = new StringBuilder("cabin light for driver " + n + " (driver switch)");
+            if (col > 0) {
+                int read = lightColour();
+                lightHand.read(read);
+                int r = DriverPage.colourVerdict(col, read);
+                line.append(": colour ").append(col).append(", car reads ").append(read).append(" (")
+                        .append(r == DriverPage.TOOK ? "took" : r == DriverPage.DIDNT_TAKE ? "didn't take" : "no reading").append(")");
+            }
+            if (still) {
+                int[] after = adas.lightEffects();
+                line.append(", BYD's multi-colour / music effects read ").append(fx[0]).append("/").append(fx[1])
+                        .append(", sent off, read ").append(after[0]).append("/").append(after[1]).append(" (1 on, 2 off)");
+            }
+            Log.w(TAG, line.toString());
+            event(this, line.toString());
+        }, LIGHT_SWITCH_READ_MS);
+    }
+
+    /** The cabin's colour at a switch isn't the last driver's (the one sent for them never
+     *  showed), so their saved colour stays as it was. Handler thread. */
+    private void lightNotKept(int n, int read) {
+        String line = "cabin light: driver " + n + "'s colour left as saved, the cabin still reads " + read
+                + " (the colour sent at the last switch never showed)";
+        Log.w(TAG, line);
+        event(this, line);
     }
 
     /** Driver n's temperature (C) from their page. Goes in only while the A/C reads on; never
@@ -691,7 +750,10 @@ public class NagService extends Service implements DmsClient.Listener {
                 int n = Drivers.current(app);
                 if (Drivers.two(app)) {
                     if (Drivers.ambientSync(app)) {
-                        Drivers.saveAmbientColour(app, n, now.colour);
+                        // a colour sent at the last switch that hasn't shown yet: what the
+                        // cabin has is the driver before's, not this one's (#113)
+                        s.lightHand.read(now.colour);
+                        if (s.lightHand.mayKeep(now.colour)) Drivers.saveAmbientColour(app, n, now.colour);
                         Drivers.saveAmbientBright(app, n, now.bright);
                     }
                     if (Drivers.tempSync(app) && s.coolAt == 0 && !s.pendingTemp) Drivers.saveTemp(app, n, now.temp);
@@ -765,20 +827,16 @@ public class NagService extends Service implements DmsClient.Listener {
                     int was = lightColour();
                     LIGHT_TRY.back(cabin, lightNote, SystemClock.elapsedRealtime());
                     Drivers.saveAmbientBright(this, 3 - n, adas.ambientBrightness());
-                    Drivers.saveAmbientColour(this, 3 - n, was);
+                    // The cabin is the last driver's only once the colour sent for them at the
+                    // switch before really showed (#113): until then it's the driver before's.
+                    if (lightHand.mayKeep(was)) Drivers.saveAmbientColour(this, 3 - n, was);
+                    else if (lightHand.waiting() && CabinLight.ok(was)) lightNotKept(3 - n, was);
                     int col = Drivers.ambientColour(this, n);
-                    if (col > 0) {
-                        lightGiven();
-                        adas.setAmbientRawIal(col);
-                    } else if (Drivers.hadColour(this, n)) {
-                        // never kept yet: a car set up before 0.10.25 shows the shade of the colour
-                        // that driver had then; otherwise the light stays as it is and becomes theirs
-                        lightGiven();
-                        adas.setAmbientColorIndex(Drivers.colourIndex(this, n));
-                    }
-                    lightAsk++;
+                    // never kept yet: a car set up before 0.10.25 shows the shade of the colour
+                    // that driver had then; otherwise the light stays as it is and becomes theirs
+                    if (col <= 0 && Drivers.hadColour(this, n)) col = DriverKeys.ialForIndex(Drivers.colourIndex(this, n));
                     int b = Drivers.ambientBright(this, n);
-                    if (b > 0) adas.setAmbientBrightness(b);
+                    lightToDriver(n, col, b, was);
                 }
                 if (Drivers.tempSync(this)) {
                     // During Hot day start's Max minute the set temperature is Max's, not the
@@ -1142,7 +1200,6 @@ public class NagService extends Service implements DmsClient.Listener {
                 || SteeringKeys.isEnabled(c)
                 || isAvgSpeedEnabled(c)
                 || avgSpeedTracker.isActive()
-                || isSemiAutoBeam(c)
                 || keepWifiOn(c) || !startupWifiSsid(c).isEmpty() || tripsOn(c) || openOn(c) || Drivers.two(c)
                 || p.getBoolean(KEY_LIVE_DASH, false) || p.getBoolean(KEY_LIVE_MINI, false)
                 || ShareClient.dailyOn(c) || D50fKeep.on(c)
@@ -1311,6 +1368,27 @@ public class NagService extends Service implements DmsClient.Listener {
             Log.w(TAG, "mobile data for maps: " + r);
             if ("lifted".equals(r) || "failed".equals(r)) event(app, "maps over mobile data: BYD's block " + r);
         }, "naglab-mobile-data").start();
+    }
+
+    /** Before an update check or download (#103, pama84 "update also per car's LTE?"): on a car
+     *  that keeps apps off its SIM, ask it to let the app through first, whatever the map
+     *  settings. Blocks (worker threads only). Skipped on Wi-Fi; with no network at all it's
+     *  tried, because a blocked app sees none. Shares the maps' 10 minutes between tries. */
+    static void liftDataBlockForUpdate(Context c) {
+        final Context app = c.getApplicationContext();
+        try {
+            android.net.ConnectivityManager cm = app.getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities nc = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+            if (nc != null && !nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return;
+        } catch (Throwable t) {
+            return;
+        }
+        long t = SystemClock.elapsedRealtime();
+        if (dataBlockTried != 0 && t - dataBlockTried < 10 * 60_000L) return;
+        dataBlockTried = t;
+        String r = HelperSetup.liftDataBlock(app);
+        Log.w(TAG, "mobile data for the update check: " + r);
+        if ("lifted".equals(r) || "failed".equals(r)) event(app, "update over mobile data: BYD's block " + r);
     }
 
     static java.io.File routesDir(Context c) {
@@ -5092,6 +5170,7 @@ public class NagService extends Service implements DmsClient.Listener {
     }
 
     static final String KEY_LAUNCHER_ACCENT = "pulse_launcher_accent";
+    static final String KEY_TYRE_UNIT = "pulse_tyre_unit";
 
     static int launcherAccentMode(Context c) {
         int v = c.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_LAUNCHER_ACCENT, PulseFeatures.ACCENT_DEFAULT);
@@ -5101,6 +5180,16 @@ public class NagService extends Service implements DmsClient.Listener {
     static void setLauncherAccentMode(Context c, int mode) {
         int m = (mode >= 0 && mode <= 2) ? mode : PulseFeatures.ACCENT_DEFAULT;
         c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_LAUNCHER_ACCENT, m).apply();
+    }
+
+    static int tyreUnitPref(Context c) {
+        int v = c.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_TYRE_UNIT, PulseFeatures.TYRE_UNIT_AUTO);
+        return (v >= 0 && v <= 3) ? v : PulseFeatures.TYRE_UNIT_AUTO;
+    }
+
+    static void setTyreUnitPref(Context c, int unit) {
+        int u = (unit >= 0 && unit <= 3) ? unit : PulseFeatures.TYRE_UNIT_AUTO;
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_TYRE_UNIT, u).apply();
     }
     private static long lastTailgateMs;
 
@@ -5144,7 +5233,6 @@ public class NagService extends Service implements DmsClient.Listener {
     // ---- Smart Cabin & Driving Helpers (Auto-Recirc PM2.5, TPMS Alert, Arrival Summary, Headlight Dim, Auto HUD, Cabin Refresh) ----
     static final CabinSmart cabinSmart = new CabinSmart();
     static final HudAuto hudAuto = new HudAuto();
-    static final SemiAutoBeam semiAutoBeam = new SemiAutoBeam();
     static final AvgSpeedTracker avgSpeedTracker = new AvgSpeedTracker();
     static volatile AvgSpeedTracker.Snapshot avgSpeedSnap = AvgSpeedTracker.Snapshot.INACTIVE;
     private static final String KEY_AVG_SPEED = "pulse_avg_speed_enabled";
@@ -5355,88 +5443,6 @@ public class NagService extends Service implements DmsClient.Listener {
     private static final String KEY_HUD_AUTO = "pulse_hud_auto";
     private static final String KEY_HUD_AUTO_MIN = "pulse_hud_auto_min_";
     private static final String KEY_HUD_AUTO_MAX = "pulse_hud_auto_max_";
-    private static final String KEY_SEMI_AUTO_BEAM = "pulse_semi_auto_beam";
-
-    static boolean isSemiAutoBeam(Context c) {
-        return false; // Experimental: disabled in full release (tracked for v2026.12.11-exp*)
-    }
-
-    static void setSemiAutoBeam(Context c, boolean on) {
-        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SEMI_AUTO_BEAM, on).apply();
-        semiAutoBeam.reset();
-        NagService s = self;
-        if (s != null) {
-            if (on) s.startSemiAutoBeamLoop();
-            else s.stopSemiAutoBeamLoop();
-        } else if (on) {
-            sync(c);
-        }
-    }
-
-    private static final long SEMI_AUTO_BEAM_MS = 500L;
-    private int lastLoggedHb = -99, lastLoggedAuto = -99;
-    private boolean lastLoggedLamps = false;
-
-    private final Runnable semiAutoBeamLoop = new Runnable() {
-        @Override
-        public void run() {
-            if (!isSemiAutoBeam(NagService.this)) return;
-            if (adas != null && adas.isReady()) {
-                int auto = adas.adaptiveLights();
-                int hb = adas.highBeamState();
-                boolean lamps = adas.lampsOn();
-                if (hb != lastLoggedHb || auto != lastLoggedAuto || lamps != lastLoggedLamps) {
-                    lastLoggedHb = hb;
-                    lastLoggedAuto = auto;
-                    lastLoggedLamps = lamps;
-                    int raw2b4 = adas.aiDistanceLight2B4();
-                    int raw316 = adas.aiDistanceLight316();
-                    Log.w(TAG, "semi-auto beam: hb=" + hb + " auto=" + auto + " lamps=" + lamps
-                            + " 2B4=" + raw2b4 + " 316=" + raw316 + " (" + semiAutoBeam.stateLabel() + ")");
-                }
-                evalSemiAutoBeam(SystemClock.elapsedRealtime(), auto, hb, lamps);
-            }
-            h.postDelayed(this, SEMI_AUTO_BEAM_MS);
-        }
-    };
-
-    private void startSemiAutoBeamLoop() {
-        lastLoggedHb = -99;
-        lastLoggedAuto = -99;
-        h.removeCallbacks(semiAutoBeamLoop);
-        h.postDelayed(semiAutoBeamLoop, SEMI_AUTO_BEAM_MS);
-    }
-
-    private void stopSemiAutoBeamLoop() {
-        h.removeCallbacks(semiAutoBeamLoop);
-    }
-
-    private void evalSemiAutoBeam(long now, int autoBeam, int highBeam, boolean lampsOn) {
-        int beamCmd = semiAutoBeam.eval(now, isSemiAutoBeam(this), autoBeam, highBeam, lampsOn);
-        if (beamCmd == SemiAutoBeam.CMD_PAUSE || beamCmd == SemiAutoBeam.CMD_REARM) {
-            final boolean wantOn = (beamCmd == SemiAutoBeam.CMD_REARM);
-            int r = adas.setAdaptiveLights(wantOn);
-            int raw2b4 = adas.aiDistanceLight2B4();
-            int raw316 = adas.aiDistanceLight316();
-            String line = "semi-auto beam -> " + (wantOn ? "RE-ARM" : "PAUSE")
-                    + " (reply=" + r + " hb=" + highBeam + " 2B4=" + raw2b4 + " 316=" + raw316 + ")";
-            Log.w(TAG, line);
-            event(this, line);
-            final String msg = wantOn ? "Semi-Auto High Beam: Re-armed" : "Semi-Auto High Beam: Paused";
-            mainH.post(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT).show());
-            h.postDelayed(() -> {
-                if (adas != null && adas.isReady()) {
-                    int rb = adas.adaptiveLights();
-                    int b4 = adas.aiDistanceLight2B4();
-                    int b316 = adas.aiDistanceLight316();
-                    String rbLine = "semi-auto beam read-back: auto=" + rb + " (wanted " + (wantOn ? 1 : 0)
-                            + ") 2B4=" + b4 + " 316=" + b316;
-                    Log.w(TAG, rbLine);
-                    event(NagService.this, rbLine);
-                }
-            }, 1_000L);
-        }
-    }
 
     private android.hardware.SensorManager hudSensorMgr;
     private android.hardware.SensorEventListener hudLightListener;
@@ -5743,7 +5749,7 @@ public class NagService extends Service implements DmsClient.Listener {
         }
 
         // 2. Live TPMS Puncture / Drop Alert (< 34 PSI or > 4 PSI drop)
-        String tpmsAlert = cabinSmart.checkTpmsAlert(now, t.fl, t.fr, t.rl, t.rr);
+        String tpmsAlert = cabinSmart.checkTpmsAlert(now, t.fl, t.fr, t.rl, t.rr, tyreUnitPref(this));
         if (tpmsAlert != null) {
             pulseTpmsAlertBanner = tpmsAlert;
             pulseTpmsAlertUntilMs = now + 15_000L;
@@ -5804,7 +5810,7 @@ public class NagService extends Service implements DmsClient.Listener {
         }
 
         // 7. Semi-Auto High Beam (also polled every 500 ms in background via semiAutoBeamLoop)
-        evalSemiAutoBeam(now, t.adaptiveLights, t.highBeam, t.lampsOn);
+        // 6. Semi-auto high beam removed (BYD AFL latch behaviour prevents software re-arm)
     }
 
     static void pulseShade(Context c, final int action) {
@@ -6154,7 +6160,7 @@ public class NagService extends Service implements DmsClient.Listener {
             public void done(boolean ok, String text) {
                 if (ok) p.edit().putLong(KEY_HELPER_VC, now).apply();
                 else p.edit().putLong(KEY_HELPER_TRY_VC, now).putInt(KEY_HELPER_TRIES, tries + 1).apply();
-                event(c, "helper handed version " + now + ": " + (ok ? "ok" : "failed") + ", " + text);
+                event(c, "helper handed version " + now + ": " + (ok ? "ok" : "failed") + ", " + text + HelperSetup.why());
             }
         }), 20_000);
     }
@@ -6561,6 +6567,8 @@ public class NagService extends Service implements DmsClient.Listener {
 
     private static final long HELPER_RETRY_MS = 10 * 60_000L;
     private long lastHelperTry;
+    private volatile int helperTries;
+    private volatile String lastHelperNote;
 
     /** No heartbeat from the shell watchdog (e.g. after a screen reboot): try to start it via
      *  Wireless ADB on 127.0.0.1. Quietly fails if ADB is off; the app screen shows the state. */
@@ -6573,7 +6581,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 if (lastHelperTry != 0 && now - lastHelperTry < HELPER_RETRY_MS) return;
                 lastHelperTry = now;
                 Log.w(TAG, "no helper heartbeat -> trying to start it via local ADB");
-                HelperSetup.start(NagService.this, false, new HelperSetup.Progress() {
+                final long upMin = now / 60_000;
+                boolean began = HelperSetup.start(NagService.this, false, new HelperSetup.Progress() {
                     @Override
                     public void step(String text) {
                     }
@@ -6581,8 +6590,23 @@ public class NagService extends Service implements DmsClient.Listener {
                     @Override
                     public void done(boolean ok, String text) {
                         Log.w(TAG, "helper auto-start: " + text);
+                        helperTries++;
+                        // D63 (X4C8WS): after a full screen reboot the helper didn't come back and
+                        // the report couldn't say why. One line per try, a repeat of the same
+                        // failure only once, so a night of tries doesn't fill the log.
+                        String line = (ok ? "ok" : "failed") + ", " + text + HelperSetup.why();
+                        if (ok || !line.equals(lastHelperNote)) {
+                            event(getApplicationContext(), "helper start (no heartbeat, try " + helperTries + ", up " + upMin
+                                    + " min since screen boot): " + line);
+                        }
+                        lastHelperNote = ok ? null : line;
                     }
                 });
+                if (!began && !"busy".equals(lastHelperNote)) {
+                    lastHelperNote = "busy";
+                    event(getApplicationContext(), "helper start (no heartbeat, up " + upMin
+                            + " min since screen boot): another helper setup was already running");
+                }
             }
         }, delayMs);
     }
@@ -6876,7 +6900,6 @@ public class NagService extends Service implements DmsClient.Listener {
         if (drivers != null) drivers.hide();
         if (chip != null) chip.hide();
         stopAvgSpeedTracking();
-        stopSemiAutoBeamLoop();
         try {
             unregisterReceiver(wake);
             unregisterReceiver(panelRx);

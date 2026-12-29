@@ -25,16 +25,21 @@ public final class CabinSmartTest {
         eq(cs.evalPm25Recirc(100_000, true, 1, 1, 60), CabinSmart.RECIRC_NOOP);
         eq(cs.evalPm25Recirc(150_000, true, 1, 1, 10), CabinSmart.RECIRC_NOOP);
 
-        // 2. Live TPMS Puncture / Drop Alert (raw PSI values; 410f..412f are tenths-of-PSI)
+        // 2. Live TPMS Puncture / Drop Alert (BYD tenths-of-PSI: 410f..412f = 41.0..41.2 PSI; tenths-of-BAR: 29f = 2.9 BAR)
         eq(cs.checkTpmsAlert(10_000, 410f, 412f, 408f, 410f), null);
-        // Drop FL to 31.8 PSI -> immediate alert
-        eq(cs.checkTpmsAlert(15_000, 31.8f, 41.2f, 40.8f, 41.0f), "Low Tyre: Front Left 31.8 PSI");
+        // Normal BAR car (2.9 BAR = 42.1 PSI) must NOT false-alert!
+        eq(cs.checkTpmsAlert(12_000, 29f, 29f, 29f, 29f), null);
+        // Drop FL to 31.8 PSI (318 tenths-of-PSI) -> immediate alert
+        eq(cs.checkTpmsAlert(15_000, 318f, 412f, 408f, 410f), "Low Tyre: Front Left 31.8 PSI");
         // Within 5 min cooldown at same pressure -> suppressed
-        eq(cs.checkTpmsAlert(30_000, 31.5f, 41.2f, 40.8f, 41.0f), null);
+        eq(cs.checkTpmsAlert(30_000, 315f, 412f, 408f, 410f), null);
         // Drops another >= 2.0 PSI -> alerts immediately even inside cooldown!
-        eq(cs.checkTpmsAlert(40_000, 29.5f, 41.2f, 40.8f, 41.0f), "Low Tyre: Front Left 29.5 PSI");
+        eq(cs.checkTpmsAlert(40_000, 295f, 412f, 408f, 410f), "Low Tyre: Front Left 29.5 PSI");
         // >4 PSI spread (RR at 36.0 vs 41.2) -> alerts
-        eq(cs.checkTpmsAlert(50_000, 41.2f, 41.2f, 41.0f, 36.0f), "Low Tyre: Rear Right 36.0 PSI");
+        eq(cs.checkTpmsAlert(50_000, 412f, 412f, 410f, 360f), "Low Tyre: Rear Right 36.0 PSI");
+        // BAR car low tyre (2.1 BAR = 30.5 PSI) -> alerts in BAR
+        CabinSmart csBar = new CabinSmart();
+        eq(csBar.checkTpmsAlert(60_000, 21f, 29f, 29f, 29f), "Low Tyre: Front Left 2.1 BAR");
 
         // 3. Arrival Trip Summary Pill
         eq(cs.checkArrivalSummary(Trips.GEAR_P, 12.0f, 2.0f, 15), null); // first reading in Park -> no-op

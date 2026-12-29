@@ -1236,13 +1236,6 @@ public class LauncherActivity extends Activity {
                 renderDynamicControls();
                 return;
             }
-            case HomeTiles.SEMI_BEAM: {
-                boolean next = !NagService.isSemiAutoBeam(this);
-                NagService.setSemiAutoBeam(this, next);
-                toast("Semi-Auto High Beam → " + (next ? "ON" : "OFF"));
-                renderDynamicControls();
-                return;
-            }
             case HomeTiles.REAR_DEF: {
                 boolean cur = t != null && t.defrostRear == 1;
                 boolean next = !cur;
@@ -2055,9 +2048,11 @@ public class LauncherActivity extends Activity {
             }
 
             if (tyreCar != null) {
+                int tu = NagService.tyreUnitPref(this);
+                tyreCar.setUnit(PulseFeatures.tyreUnitSuffix(t.fl, t.fr, t.rl, t.rr, tu));
                 tyreCar.set(new String[]{
-                        Live.tyreText(t.fl), Live.tyreText(t.fr),
-                        Live.tyreText(t.rl), Live.tyreText(t.rr)
+                        PulseFeatures.tyreNumberText(t.fl, tu), PulseFeatures.tyreNumberText(t.fr, tu),
+                        PulseFeatures.tyreNumberText(t.rl, tu), PulseFeatures.tyreNumberText(t.rr, tu)
                 }, new String[4]);
                 tyreCar.setTyreTemp(Live.tyreTempOk(t.tyreTemp) ? (Math.round(t.tyreTemp) + "°C") : null);
                 tyreCar.setCarState(t.doorMask, t.windowOpenPct, t.sunshadePct, t.lampsOn, charging);
@@ -2419,15 +2414,6 @@ public class LauncherActivity extends Activity {
                 btn.setCaption("Adaptive");
                 btn.set(R.drawable.ic_adaptive_lights, 0, 0, 0, BrandConfig.ACCENT, on,
                         "Adaptive Lights " + (on ? "ON" : "OFF"));
-                return;
-            }
-            case HomeTiles.SEMI_BEAM: {
-                boolean on = NagService.isSemiAutoBeam(this);
-                boolean paused = on && NagService.semiAutoBeam.isPaused();
-                btn.setCaption(paused ? "Semi: Paused" : "Semi Beam");
-                btn.set(R.drawable.ic_adaptive_lights, 0, 0, 0,
-                        paused ? BrandConfig.WARN : BrandConfig.ACCENT, on,
-                        "Semi-Auto High Beam " + (paused ? "Paused" : on ? "ON" : "OFF"));
                 return;
             }
             case HomeTiles.REAR_DEF: {

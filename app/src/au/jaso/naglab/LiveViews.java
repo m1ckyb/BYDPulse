@@ -31,6 +31,7 @@ final class LiveViews {
         private final android.graphics.Path path = new android.graphics.Path();
         private final String[] p = {"–", "–", "–", "–"}, t = {null, null, null, null};
         private String tyreTempBadge;
+        private String unitSuffix = "PSI";
         private float kw = Float.NaN;
         private boolean awd;
         private int driveColor = MainActivity.TEXT;
@@ -73,6 +74,14 @@ final class LiveViews {
                 t[i] = temp[i];
             }
             if (!same) invalidate();
+        }
+
+        /** Unit suffix drawn on the tyre pills ("PSI", "BAR", or "kPa"). */
+        void setUnit(String u) {
+            String next = (u == null || u.isEmpty()) ? "PSI" : u;
+            if (next.equals(unitSuffix)) return;
+            unitSuffix = next;
+            invalidate();
         }
 
         /** Optional single tyre temperature badge (e.g. "30°C") drawn cleanly under the car. */
@@ -341,7 +350,7 @@ final class LiveViews {
                     cv.drawRoundRect(r, ph * 0.45f, ph * 0.45f, pBg);
                     cv.drawRoundRect(r, ph * 0.45f, ph * 0.45f, pBd);
                     pTxt.setColor(col);
-                    cv.drawText(hasVal ? (p[i] + " PSI") : "-- PSI", r.centerX(),
+                    cv.drawText(hasVal ? (p[i] + " " + unitSuffix) : ("-- " + unitSuffix), r.centerX(),
                             r.centerY() - (pfm.ascent + pfm.descent) * 0.5f, pTxt);
                 }
                 if (tyreTempBadge != null && !tyreTempBadge.isEmpty()) {

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="227"
-    android:versionName="2026.12.11">
+    android:versionCode="232"
+    android:versionName="2026.12.12-exp5">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -27,6 +27,8 @@
     <!-- protectionLevel normal on the Sealion 7; for the speed-chime / lane-assist work later. -->
     <!-- Phone follows the driver (#50): ask the car's CarPlay for the driver's phone -->
     <uses-permission android:name="car.permission.CARPLAY_DEVICE_LIST" />
+    <!-- ... and the car's Android Auto (protectionLevel normal, declared by the car's own service) -->
+    <uses-permission android:name="car.permission.ANDROIDAUTO_DEVICE_LIST" />
     <uses-permission android:name="android.permission.BYDAUTO_SETTING_GET" />
     <uses-permission android:name="android.permission.BYDAUTO_SETTING_SET" />
     <uses-permission android:name="android.permission.BYDAUTO_ADAS_GET" />

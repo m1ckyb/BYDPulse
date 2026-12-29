@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.text.Layout;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.view.ViewGroup;
@@ -58,6 +59,7 @@ public class ScreensTest {
         batteryTest(null);
         NagService.live = null;
         NagService.tripNow = null;
+        TripsScreen.auCar = false;   // an EU car unless a scene says otherwise: no region thread
         NagService.plugged = false;
         NagService.chargeKw = Float.NaN;
         NagService.chargeRestMin = -1;
@@ -79,7 +81,9 @@ public class ScreensTest {
                 .remove(Share.KEY_DUE_FOR).remove(Share.KEY_FORGET).remove(BatteryScreen.KEY_PACK)
                 .remove(Drivers.KEY_COUNT).remove(Drivers.KEY_CURRENT).remove(Drivers.KEY_BUTTON).remove(DmsMode.KEY)
                 .remove(LaneMode.KEY).remove(LaneMode.ALERT_KEY)
+                .remove(FbtYear.KEY_ON).remove(FbtYear.KEY_STATE).remove(FbtYear.KEY_TARGET)
                 .remove(TripsScreen.KEY_SUM_TAB).remove(TripsScreen.KEY_RESET_START).remove(TripsScreen.KEY_RESET_CHARGE).remove(TripsScreen.KEY_RESET_LIFE)
+                .remove(NagService.KEY_ROUTES)
                 .remove(Drivers.KEY_NAME + 1).remove(Drivers.KEY_NAME + 2)
                 .remove(Drivers.KEY_COLOUR + 1).remove(Drivers.KEY_COLOUR + 2)
                 // the helper counts as running: the screen must not go looking for the car's adb
@@ -296,6 +300,139 @@ public class ScreensTest {
         check("trips-upright-1h35", MainActivity.TAB_TRIPS);
     }
 
+    // ---- FBT year log (PR #97 rework): Australian cars only, off by default
+
+    /** On, with the 1 April odometer typed in (4,500): 12,163 now = 7,663 km this FBT year. */
+    private static void fbtScene(int target) {
+        tripsParkedAfter46kmScene0();
+        TripsScreen.auCar = true;
+        FbtYear.State st = new FbtYear.State();
+        long now = System.currentTimeMillis();
+        FbtYear.look(st, now, 12163f, java.util.TimeZone.getDefault());
+        FbtYear.typed(st, 4500f, now, java.util.TimeZone.getDefault());
+        android.content.SharedPreferences.Editor e = app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(FbtYear.KEY_ON, true).putString(FbtYear.KEY_STATE, st.save()).putInt(TripsScreen.KEY_SUM_TAB, TripsScreen.FBT);
+        if (target > 0) e.putInt(FbtYear.KEY_TARGET, target);
+        e.commit();
+    }
+
+    private static void tripsParkedAfter46kmScene0() {
+        try {
+            tripsParkedAfter46kmScene();
+        } catch (Exception ex) {
+            throw new RuntimeException(ex);
+        }
+    }
+
+    /** A European car: no switch, the card keeps its three tabs. */
+    @Test
+    public void tripsFbtEuropeanCar() throws Exception {
+        tripsParkedAfter46kmScene();
+        List<TextView> shown = check("trips-fbt-eu", MainActivity.TAB_TRIPS);
+        if (shows(shown, "FBT year log") || shows(shown, "FBT year")) fail("trips-fbt-eu: the FBT year shows on a European car");
+    }
+
+    /** An Australian car, not switched on: the switch is there and off, the card has its three tabs. */
+    @Test
+    public void tripsFbtOff() throws Exception {
+        tripsParkedAfter46kmScene();
+        TripsScreen.auCar = true;
+        List<TextView> shown = check("trips-fbt-off", MainActivity.TAB_TRIPS);
+        must("trips-fbt-off", shown, "FBT year log", "Km since 1 April, for tax time.", "Record trips");
+        if (exactly(shown, "FBT year") || shows(shown, "Tax time")) fail("trips-fbt-off: the tab shows before it's switched on");
+        if (at(shown, "Record trips")[1] <= at(shown, "FBT year log")[1]) fail("trips-fbt-off: Record trips isn't under the FBT switch");
+    }
+
+    @Test
+    public void tripsFbtLog() throws Exception {
+        fbtScene(0);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        List<TextView> shown = look(a, "trips-fbt-log");
+        must("trips-fbt-log", shown, "FBT year", "Tax time", "7,663", "12,163", "odometer", "days left", "Since 1 Apr · odometer 4,500");
+        int s = at(shown, "Since start")[0], c = at(shown, "Since charge")[0], f = at(shown, "FBT year")[0];
+        if (!(s < c && c < f)) fail("trips-fbt-log: FBT year isn't the fourth tab");
+        if (resetButton(a) != null) fail("trips-fbt-log: nothing on the FBT year resets");
+        if (shows(shown, "km left")) fail("trips-fbt-log: no estimate set, so no km left");
+    }
+
+    @Test
+    public void tripsFbtEstimate() throws Exception {
+        fbtScene(15_000);
+        List<TextView> shown = check("trips-fbt-estimate", MainActivity.TAB_TRIPS);
+        must("trips-fbt-estimate", shown, "7,663", "km left", "km a month", "days left", "Tax time");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsFbtUpright() throws Exception {
+        fbtScene(15_000);
+        List<TextView> shown = check("trips-fbt-upright", MainActivity.TAB_TRIPS);
+        must("trips-fbt-upright", shown, "FBT year", "7,663", "km left", "km a month", "Tax time", "FBT year log");
+    }
+
+    /** Switched on today, after 1 April: counts from today and asks for the 1 April reading. */
+    @Test
+    public void tripsFbtSwitchedOnToday() throws Exception {
+        tripsParkedAfter46kmScene();
+        TripsScreen.auCar = true;
+        FbtYear.State st = new FbtYear.State();
+        FbtYear.look(st, System.currentTimeMillis(), 12163f, java.util.TimeZone.getDefault());
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(FbtYear.KEY_ON, true)
+                .putString(FbtYear.KEY_STATE, st.save()).putInt(TripsScreen.KEY_SUM_TAB, TripsScreen.FBT).commit();
+        List<TextView> shown = check("trips-fbt-today", MainActivity.TAB_TRIPS);
+        if (st.source == FbtYear.INSTALL) must("trips-fbt-today", shown, "when you switched it on", "Add your 1 April reading in Tax time");
+    }
+
+    private TripsScreen tripsOf(MainActivity a) throws Exception {
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("trips");
+        f.setAccessible(true);
+        return (TripsScreen) f.get(a);
+    }
+
+    @Test
+    public void tripsFbtTaxSheet() throws Exception {
+        fbtScene(15_000);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        FbtYear.State st = FbtYear.State.load(app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE)
+                .getString(FbtYear.KEY_STATE, null));
+        FbtYear.Closed last = new FbtYear.Closed();
+        last.year = FbtYear.yearStart(System.currentTimeMillis(), java.util.TimeZone.getDefault()) - 300 * FbtYear.DAY;
+        last.year = FbtYear.yearStart(last.year, java.util.TimeZone.getDefault());
+        last.fromAt = last.year;
+        last.fromOdo = 100f;
+        last.toOdo = 4490f;
+        last.toAt = st.year - 3_600_000L;
+        st.closed.add(last);
+        FbtYear.View v = FbtYear.view(st, System.currentTimeMillis(), 12163f, 15_000, java.util.TimeZone.getDefault());
+        java.util.List<String> ips = new java.util.ArrayList<>();
+        ips.add("192.168.50.235");
+        tripsOf(a).showTax(st, v, "fbt-2026-27", null, null, ips);
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        List<TextView> box = drawDialog("trips-fbt-tax");
+        must("trips-fbt-tax", box, "Odometer on 1 Apr: 4,500 km (you entered it)", "Odometer now: 12,163 km", "Driven: 7,663 km",
+                "4,390 km", "not an official record", "1 April reading", "Yearly km", "Done");
+    }
+
+    @Test
+    public void tripsFbtAprilSheet() throws Exception {
+        fbtScene(0);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        tripsOf(a).askApril();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        List<TextView> box = drawDialog("trips-fbt-april");
+        must("trips-fbt-april", box, "Your odometer on 1 April", "4,500 km", "+100", "−1,000", "Count from today", "Save");
+    }
+
+    @Test
+    public void tripsFbtTargetSheet() throws Exception {
+        fbtScene(0);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        tripsOf(a).askTarget();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        List<TextView> box = drawDialog("trips-fbt-target");
+        must("trips-fbt-target", box, "Yearly km estimate", "15,000 km", "No estimate", "Save");
+    }
+
     // ---- #81 Since start | Since charge | Long term
 
     private static void sumTab(int tab) {
@@ -449,7 +586,7 @@ public class ScreensTest {
         if (!exactly(shown, "20.8")) fail(name + ": the big figures didn't follow the drive to 20.8 km");
     }
 
-    /** pama84 (#81, IMG_4576): Record trips small, at the very bottom, shown while driving too.
+    /** pama84 (#81, IMG_4576): Record trips small, at the very bottom with its map under it, shown while driving too.
      *  It's a setting, so while moving a tap doesn't change it (it stays On). */
     private void recordTripsAlwaysThere(String name, boolean atBottom) throws Exception {
         store(history());
@@ -457,19 +594,451 @@ public class ScreensTest {
         MainActivity a = openTab(MainActivity.TAB_TRIPS);
         List<TextView> shown = look(a, name);
         if (!exactly(shown, "Record trips") || !exactly(shown, "On")) fail(name + ": Record trips (On) isn't shown while driving");
-        TextView rec = null;
-        for (TextView t : shown) if (t.getText().toString().equals("Record trips")) rec = t;
+        TextView rec = null, map = null;
+        for (TextView t : shown) {
+            if (t.getText().toString().equals("Record trips")) rec = t;
+            if (t.getText().toString().equals("Map my trips")) map = t;
+        }
         View row = (View) rec.getParent().getParent();
+        if (at(shown, "Map my trips")[1] <= at(shown, "Record trips")[1]) fail(name + ": Map my trips isn't under Record trips");
         if (atBottom) {
+            View last = (View) map.getParent().getParent();
             int[] xy = new int[2];
-            row.getLocationInWindow(xy);
-            int bottom = xy[1] + row.getHeight(), screen = a.getWindow().getDecorView().getHeight();
+            last.getLocationInWindow(xy);
+            int bottom = xy[1] + last.getHeight(), screen = a.getWindow().getDecorView().getHeight();
             int room = Math.round(32 * app().getResources().getDisplayMetrics().density);
-            if (screen - bottom > room) fail(name + ": Record trips ends " + (screen - bottom) + " px above the bottom of the screen");
+            if (screen - bottom > room) fail(name + ": Map my trips ends " + (screen - bottom) + " px above the bottom of the screen");
         }
         row.performClick();
         ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
         if (!exactly(look(a, name + "-tapped"), "On") || !NagService.tripsOn(app())) fail(name + ": a tap while driving turned Record trips off");
+    }
+
+    /** Map my trips: off until asked for, and switching it on asks first. Not now leaves it off. */
+    private void mapAsksFirst(String name) throws Exception {
+        store(history());
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        List<TextView> shown = look(a, name);
+        if (!exactly(shown, "Off")) fail(name + ": Map my trips isn't off to begin with");
+        if (shows(shown, "\u203A")) fail(name + ": a trip without a route has an arrow");
+        tapRow(shown, "Map my trips");
+        List<TextView> ask = drawDialog(name + "-ask");
+        if (!exactly(look(a, name + "-asked"), "Off")) fail(name + ": Map my trips went on before the yes");
+        for (TextView t : ask) if (t.getText().toString().equals("Not now")) t.performClick();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        if (app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getBoolean(NagService.KEY_ROUTES, false)) {
+            fail(name + ": Not now switched Map my trips on");
+        }
+    }
+
+    private static void tapRow(List<TextView> shown, String label) {
+        for (TextView t : shown) if (t.getText().toString().equals(label)) ((View) t.getParent().getParent()).performClick();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+    }
+
+    @Test
+    public void tripsMapAsksFirst() throws Exception {
+        mapAsksFirst("trips-map");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightMapAsksFirst() throws Exception {
+        mapAsksFirst("trips-upright-map");
+    }
+
+    /** A trip with a route has an arrow. Tapping it makes the left side that trip: its
+     *  figures, its map where the summaries sit, the row marked (#96, option C, owner 27 Dec).
+     *  Full map opens the trip's own page; X goes back to the last trip. Driving too (#103,
+     *  pama84 28 Dec: "it should also be possible to open the map while driving"). No
+     *  internet here (the proxy leads nowhere): the route alone, and the page says so. */
+    private void tripOpensItsMap(String name) throws Exception {
+        List<Trips.Trip> l = history();
+        store(l);
+        Trips.Trip last = l.get(l.size() - 1);
+        File dir = NagService.routesDir(app());
+        dir.mkdirs();
+        for (int i = 0; i <= 8; i++) {
+            Routes.append(dir, new Routes.Point(last.start + i * 60_000L, -27.47 + i * 0.004, 153.02 + i * 0.002));
+        }
+        String host = System.getProperty("https.proxyHost"), port = System.getProperty("https.proxyPort");
+        System.setProperty("https.proxyHost", "127.0.0.1");
+        System.setProperty("https.proxyPort", "9");
+        try {
+            driving(10.8f, 9, 2.4f, 45, 42, 230);
+            MainActivity a = openTab(MainActivity.TAB_TRIPS);
+            tapArrow(a, name + "-moving");
+            ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+            List<TextView> moving = look(a, name + "-moving-tapped");
+            if (!exactly(moving, RouteMap.CREDIT)) fail(name + ": an earlier trip's map didn't open while driving");
+            if (!shows(moving, "TRIP  ·  ")) fail(name + ": while driving the big figures don't say they're the picked trip");
+            if (opened() != null) fail(name + ": tapping a trip while driving opened a page instead of showing it here");
+            View fullMoving = described(a.getWindow().getDecorView(), "Full map");
+            if (fullMoving == null) fail(name + ": no Full map button while driving");
+            fullMoving.performClick();
+            if (opened() == null) fail(name + ": Full map didn't open while driving");
+            described(a.getWindow().getDecorView(), "Back to the last trip").performClick();
+            ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+            if (shows(look(a, name + "-moving-closed"), RouteMap.CREDIT)) fail(name + ": X didn't close the map while driving");
+
+            NagService.tripNow = null;
+            NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+            a = openTab(MainActivity.TAB_TRIPS);
+            tapArrow(a, name + "-list");
+            ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+            List<TextView> shown = look(a, name + "-picked");
+            if (!exactly(shown, RouteMap.CREDIT)) fail(name + ": the picked trip has no map (or OpenStreetMap isn't credited)");
+            if (!shows(shown, "TRIP  ·  ")) fail(name + ": the big figures don't say they're the picked trip");
+            if (exactly(shown, "Since start")) fail(name + ": the summaries are still there under the map");
+            if (exactly(shown, "Record trips") || exactly(shown, "Map my trips")) fail(name + ": the switches still take the map's room");
+            if (find(a.getWindow().getDecorView(), TripStrip.class) != null) fail(name + ": an energy strip on a drive saved without its power");
+            if (opened() != null) fail(name + ": tapping a trip opened a page instead of showing it here");
+
+            View root = a.getWindow().getDecorView();
+            View full = described(root, "Full map");
+            if (full == null) fail(name + ": no Full map button");
+            full.performClick();
+            android.content.Intent map = opened();
+            if (map == null) fail(name + ": Full map didn't open the trip's page");
+            RouteActivity ra = Robolectric.buildActivity(RouteActivity.class, map).setup().get();
+            View decor = ra.getWindow().getDecorView();
+            for (int i = 0; i < 50 && !offline(decor); i++) {
+                decor.draw(new Canvas(Bitmap.createBitmap(decor.getWidth(), decor.getHeight(), Bitmap.Config.ARGB_8888)));
+                Thread.sleep(100);
+                ShadowLooper.idleMainLooper();
+            }
+            List<TextView> page = look(ra, name + "-page");
+            if (!exactly(page, RouteMap.CREDIT)) fail(name + ": OpenStreetMap isn't credited on the page");
+            if (!offline(decor)) fail(name + ": the page doesn't say there's no internet");
+            ra.finish();
+
+            View x = described(root, "Back to the last trip");
+            if (x == null) fail(name + ": no way back to the last trip");
+            x.performClick();
+            ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+            List<TextView> back = look(a, name + "-closed");
+            if (shows(back, RouteMap.CREDIT)) fail(name + ": the map stayed after X");
+            if (!exactly(back, "Since start")) fail(name + ": the summaries didn't come back after X");
+            if (!exactly(back, "Record trips") || !exactly(back, "Map my trips")) fail(name + ": the switches didn't come back after X");
+            if (!shows(back, "LAST TRIP")) fail(name + ": the big figures aren't the last trip again");
+        } finally {
+            property("https.proxyHost", host);
+            property("https.proxyPort", port);
+        }
+    }
+
+    /** What slowing put back on the drive below, kWh. */
+    private static float REGEN;
+
+    /** A winding drive over the trip's time, a point every 2 s, with its speed and power. */
+    private static List<Routes.Point> powered(Trips.Trip t) throws Exception {
+        File dir = NagService.routesDir(app());
+        dir.mkdirs();
+        double lat = -27.50, lon = 153.09, way = -1.2;
+        for (long w = t.start; w <= t.end; w += 2000) {
+            int i = (int) ((w - t.start) / 2000);
+            way += Math.sin(i / 17.0) * 0.12 + (i % 60 == 0 ? 0.5 : 0);
+            lat += Math.cos(way) * 0.00016;
+            lon += Math.sin(way) * 0.00018;
+            float kw = i % 60 < 42 ? 9 + 14 * (float) Math.abs(Math.sin(i / 9.0)) : -16;
+            Routes.append(dir, new Routes.Point(w, lat, lon, i % 60 < 42 ? 58 : 34, kw));
+        }
+        List<Routes.Point> l = Routes.between(dir, t.start, t.end);
+        REGEN = Routes.regenKwh(l);
+        return l;
+    }
+
+    private static <T extends View> T find(View v, Class<T> what) {
+        if (what.isInstance(v)) return what.cast(v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            T f = find(((ViewGroup) v).getChildAt(i), what);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    /** The drive's map and its power in one card: at rest the energy back, touched the moment
+     *  under the finger. Two fingers 20 dp apart zoom it (#103, pama84). */
+    private void mapWithPower(String name) throws Exception {
+        List<Trips.Trip> l = history();
+        store(l);
+        powered(l.get(l.size() - 1));
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        tapArrow(a, name + "-list");
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        List<TextView> rest = look(a, name + "-rest");
+        must(name, rest, "kWh back from slowing", "Full map", RouteMap.CREDIT);
+        View root = a.getWindow().getDecorView();
+        TripStrip strip = find(root, TripStrip.class);
+        touch(strip, MotionEvent.ACTION_DOWN, strip.getWidth() * 0.4f, strip.getHeight() / 2f);
+        List<TextView> on = look(a, name + "-touched");
+        if (!shows(on, "km/h") || shows(on, "back from slowing")) fail(name + ": the strip doesn't read out the moment under the finger");
+
+        RouteMap map = find(root, RouteMap.class);
+        java.lang.reflect.Field z = RouteMap.class.getDeclaredField("zoom");
+        z.setAccessible(true);
+        double was = z.getDouble(map);
+        float cx = map.getWidth() / 2f, cy = map.getHeight() / 2f, d = app().getResources().getDisplayMetrics().density;
+        MotionEvent.PointerProperties[] pp = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
+        pp[1].id = 1;
+        for (int i = 0; i <= 5; i++) {
+            float half = (20 + i * 4) * d;   // 40 dp apart to 80 dp: one zoom step
+            MotionEvent.PointerCoords[] pc = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
+            pc[0].x = cx - half;
+            pc[1].x = cx + half;
+            pc[0].y = pc[1].y = cy;
+            MotionEvent e = MotionEvent.obtain(0, i * 16, i == 0 ? MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                    : MotionEvent.ACTION_MOVE, 2, pp, pc, 0, 0, 1, 1, 0, 0, 0, 0);
+            map.onTouchEvent(e);
+            e.recycle();
+        }
+        if (Math.abs(z.getDouble(map) - was - 1) > 0.02) fail(name + ": a pinch from 40 to 80 dp zoomed by " + (z.getDouble(map) - was) + ", not 1");
+        look(a, name + "-zoomed");
+    }
+
+    @Test
+    public void tripsMapWithPower() throws Exception {
+        mapWithPower("trips-power");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightMapWithPower() throws Exception {
+        mapWithPower("trips-upright-power");
+    }
+
+    /** The picked trip in every language: the label over the figures, Full map and the credit fit. */
+    private void pickedEveryLanguage(String scene) throws Exception {
+        Context c = app();
+        try {
+            for (String lang : new String[]{"de", "fr", "es", "it", "pl", "ms", "th"}) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                List<Trips.Trip> l = history();
+                store(l);
+                Trips.Trip last = l.get(l.size() - 1);
+                powered(last);
+                NagService.tripNow = null;
+                NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+                MainActivity a = openTab(MainActivity.TAB_TRIPS);
+                tapArrow(a, scene + "-list-" + lang);
+                ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+                List<TextView> shown = look(a, scene + "-" + lang);
+                must(scene + "-" + lang, shown, Words.t("route_full_map"), RouteMap.CREDIT, Words.f("trip_regen_back", Trips.one(REGEN)));
+                TripStrip strip = find(a.getWindow().getDecorView(), TripStrip.class);
+                touch(strip, MotionEvent.ACTION_DOWN, strip.getWidth() * 0.62f, strip.getHeight() / 2f);
+                must(scene + "-touched-" + lang, look(a, scene + "-touched-" + lang), "kW");
+            }
+        } finally {
+            Lang.pick(c, null);
+            Lang.apply(c);
+        }
+    }
+
+    @Test
+    public void tripsPickedEveryLanguage() throws Exception {
+        pickedEveryLanguage("trips-picked");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsPickedEveryLanguageUpright() throws Exception {
+        pickedEveryLanguage("trips-picked-upright");
+    }
+
+    private static void property(String key, String was) {
+        if (was == null) System.clearProperty(key);
+        else System.setProperty(key, was);
+    }
+
+    private static boolean offline(View decor) {
+        List<TextView> shown = new ArrayList<>();
+        collect(decor, shown);
+        return exactly(shown, "No internet, so only your route is shown");
+    }
+
+    private void tapArrow(MainActivity a, String name) throws Exception {
+        TextView arrow = null;
+        for (TextView t : look(a, name)) if (t.getText().toString().equals("\u203A")) arrow = t;
+        if (arrow == null) fail(name + ": no arrow on the trip with a route");
+        ((View) arrow.getParent()).performClick();
+    }
+
+    private static android.content.Intent opened() {
+        return org.robolectric.Shadows.shadowOf((android.app.Application) app()).getNextStartedActivity();
+    }
+
+    @Test
+    public void tripsTripOpensItsMap() throws Exception {
+        tripOpensItsMap("trips-route");
+    }
+
+    /** An Australian car has the FBT year row too: the picked trip's map takes the
+     *  place of all three switches. */
+    @Test
+    public void tripsAuTripOpensItsMap() throws Exception {
+        TripsScreen.auCar = true;
+        tripOpensItsMap("trips-au-route");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightTripOpensItsMap() throws Exception {
+        tripOpensItsMap("trips-upright-route");
+    }
+
+    /** #103 (pama84): the drive in progress has a map too. Tapped while driving, its map opens in
+     *  the same place as a finished trip's, follows the car (a finger stops that for 10 s) and grows as the drive
+     *  goes on; the big figures stay this drive's. Full map follows too. When the drive is over
+     *  the map stays, as a finished trip's, and can be moved again. */
+    private void liveDriveMap(String name) throws Exception {
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        long t0 = NagService.tripNow.start;
+        File dir = NagService.routesDir(app());
+        dir.mkdirs();
+        for (int i = 0; i <= 8; i++) Routes.append(dir, new Routes.Point(t0 + i * 60_000L, -27.47 + i * 0.002, 153.02 + i * 0.001));
+        String host = System.getProperty("https.proxyHost"), port = System.getProperty("https.proxyPort");
+        System.setProperty("https.proxyHost", "127.0.0.1");
+        System.setProperty("https.proxyPort", "9");
+        try {
+            MainActivity a = openTab(MainActivity.TAB_TRIPS);
+            TextView arrow = null;
+            List<TextView> list = look(a, name + "-list");
+            for (TextView t : list) if (t.getText().toString().equals("\u203A")) { arrow = t; break; }   // the newest row = this drive
+            if (arrow == null) fail(name + ": the drive in progress has no arrow");
+            ((View) arrow.getParent()).performClick();
+            ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+            List<TextView> shown = look(a, name);
+            if (!exactly(shown, RouteMap.CREDIT)) fail(name + ": this drive's map didn't open while driving");
+            if (!shows(shown, "THIS TRIP")) fail(name + ": the big figures aren't this drive's any more");
+            if (!exactly(shown, "10.8")) fail(name + ": the big figures don't show this drive's 10.8 km");
+            if (!exactly(shown, "Full map")) fail(name + ": no Full map while driving");
+            View root = a.getWindow().getDecorView();
+            RouteMap map = find(root, RouteMap.class);
+            java.lang.reflect.Field follow = RouteMap.class.getDeclaredField("follow");
+            follow.setAccessible(true);
+            if (!follow.getBoolean(map)) fail(name + ": this drive's map doesn't follow the car");
+            if (find(root, TripStrip.class) != null) fail(name + ": a power strip under a drive still going");
+            // #103 (pama84, 28 Dec): pinch did nothing on the drive's map. It zooms now, stops
+            // following while the finger is on it, and follows again 10 s after, at that zoom.
+            java.lang.reflect.Field z = RouteMap.class.getDeclaredField("zoom");
+            z.setAccessible(true);
+            double was = z.getDouble(map);
+            float mx = map.getWidth() / 2f, my = map.getHeight() / 2f, d = app().getResources().getDisplayMetrics().density;
+            MotionEvent.PointerProperties[] pp = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
+            pp[1].id = 1;
+            for (int i = 0; i <= 5; i++) {
+                float half = (20 + i * 4) * d;   // 40 dp apart to 80 dp: one zoom step
+                MotionEvent.PointerCoords[] pc = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
+                pc[0].x = mx - half;
+                pc[1].x = mx + half;
+                pc[0].y = pc[1].y = my;
+                MotionEvent e = MotionEvent.obtain(0, i * 16, i == 0 ? MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                        : MotionEvent.ACTION_MOVE, 2, pp, pc, 0, 0, 1, 1, 0, 0, 0, 0);
+                map.onTouchEvent(e);
+                e.recycle();
+            }
+            double zoomed = z.getDouble(map);
+            if (Math.abs(zoomed - was - 1) > 0.02) fail(name + ": a pinch on the drive's map zoomed by " + (zoomed - was) + ", not 1");
+            if (follow.getBoolean(map)) fail(name + ": the drive's map still follows with a finger on it");
+            look(a, name + "-pinched");
+            ShadowLooper.idleMainLooper(MapRules.Follow.BACK_MS - 2000, TimeUnit.MILLISECONDS);
+            if (follow.getBoolean(map)) fail(name + ": the drive's map went back to following too soon");
+            ShadowLooper.idleMainLooper(2500, TimeUnit.MILLISECONDS);
+            if (!follow.getBoolean(map)) fail(name + ": the drive's map didn't follow the car again after the finger");
+            if (Math.abs(z.getDouble(map) - zoomed) > 0.001) fail(name + ": following again lost the zoom the finger left");
+            int had = map.route().size();
+            for (int i = 9; i <= 10; i++) Routes.append(dir, new Routes.Point(System.currentTimeMillis() - (10 - i) * 1000L, -27.47 + i * 0.002, 153.02 + i * 0.001));
+            for (int i = 0; i < 30 && map.route().size() == had; i++) {
+                ShadowLooper.idleMainLooper(1000, TimeUnit.MILLISECONDS);
+                Thread.sleep(50);
+                ShadowLooper.idleMainLooper();
+            }
+            if (map.route().size() <= had) fail(name + ": the map didn't grow with the drive (" + had + " points)");
+            look(a, name + "-grown");
+
+            described(root, "Full map").performClick();
+            android.content.Intent page = opened();
+            if (page == null) fail(name + ": Full map didn't open while driving");
+            RouteActivity ra = Robolectric.buildActivity(RouteActivity.class, page).setup().get();
+            RouteMap big = find(ra.getWindow().getDecorView(), RouteMap.class);
+            if (!follow.getBoolean(big)) fail(name + ": the drive's Full map doesn't follow the car");
+            if (big.route().size() != map.route().size()) fail(name + ": the Full map has " + big.route().size() + " points, the card " + map.route().size());
+            look(ra, name + "-page");
+            ra.finish();
+
+            // parked, the drive over: the map stays as a finished trip's
+            Trips.Trip over = NagService.tripNow;
+            over.end = System.currentTimeMillis();
+            List<Trips.Trip> l = history();
+            l.add(over);
+            store(l);
+            NagService.tripNow = null;
+            NagService.live = car(false, 0, 0, 0, 42, 230, 12125.6f, 2243.6f);
+            ShadowLooper.idleMainLooper(2500, TimeUnit.MILLISECONDS);
+            List<TextView> done = look(a, name + "-over");
+            RouteMap after = find(root, RouteMap.class);
+            if (after == null || !exactly(done, RouteMap.CREDIT)) fail(name + ": the map went when the drive ended");
+            else if (follow.getBoolean(after)) fail(name + ": the finished drive's map still follows (and can't be moved)");
+            if (!shows(done, "TRIP  ·  ")) fail(name + ": after the drive the figures don't say which trip they are");
+        } finally {
+            property("https.proxyHost", host);
+            property("https.proxyPort", port);
+        }
+    }
+
+    @Test
+    public void tripsLiveDriveMap() throws Exception {
+        liveDriveMap("trips-live-map");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightLiveDriveMap() throws Exception {
+        liveDriveMap("trips-upright-live-map");
+    }
+
+    /** #104 (pama84): "36% → 11% = 25%" on each trip and in the card of the last trip. */
+    private void percentUsed(String name) throws Exception {
+        tripsParkedAfter46kmScene();
+        List<TextView> shown = check(name, MainActivity.TAB_TRIPS);
+        if (!shows(shown, "45% → 34%\u00A0=\u00A011%")) fail(name + ": the last trip's card doesn't say 45% → 34% = 11%");
+        if (!shows(shown, "45%\u00A0→\u00A034%\u00A0=\u00A011%")) fail(name + ": the trip's row doesn't say 45% → 34% = 11%");
+        if (!shows(shown, "8.3 kWh used")) fail(name + ": the last trip's kWh isn't in its card");
+        oneLine(name, shown, "\u00A0=\u00A0");
+    }
+
+    /** Rows of drives under an hour keep time and battery on one line: a third line costs the list a row. */
+    private static void oneLine(String name, List<TextView> shown, String part) {
+        for (TextView t : shown) {
+            String x = t.getText().toString();
+            if (x.contains(part) && !x.contains("\n") && t.getLayout() != null && t.getLayout().getLineCount() > 1) {
+                fail(name + ": \"" + x + "\" takes " + t.getLayout().getLineCount() + " lines");
+            }
+        }
+    }
+
+    @Test
+    public void tripsPercentUsed() throws Exception {
+        percentUsed("trips-used");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tripsUprightPercentUsed() throws Exception {
+        percentUsed("trips-upright-used");
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void germanTripsPercentUsed() throws Exception {
+        tripsParkedAfter46kmScene();
+        List<TextView> shown = check("de-trips-used", MainActivity.TAB_TRIPS);
+        if (!shows(shown, "34%\u00A0=\u00A011%")) fail("de-trips-used: no 34% = 11% in the row");
+        oneLine("de-trips-used", shown, "\u00A0=\u00A0");
     }
 
     @Test
@@ -609,6 +1178,124 @@ public class ScreensTest {
         if (!shows(shown, "Parked 5:10 pm – 8:20 am")) fail("charging-parked: the charge time isn't marked as parked");
     }
 
+    /** history(), but yesterday's 12:20 drive ends at 23%, so the afternoon parked 12:32 - 4:15
+     *  pm is a second charge (23% -> 54%): one to mark Free, the morning's left to sort. */
+    private static List<Trips.Trip> freeHistory() {
+        List<Trips.Trip> l = history();
+        l.set(6, trip(1, 12, 20, 12, 6.8f, 1.0f, 24, 23, 12054.2f));
+        return l;
+    }
+
+    /** #94: prices set, the older charge (yesterday) marked Free, the newest (this morning) not
+     *  sorted yet, so it carries the one-tap buttons. */
+    private static void freeScene(int period) throws Exception {
+        store(freeHistory());
+        testedScene();
+        List<Trips.Charge> ch = Trips.charges(freeHistory(), null);
+        if (ch.size() < 2) fail("free scene: the history has " + ch.size() + " charges, the scene needs two");
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(BatteryScreen.KEY_PRICE, 31).putInt(BatteryScreen.KEY_PRICE_DC, 65)
+                .putInt(BatteryScreen.KEY_PERIOD, period)
+                .putInt(BatteryScreen.KEY_KIND + ch.get(ch.size() - 2).from, ChargeSums.FREE).commit();
+    }
+
+    private void freeShown(String name, List<TextView> shown) {
+        must(name, shown, Words.t("batt_how_paid"), "AC 31c", Words.t("batt_other"));
+        if (!exactly(shown, Words.t("batt_free"))) fail(name + ": no Free on the free charge's row or the buttons");
+        if (!exactly(shown, Words.t("batt_free_cost"))) fail(name + ": the free charge's cost doesn't say free");
+        if (!shows(shown, "saved about")) fail(name + ": the split doesn't say what free saved");
+    }
+
+    @Test
+    public void chargingFree() throws Exception {
+        freeScene(Trips.WEEK);
+        freeShown("charging-free", check("charging-free", MainActivity.TAB_BATTERY));
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void chargingFreeUpright() throws Exception {
+        freeScene(Trips.WEEK);
+        freeShown("charging-free-upright", check("charging-free-upright", MainActivity.TAB_BATTERY));
+    }
+
+    @Test
+    public void chargingFreeYear() throws Exception {
+        freeScene(Trips.YEAR);
+        List<TextView> shown = check("charging-free-year", MainActivity.TAB_BATTERY);
+        if (!shows(shown, "Year")) fail("charging-free-year: no Year on the switch");
+    }
+
+    /** One tap on Free: saved, the buttons go, the row says Free. */
+    @Test
+    public void chargingFreeTap() throws Exception {
+        freeScene(Trips.WEEK);
+        MainActivity a = openTab(MainActivity.TAB_BATTERY);
+        View chip = null;
+        List<TextView> before = new ArrayList<>();
+        collect(a.getWindow().getDecorView(), before);
+        for (TextView t : before) {
+            if (t.getText().toString().endsWith(" Free") && t.isClickable()) chip = t;
+        }
+        if (chip == null) fail("charging-free-tap: no Free button");
+        chip.performClick();
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        List<TextView> shown = look(a, "charging-free-tap");
+        if (shows(shown, "How did you pay for this one?")) fail("charging-free-tap: the buttons are still there");
+        List<Trips.Charge> ch = Trips.charges(freeHistory(), null);
+        if (BatteryScreen.kind(app(), ch.get(ch.size() - 1)) != ChargeSums.FREE) fail("charging-free-tap: not saved as Free");
+    }
+
+    /** The charge's box with Free picked: the amount line asks for the grid part. */
+    @Test
+    public void chargeSheetFree() throws Exception {
+        freeScene(Trips.WEEK);
+        MainActivity a = openTab(MainActivity.TAB_BATTERY);
+        java.lang.reflect.Field f = MainActivity.class.getDeclaredField("battery");
+        f.setAccessible(true);
+        List<Trips.Charge> ch = Trips.charges(freeHistory(), null);
+        ((BatteryScreen) f.get(a)).kindDialog(ch.get(ch.size() - 2));
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        List<TextView> box = drawDialog("charge-sheet-free");
+        must("charge-sheet-free", box, "AC charger", "DC fast charger", "Free",
+                "Some of it from the grid? What that part cost you, in dollars", "Free: your own solar");
+    }
+
+    /** Every language, both ways up: the card with the split and the one-tap buttons fits. */
+    @Test
+    public void chargingFreeEveryLanguage() throws Exception {
+        freeEveryLanguage("charging-free");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void chargingFreeEveryLanguageUpright() throws Exception {
+        freeEveryLanguage("charging-free-upright");
+    }
+
+    private void freeEveryLanguage(String scene) throws Exception {
+        Context c = app();
+        try {
+            for (String lang : new String[]{"de", "fr", "es", "it", "pl", "ms", "th"}) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                freeScene(Trips.MONTH);
+                List<TextView> shown = check(scene + "-" + lang, MainActivity.TAB_BATTERY);
+                must(scene + "-" + lang, shown, Words.t("batt_how_paid"), Words.t("batt_other"), Words.t("batt_avg_kwh"));
+                MainActivity a = openTab(MainActivity.TAB_BATTERY);
+                java.lang.reflect.Field f = MainActivity.class.getDeclaredField("battery");
+                f.setAccessible(true);
+                List<Trips.Charge> ch = Trips.charges(freeHistory(), null);
+                ((BatteryScreen) f.get(a)).kindDialog(ch.get(ch.size() - 2));
+                ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+                drawDialog(scene + "-sheet-" + lang);
+            }
+        } finally {
+            Lang.pick(c, null);
+            Lang.apply(c);
+        }
+    }
+
     /** Why the charge stopped, the car's word. The night's charge (parked 5:10 pm - 8:20 am) was
      *  done with the car off; at the 8:20 start the car said 5, the longest reason in every
      *  language. Any other charge row says nothing. */
@@ -662,6 +1349,13 @@ public class ScreensTest {
     public void spanishChargingStopReason() throws Exception {
         chargeStopScene();
         chargeStopShown("es-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianChargingStopReason() throws Exception {
+        chargeStopScene();
+        chargeStopShown("it-charging-stop-reason", MainActivity.TAB_BATTERY, "batt_stop_5");
     }
 
     @Test
@@ -1106,7 +1800,14 @@ public class ScreensTest {
      *  the screen without scrolling, so the owner can scan straight off the car. */
     @Test
     public void tipSheet() throws Exception {
-        List<TextView> shown = sheet("tip-sheet", MainActivity.TAB_NAGS, "tip");
+        TipSeason.force = false;   // the usual words, whatever today's date
+        List<TextView> shown;
+        try {
+            shown = sheet("tip-sheet", MainActivity.TAB_NAGS, "tip");
+        } finally {
+            TipSeason.force = null;
+        }
+        if (!shows(shown, "Shout me a coffee")) fail("tip-sheet: not the usual title out of season");
         for (String w : new String[] {"Card, Apple Pay, Google Pay", "PayPal", MainActivity.TIP_CARD_URL,
                 MainActivity.TIP_PAYPAL_URL, "No account or login", "Close"}) {
             if (!shows(shown, w)) fail("tip-sheet: \"" + w + "\" isn't on the screen without scrolling");
@@ -1117,6 +1818,66 @@ public class ScreensTest {
      *  the box can bring it back. */
     @Test
     public void tipHide() throws Exception {
+        TipSeason.force = false;
+        try {
+            tipHideScene();
+        } finally {
+            TipSeason.force = null;
+        }
+    }
+
+    /** Owner, 25 Dec 2026: a Christmas coffee from 1 Dec to 6 Jan. The menu line, the box and
+     *  About's row say so in every language, and the QR codes, links and Close still fit without
+     *  scrolling (landscape and upright). */
+    @Test
+    public void tipChristmas() throws Exception {
+        tipChristmasScenes("tip-xmas");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void tipChristmasUpright() throws Exception {
+        tipChristmasScenes("tip-xmas-upright");
+    }
+
+    private void tipChristmasScenes(String scene) throws Exception {
+        TipSeason.force = true;
+        Context c = app();
+        boolean upright = scene.contains("upright");
+        try {
+            for (String lang : new String[]{"en", "de", "fr", "es", "it", "pl", "ms", "th"}) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                List<TextView> box = sheet(scene + "-" + lang, MainActivity.TAB_NAGS, "tip");
+                must(scene + "-" + lang, box, Words.t("tip_button_xmas"), MainActivity.TIP_CARD_URL, MainActivity.TIP_PAYPAL_URL,
+                        Words.t("btn_close"));
+                if (!shows(box, Words.t("tip_body_xmas").substring(0, 12))) fail(scene + "-" + lang + ": no Christmas words in the box");
+                List<TextView> about = sheet(scene + "-about-" + lang, MainActivity.TAB_NAGS, "about");
+                if (!shows(about, Words.t("tip_menu_xmas"))) fail(scene + "-about-" + lang + ": About's button isn't the Christmas one");
+            }
+            Lang.pick(c, "en");
+            Lang.apply(c);
+            MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+            ShadowLooper.idleMainLooper();
+            List<TextView> all = new ArrayList<>();
+            collect(a.getWindow().getDecorView(), all);
+            // the coffee line is in the landscape menu (upright has the bottom bar, no line)
+            if (!upright && !exactly(all, "Christmas coffee")) fail(scene + ": the menu line isn't the Christmas one");
+            for (TextView t : all) {
+                if (t.getText().toString().equals("Christmas coffee") && t.getCompoundDrawablesRelative()[0] == null) {
+                    fail(scene + ": no snowflake on the Christmas coffee line");
+                }
+            }
+            snapshot(a.getWindow().getDecorView(), scene + "-menu");
+        } finally {
+            TipSeason.force = null;
+            Lang.pick(c, null);
+            Lang.apply(c);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    private void tipHideScene() throws Exception {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         ShadowLooper.idleMainLooper();
         List<TextView> all = new ArrayList<>();
@@ -1124,6 +1885,7 @@ public class ScreensTest {
         TextView line = null;
         for (TextView t : all) if (Words.t("tip_button").contentEquals(t.getText())) line = t;
         if (line == null || line.getVisibility() != View.VISIBLE) fail("tip-hide: no menu line to start with");
+        if (line.getCompoundDrawablesRelative()[0] != null) fail("tip-hide: a snowflake out of season");
         List<TextView> box = sheet("tip-sheet-hide", MainActivity.TAB_NAGS, "tip");
         if (!shows(box, Words.t("tip_hide"))) fail("tip-hide: no Hide button in the box");
         a.setTipHidden(true);
@@ -1488,7 +2250,7 @@ public class ScreensTest {
         if (id.equals(c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).getString(Share.KEY_ID, null))) {
             fail("car report: the car id is the battery-sharing id");
         }
-        // About > Car report has the button (About itself has no room left above the fold)
+        // About > Car report has the button
         c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(MainActivity.KEY_TAB, MainActivity.TAB_NAGS).commit();
         MainActivity act = Robolectric.buildActivity(MainActivity.class).setup().get();
         ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
@@ -1626,6 +2388,10 @@ public class ScreensTest {
                 return new PhoneFollow.Reply(false, "0");
             }
 
+            public PhoneFollow.Reply androidAuto(PhonePlan.Phone p) {
+                return new PhoneFollow.Reply(false, "0");
+            }
+
             public void disconnect() {
             }
         };
@@ -1686,15 +2452,211 @@ public class ScreensTest {
         });
     }
 
-    /** About, with the sharing switch in it. */
+    /** About: six tiles and three buttons, all on the screen without scrolling in every language,
+     *  both ways up (owner, 28 Dec: "it's getting big and wordy"). */
+    private void aboutEveryLanguage(String scene) throws Exception {
+        Context c = app();
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                List<TextView> shown = open(scene + "-" + lang, MainActivity.TAB_NAGS, "about");
+                must(scene + "-" + lang, shown, Words.t("about_line"), Words.t("main_check_update"), Words.t("main_prereleases"),
+                        Words.t("main_car_report"), Words.t("main_share_results"), Words.t("backup_title"), Words.t("lang_button"),
+                        Words.t("about_licence"), Words.t("btn_close"));
+                int below = hiddenBelow(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView());
+                if (below > 0) problems.add(scene + "-" + lang + ": " + below + " px of About is below the fold");
+            }
+        } finally {
+            Lang.pick(c, null);
+            Lang.apply(c);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
     @Test
     public void aboutSheet() throws Exception {
-        List<TextView> shown = sheet("about-sheet", MainActivity.TAB_NAGS, "about");
-        if (!shows(shown, "Share battery test results") || !shows(shown, "Check for update")) {
-            fail("about-sheet: the sharing switch or the buttons aren't on the screen without scrolling");
+        aboutEveryLanguage("about-sheet");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void aboutSheetUpright() throws Exception {
+        aboutEveryLanguage("upright-about");
+    }
+
+    /** About's tiles do what they say: a switch flips and stays in the box, the others close it and
+     *  open their own. The licence keeps the picture's credit. */
+    @Test
+    public void aboutTiles() throws Exception {
+        sheet("about-tiles", MainActivity.TAB_NAGS, "about");
+        android.app.Dialog about = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        boolean was = Updater.prereleases(app());
+        tile(about, "Include pre-releases").performClick();
+        if (Updater.prereleases(app()) == was || !about.isShowing()) fail("about-tiles: the pre-release tile didn't flip its switch in place");
+        tile(about, "Include pre-releases").performClick();
+        tile(about, "Language and units").performClick();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        if (about.isShowing()) fail("about-tiles: About stayed under the language box");
+        if (!shows(drawDialog("about-to-language"), "Distances in miles")) fail("about-tiles: Language and units didn't open");
+        must("licence", sheet("licence", MainActivity.TAB_NAGS, "licence"), "GPL 3.0", "CC BY-SA 3.0", "github.com/jasoisjaso/byd-nag-killer");
+    }
+
+    private static View tile(android.app.Dialog d, String name) {
+        List<TextView> all = new ArrayList<>();
+        collect(d.getWindow().getDecorView(), all);
+        for (TextView t : all) if (name.contentEquals(t.getText())) return (View) t.getParent().getParent();
+        fail("no tile " + name);
+        return null;
+    }
+
+    /** Back up to your phone (#106): the address, no network, and what went wrong, every language. */
+    private void backupEveryLanguage(String scene) throws Exception {
+        Context c = app();
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                        .putString(BackupOnline.KEY_CODE, "K7Q2M9XTRV3HCPAW")
+                        .putLong(BackupOnline.KEY_UNTIL, System.currentTimeMillis() + 9 * 86_400_000L).commit();
+                BackupBox b = new BackupBox(Robolectric.buildActivity(MainActivity.class).setup().get());
+                b.show("http://192.168.100.235:8765", null);
+                ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+                must(scene, drawDialog(scene + "-" + lang), "http://192.168.100.235:8765", Words.t("backup_open"), Words.t("btn_done"),
+                        Words.t("backup_online_save_btn"), Words.t("backup_online_restore_btn"), "K7Q2-M9XT-RV3H-CPAW");
+                b.close();
+                c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                        .remove(BackupOnline.KEY_CODE).remove(BackupOnline.KEY_UNTIL).commit();
+                b.show(null, null);
+                ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+                must(scene, drawDialog(scene + "-no-wifi-" + lang), Words.t("backup_no_wifi"), Words.t("backup_online_save_btn"));
+                b.close();
+                // #106 by code: the code once saved, typing one in, and the longest refusal
+                BackupOnline.Result r = BackupOnline.Result.of(BackupOnline.Result.Kind.OK, null);
+                r.code = "K7Q2M9XTRV3HCPAW";
+                r.until = System.currentTimeMillis() + 14 * 86_400_000L;
+                b.saved(r);
+                ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+                must(scene, drawDialog(scene + "-online-saved-" + lang), "K7Q2-M9XT-RV3H-CPAW", Words.t("backup_online_private"));
+                b.close();
+                b.askCode();
+                ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+                must(scene, drawDialog(scene + "-online-code-" + lang), Words.t("backup_online_restore_body"),
+                        Words.t("backup_online_restore_go"), Words.t("btn_cancel"));
+                b.close();
+                b.saved(BackupOnline.Result.of(BackupOnline.Result.Kind.NOT_FOUND, null));
+                ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+                must(scene, drawDialog(scene + "-online-none-" + lang), Words.t("backup_online_not_found"));
+                b.close();
+            }
+        } finally {
+            Lang.pick(c, null);
+            Lang.apply(c);
         }
-        if (!shows(shown, "Include pre-releases") || !shows(shown, "Check for update offers test versions too.")) {
-            fail("about-sheet: the pre-release switch isn't on the screen without scrolling");
+    }
+
+    @Test
+    public void backupBox() throws Exception {
+        backupEveryLanguage("backup");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void backupBoxUpright() throws Exception {
+        backupEveryLanguage("upright-backup");
+    }
+
+    /** #106 by code, the whole way round against a stand-in collector: saved, settings changed,
+     *  put back from the code = as saved; another code gets nothing and changes nothing. */
+    @Test
+    public void backupByCodeRoundTrip() throws Exception {
+        final java.util.Map<String, String> kept = new java.util.HashMap<>();
+        com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/v1/backup", ex -> {
+            String path = ex.getRequestURI().getPath(), out;
+            int status = 200;
+            if ("POST".equals(ex.getRequestMethod())) {
+                String body = new String(readAll(ex.getRequestBody()), java.nio.charset.StandardCharsets.UTF_8);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{\"id\":\"([0-9a-f]{32})\",\"data\":\"([A-Za-z0-9+/=]+)\"\\}").matcher(body);
+                if (m.matches()) {
+                    kept.put(m.group(1), m.group(2));
+                    out = "{\"ok\":true,\"days\":14}";
+                } else {
+                    status = 400;
+                    out = "{\"ok\":false,\"error\":\"data\"}";
+                }
+            } else {
+                String d = kept.get(path.substring("/v1/backup/".length()));
+                if (d == null) {
+                    status = 404;
+                    out = "{\"ok\":false,\"error\":\"no such backup\"}";
+                } else {
+                    out = "{\"ok\":true,\"data\":\"" + d + "\",\"created\":\"2026-12-29T00:00:00.000Z\"}";
+                }
+            }
+            byte[] b = out.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(status, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        srv.start();
+        String was = ShareClient.base;
+        ShareClient.base = "http://127.0.0.1:" + srv.getAddress().getPort();
+        try {
+            Context c = app();
+            android.content.SharedPreferences p = c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE);
+            p.edit().putString("driver_name_1", "Saved name").putInt("price_cents", 31).commit();
+            BackupOnline.Result s = BackupOnline.save(c);
+            if (s.kind != BackupOnline.Result.Kind.OK) fail("backup by code: not saved: " + s.kind + " " + s.why);
+            if (kept.size() != 1) fail("backup by code: the collector got " + kept.size());
+            String sent = new String(java.util.Base64.getDecoder().decode(kept.values().iterator().next()), java.nio.charset.StandardCharsets.ISO_8859_1);
+            if (sent.contains("Saved name") || sent.contains("nag-killer-settings")) fail("backup by code: readable on the collector");
+            if (!s.code.equals(BackupOnline.lastCode(c))) fail("backup by code: the car doesn't show its last code");
+
+            p.edit().putString("driver_name_1", "Changed").putInt("price_cents", 99).commit();
+            BackupOnline.Result bad = BackupOnline.restore(c, BackupCode.newCode());
+            if (bad.kind != BackupOnline.Result.Kind.NOT_FOUND) fail("backup by code: another code got " + bad.kind);
+            if (!"Changed".equals(p.getString("driver_name_1", null))) fail("backup by code: a failed try changed settings");
+
+            BackupOnline.Result r = BackupOnline.restore(c, s.code);
+            if (r.kind != BackupOnline.Result.Kind.OK) fail("backup by code: not put back: " + r.kind + " " + r.why);
+            if (!"Saved name".equals(p.getString("driver_name_1", null)) || p.getInt("price_cents", 0) != 31) {
+                fail("backup by code: settings not as saved: " + p.getString("driver_name_1", null) + " " + p.getInt("price_cents", 0));
+            }
+            if (!s.code.equals(BackupOnline.lastCode(c))) fail("backup by code: putting back lost this car's last code");
+        } finally {
+            ShareClient.base = was;
+            srv.stop(0);
+        }
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+        return o.toByteArray();
+    }
+
+    /** What the phone gets is the same file the remover saves, and the page stops with the box. */
+    @Test
+    public void backupServesTheFileOnlyWhileOpen() throws Exception {
+        String text = SettingsBackup.saveNow(app());
+        ReportServer s = new ReportServer("<p>page</p>", new byte[0]).file("/" + SettingsFile.NAME, "text/plain; charset=utf-8",
+                text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!s.start()) fail("backup: the page didn't start");
+        java.net.URL u = new java.net.URL("http://127.0.0.1:" + ReportServer.PORT + "/" + SettingsFile.NAME);
+        java.io.ByteArrayOutputStream got = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream in = u.openStream()) {
+            for (int b; (b = in.read()) >= 0; ) got.write(b);
+        }
+        if (!text.equals(got.toString("UTF-8"))) fail("backup: the phone got something else");
+        s.stop();
+        try {
+            u.openStream().close();
+            fail("backup: still served after the box closed");
+        } catch (java.io.IOException gone) {
+            // as it should be
         }
     }
 
@@ -1707,14 +2669,156 @@ public class ScreensTest {
         if (!shows(shown, "Check at every start") || !shows(shown, "Keep debugging on")) {
             fail("update-uptodate: a switch isn't on the screen without scrolling");
         }
+        // no notes in the feed (or none yet): the two switches are what's in the box
         shown = sheet("update-prompt", MainActivity.TAB_NAGS, "updatePromptPreview");
-        if (!shows(shown, "Keep debugging on") || !shows(shown, "Install")) {
-            fail("update-prompt: Keep debugging on or Install isn't on the screen without scrolling");
+        if (!shows(shown, "Keep debugging on") || !shows(shown, "Install") || !shows(shown, "Debugging has to be on")) {
+            fail("update-prompt: Keep debugging on, Install or what it needs isn't on the screen without scrolling");
         }
-        if (!shows(shown, "Needs one connection: open the app with debugging on, or run the installer.")
-                && !shows(shown, "Switches debugging back on whenever it's switched off. Updates need it.")) {
-            fail("update-prompt: the Keep debugging on line is cut");
+    }
+
+    private static final String FEED_990 = entry("v9.9.9", "<p><strong>Your drives on a map</strong></p><ul><li>Tap a trip to see where it went, "
+            + "with the time along the way &amp; green where slowing put energy back.</li><li>Slide along the strip under it to read any moment.</li></ul>"
+            + "<p><strong>Charging by week, month or year</strong></p><p>Mark a charge as free, and it shows what you saved.</p>"
+            + "<p><strong>Not tried on a car yet</strong></p><p>The phone backup. If something looks off, send a car report.</p>"
+            + "<p><strong>Smaller things</strong></p><p>The Nags page has every switch beside its name.</p>");
+
+    private static String entry(String tag, String html) {
+        return "<entry><link rel=\"alternate\" href=\"https://github.com/x/y/releases/tag/" + tag + "\"/><content type=\"html\">"
+                + html.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</content></entry>";
+    }
+
+    /** What's new, before the update (owner, 28 Dec): the notes from the feed in the box, the
+     *  buttons and what it needs always in sight, the switches still under the notes. */
+    private void updateNotes(String scene) throws Exception {
+        Context c = app();
+        Updater.lastFeed = FEED_990;
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                List<TextView> shown = sheet(scene + "-" + lang, MainActivity.TAB_NAGS, "updatePromptPreview");
+                must(scene + "-" + lang, shown, "Your drives on a map", "with the time along the way & green", Words.t("update_hint"),
+                        Words.t("main_install"), Words.t("btn_not_now"));
+                if (!lang.equals("en")) must(scene + "-" + lang, shown, Words.t("update_english"));
+                List<TextView> all = new ArrayList<>();
+                collectAll(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView(), all);
+                must(scene + "-" + lang + " (scrolled)", all, Words.t("main_adb_keep"), Words.t("main_auto_check"));
+            }
+        } finally {
+            Updater.lastFeed = null;
+            Lang.pick(c, null);
+            Lang.apply(c);
         }
+    }
+
+    /** Every text in a box, scrolled out of sight or not. */
+    private static void collectAll(View v, List<TextView> out) {
+        if (v instanceof TextView) out.add((TextView) v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) collectAll(((ViewGroup) v).getChildAt(i), out);
+    }
+
+    @Test
+    public void updateNotesEveryLanguage() throws Exception {
+        updateNotes("update-notes");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void updateNotesEveryLanguageUpright() throws Exception {
+        updateNotes("update-notes-upright");
+    }
+
+    /** #103 (pama84): notes with a "Deutsch" part come in German in the German app, without
+     *  the "in English" line; every other language gets the English part and that line. */
+    @Test
+    public void updateNotesGerman() throws Exception {
+        Context c = app();
+        Updater.lastFeed = entry("v9.9.9", "<p><strong>Your drives on a map</strong></p><ul><li>Tap a trip.</li></ul>"
+                + "<h2>Deutsch</h2><p><strong>Deine Fahrten auf der Karte</strong></p><ul><li>Tippe auf eine Fahrt.</li></ul>");
+        try {
+            Lang.pick(c, "de");
+            Lang.apply(c);
+            List<TextView> de = sheet("update-notes-german", MainActivity.TAB_NAGS, "updatePromptPreview");
+            must("update-notes-german", de, "Deine Fahrten auf der Karte", "Tippe auf eine Fahrt.");
+            if (shows(de, "Your drives on a map") || shows(de, Words.t("update_english"))) fail("update-notes-german: English (or the in-English line) in the German box");
+            Lang.pick(c, "fr");
+            Lang.apply(c);
+            List<TextView> fr = sheet("update-notes-german-fr", MainActivity.TAB_NAGS, "updatePromptPreview");
+            must("update-notes-german-fr", fr, "Your drives on a map", Words.t("update_english"));
+            if (shows(fr, "Deine Fahrten")) fail("update-notes-german-fr: German in the French box");
+        } finally {
+            Updater.lastFeed = null;
+            Lang.pick(c, null);
+            Lang.apply(c);
+        }
+    }
+
+    /** Nothing newer: What's new shows this version's own notes; without any there's no button. */
+    @Test
+    public void whatsNewInThisVersion() throws Exception {
+        if (shows(sheet("update-uptodate-plain", MainActivity.TAB_NAGS, "upToDate"), "What's new")) fail("What's new offered with no notes");
+        String have = app().getPackageManager().getPackageInfo(app().getPackageName(), 0).versionName;
+        Updater.lastFeed = FEED_990.replace("v9.9.9", "v" + have);
+        try {
+            TextView b = null;
+            for (TextView t : sheet("update-uptodate-notes", MainActivity.TAB_NAGS, "upToDate")) if ("What's new".contentEquals(t.getText())) b = t;
+            if (b == null) fail("up to date: no What's new button");
+            b.performClick();
+            ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+            must("whats-new", drawDialog("whats-new"), "What's new", "Nag Killer " + have, "Your drives on a map", "Close");
+        } finally {
+            Updater.lastFeed = null;
+        }
+    }
+
+    /** Nags, layout 1: every nag and the quick button on the page without scrolling, each word and
+     *  switch in its own block, in every language, with one back on and both choices made. */
+    private void nagsEveryLanguage(String scene) throws Exception {
+        Context c = app();
+        try {
+            for (String lang : Lang.CODES) {
+                Lang.pick(c, lang);
+                Lang.apply(c);
+                NagService.dmsMode = DmsMode.DISTRACTION;
+                app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(DmsMode.KEY, DmsMode.DISTRACTION).commit();
+                keep(NagService.NAG_DMS, NagService.NAG_CHIME, NagService.NAG_ELKA);
+                carSays(0, 3, 1, 1, 1, 1, 1);
+                NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+                List<TextView> shown = check(scene + "-" + lang, MainActivity.TAB_NAGS);
+                for (Nag n : Nag.ALL) must(scene + "-" + lang, shown, n.label());
+                must(scene + "-" + lang, shown, Words.t("nags_everyday"), Words.t("nags_safety"), Words.t("main_quick_button"), Words.t("main_back_on"));
+            }
+        } finally {
+            NagService.dmsMode = DmsMode.ALL;
+            Lang.pick(c, null);
+            Lang.apply(c);
+        }
+    }
+
+    @Test
+    public void nagsBlocksEveryLanguage() throws Exception {
+        nagsEveryLanguage("nags-blocks");
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void nagsBlocksEveryLanguageUpright() throws Exception {
+        nagsEveryLanguage("nags-blocks-upright");
+    }
+
+    /** The sliders beside driver monitoring and lane assist open their choice and leave the switch alone. */
+    @Test
+    public void nagsOptions() throws Exception {
+        keep(NagService.NAG_DMS);
+        carSays(0, 3, 1, 0, 1, 1, 1);
+        MainActivity a = openTab(MainActivity.TAB_NAGS);
+        View o = described(a.getWindow().getDecorView(), "Lane assist, options");
+        if (o == null) fail("nags-options: no options beside Lane assist");
+        o.performClick();
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+        must("nags-options", drawDialog("nags-options"), "Completely", "Steering only");
+        if (NagService.killed(a, NagService.NAG_LANE)) fail("nags-options: the switch went with it");
+        if (described(a.getWindow().getDecorView(), "Speed limit chime, options") != null) fail("nags-options: options on a nag that has none");
     }
 
     /** Check for update with the car offline (or GitHub not answering): the box that says so
@@ -1755,7 +2859,7 @@ public class ScreensTest {
             fail("language-sheet: a language button isn't on the screen");
         }
         if (!shows(shown, "Distances in miles")) fail("language-sheet: the miles switch isn't on the screen");
-        for (String own : new String[]{"Deutsch", "Français", "Español", "ไทย"}) {
+        for (String own : new String[]{"Deutsch", "Français", "Español", "Italiano", "ไทย"}) {
             if (!shows(shown, own)) fail("language-sheet: " + own + " isn't in the list");
         }
         if (!shows(shown, "French") || !shows(shown, "Thai")) fail("language-sheet: no name in English under a language");
@@ -2538,6 +3642,135 @@ public class ScreensTest {
         List<TextView> shown = sheet("es-language-sheet", MainActivity.TAB_NAGS, "languages");
         if (!shows(shown, "Idioma del coche")) fail("es-language-sheet: not in Spanish");
         if (!shows(shown, "English") || !shows(shown, "Polski")) fail("es-language-sheet: a language row is missing");
+    }
+
+    // ---- Italian: first go, long words (French, Spanish) and a script of its own (Thai).
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianNagsBackOn() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("it-nags-back-on", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianNagsNothingKept() throws Exception {
+        keep();
+        carSays(1, 3, 1, 1, 1, 1, 1);
+        check("it-nags-nothing-kept", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianDriversNags() throws Exception {
+        twoDrivers();
+        keep(NagService.NAG_DMS, NagService.NAG_CPD);
+        carSays(0, 3, 1, 0, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("it-drivers-nags", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w720dp-h1164dp-port-hdpi")
+    public void italianNagsUpright() throws Exception {
+        keep(NagService.NAG_DMS, NagService.NAG_CPD, NagService.NAG_ELKA);
+        carSays(0, 3, 1, 1, 1, 1, 1);
+        NagService.live = car(false, 0f, 0, 0f, 76, 312, 5642.3f, 1012f);
+        check("it-nags-upright", MainActivity.TAB_NAGS);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianStartupFull() throws Exception {
+        autoSeats();
+        twoApps();
+        NagService.outsideTemp = 21f;
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20).commit();
+        check("it-startup-full", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianStartupSeatSwitch() throws Exception {
+        twoApps();
+        rearAndWheel();
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(NagService.KEY_SEAT_DRIVER, Seats.HEAT_HIGH).putInt(NagService.KEY_SEAT_PASS, Seats.FAN_LOW)
+                .putBoolean(NagService.KEY_SEAT_OCCUPANCY, true).putBoolean(NagService.KEY_KEEP_WIFI, true)
+                .putInt(NagService.KEY_SUNSHADE, Sunshade.COOL).putInt(NagService.KEY_SUNSHADE_BELOW, 20)
+                .putInt(NagService.KEY_SUNSHADE_PCT, 50).commit();
+        check("it-startup-seat-switch", MainActivity.TAB_START);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianTripsParked() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("it-trips-parked-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianTripsDriving() throws Exception {
+        store(history());
+        driving(88.4f, 95, 15.9f, 96, 76, 318);
+        check("it-trips-driving-1h35", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w720dp-h1164dp-port-hdpi")
+    public void italianTripsUpright() throws Exception {
+        tripsParkedAfter46kmScene();
+        check("it-trips-upright-46.5km", MainActivity.TAB_TRIPS);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianCharging() throws Exception {
+        store(history());
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        check("it-charging", MainActivity.TAB_BATTERY);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianHealthTested() throws Exception {
+        testedScene();
+        check("it-health-tested", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianHealthNoTest() throws Exception {
+        batteryTest(null);
+        NagService.live = car(false, 0f, 0, 0f, 76, 412, 5642.3f, 1012f);
+        check("it-health-no-test", MainActivity.TAB_HEALTH);
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianHealthSheets() throws Exception {
+        restSheets("it-");
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
+    @Test
+    @Config(qualifiers = "it-w720dp-h1164dp-port-hdpi")
+    public void italianSheetsUpright() throws Exception {
+        everySheet("it-upright-");
+    }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void italianLanguageSheet() throws Exception {
+        List<TextView> shown = sheet("it-language-sheet", MainActivity.TAB_NAGS, "languages");
+        if (!shows(shown, "Lingua dell'auto")) fail("it-language-sheet: not in Italian");
+        if (!shows(shown, "English") || !shows(shown, "Polski")) fail("it-language-sheet: a language row is missing");
     }
 
     // ---- Malay: first go, long words (French, Spanish) and a script of its own (Thai).
@@ -3487,7 +4720,7 @@ public class ScreensTest {
         Drivers.setPhone(c, 1, "AA:BB:CC:00:11:01", "Pixel 8");
         Drivers.setPhoneSync(c, true);
         boolean shark = Trips.CAR == CarModel.SHARK_6;
-        String[] langs = languages ? new String[]{"en", "de", "fr", "es", "pl", "ms", "th"} : new String[]{"en"};
+        String[] langs = languages ? new String[]{"en", "de", "fr", "es", "it", "pl", "ms", "th"} : new String[]{"en"};
         try {
             for (String lang : langs) {
                 Lang.pick(c, lang);
@@ -4034,7 +5267,7 @@ public class ScreensTest {
      *  app Open at start brings up, a tap on the car's own bar) stays until it's closed or its
      *  time runs out, and the "Driving: name" bar comes after it: that bar is where the driver
      *  is told which safety systems they keep off (docs/adr/0002). Only the button steps aside.
-     *  Up to 0.10.25-owner-cartest2 the box went with the button, and no bar came. */
+     *  In the builds before 0.10.25 the box went with the button, and no bar came. */
     @Test
     public void startBoxStaysWhenAnotherAppComesToTheFront() {
         twoDrivers();
@@ -4865,6 +6098,48 @@ public class ScreensTest {
         livePage(scene, false);
     }
 
+    /** #103: the map while driving, on the Live page (Car | Map in the middle), following the car. */
+    private void liveMap(String scene) throws Exception {
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(NagService.KEY_TRIPS, true)
+                .putBoolean(NagService.KEY_ROUTES, true).putBoolean(LiveActivity.KEY_LIVE_MAP, true).commit();
+        org.robolectric.Shadows.shadowOf((android.app.Application) app()).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION);
+        store(history());
+        driving(10.8f, 9, 2.4f, 45, 42, 230);
+        File dir = NagService.routesDir(app());
+        dir.mkdirs();
+        long t0 = NagService.tripNow.start;
+        for (int i = 0; i <= 120; i++) {
+            float kw = i % 40 < 25 ? 18f + (i % 7) * 4 : -12f;
+            Routes.append(dir, new Routes.Point(t0 + i * 4000L, -27.47 + i * 0.0004, 153.02 + Math.sin(i / 15.0) * 0.003, 50f, kw));
+        }
+        String host = System.getProperty("https.proxyHost"), port = System.getProperty("https.proxyPort");
+        System.setProperty("https.proxyHost", "127.0.0.1");
+        System.setProperty("https.proxyPort", "9");
+        try {
+            LiveActivity a = Robolectric.buildActivity(LiveActivity.class).setup().get();
+            java.lang.reflect.Method m = LiveActivity.class.getDeclaredMethod("showRoute", java.util.List.class);
+            m.setAccessible(true);
+            m.invoke(a, Routes.between(dir, t0, System.currentTimeMillis() + 60_000L));
+            ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+            List<TextView> shown = look(a, scene);
+            must(scene, shown, Words.t("live_view_car"), Words.t("live_view_map"), RouteMap.CREDIT);
+        } finally {
+            property("https.proxyHost", host);
+            property("https.proxyPort", port);
+        }
+    }
+
+    @Test
+    public void liveMapDriving() throws Exception {
+        liveMap("live-map");
+    }
+
+    @Test
+    @Config(qualifiers = "de-w720dp-h1164dp-port-hdpi")
+    public void liveMapUprightDe() throws Exception {
+        liveMap("live-map-de-upright");
+    }
+
     private void livePage(String scene, boolean left) throws Exception {
         app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(NagService.KEY_LIVE_MINI, true).putBoolean(NagService.KEY_MINI_HOME, true)
@@ -5162,7 +6437,7 @@ public class ScreensTest {
      *  fits in every language, and a tap reaches the button under the finger. */
     @Test
     public void comfortCard() throws Exception {
-        String[] langs = {"en", "de", "fr", "es", "pl", "ms", "th"};
+        String[] langs = {"en", "de", "fr", "es", "it", "pl", "ms", "th"};
         Context c = app();
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
         final List<Integer> taps = new ArrayList<>();
@@ -5409,7 +6684,7 @@ public class ScreensTest {
         longOne.km = 128.6f;
         longOne.kwh = 30.1f;
         try {
-            for (String lang : new String[]{"en", "de", "fr", "es", "pl", "ms", "th"}) {
+            for (String lang : new String[]{"en", "de", "fr", "es", "it", "pl", "ms", "th"}) {
                 Lang.pick(app(), lang);
                 dashTrip = his;
                 dashPicture("dash-89-" + lang, 0, 2, 42f, 5.9, 1.2, 0.232, 18.5f);
@@ -5434,7 +6709,7 @@ public class ScreensTest {
     @Test
     public void dashRangeSideEveryLanguage() throws Exception {
         try {
-            for (String lang : new String[]{"en", "de", "fr", "es", "pl", "ms", "th"}) {
+            for (String lang : new String[]{"en", "de", "fr", "es", "it", "pl", "ms", "th"}) {
                 Lang.pick(app(), lang);
                 dashSoc = 12;
                 dashPicture("dash-90-low-" + lang, 0, 2, 42f, 12.6, 3.1, 0.82, 18.5f);
@@ -5513,7 +6788,7 @@ public class ScreensTest {
     public void dashBeforeDriveEveryLanguage() throws Exception {
         dashPs = true;
         try {
-            for (String lang : new String[]{"en", "de", "fr", "es", "pl", "ms", "th"}) {
+            for (String lang : new String[]{"en", "de", "fr", "es", "it", "pl", "ms", "th"}) {
                 Lang.pick(app(), lang);
                 dashPicture("dash-before-" + lang, 2, 2, 3f, 0, 0, 0, 18.5f);
                 dashPicture("dash-compare-" + lang, 2, 2, -96f, 12.6, 3.1, 0.82, 18.5f);
@@ -5598,7 +6873,7 @@ public class ScreensTest {
     }
 
     /** Draws the screen as it is now on an activity that's already open, and checks it. */
-    private List<TextView> look(MainActivity a, String name) throws Exception {
+    private List<TextView> look(android.app.Activity a, String name) throws Exception {
         View decor = a.getWindow().getDecorView();
 
         File out = new File(System.getProperty("screens.out", "build/screens"));
