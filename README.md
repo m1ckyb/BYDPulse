@@ -8,7 +8,7 @@
 > **Vehicle Compatibility — User Beware**: BYD Pulse has **only been tested on an Australian 2025 BYD Sealion 7** (DiLink 5, Android 11). It should work on other Sealion 7 models and regions, though minor differences may exist. **For any other BYD model, use at your own risk** — some controls or telemetry may not match or respond as expected. If you try it on another car, please attach an **About → Car Report** to an issue!
 
 > [!CAUTION]
-> **Deprecation Notice — February 2027**: Starting with the **first release in February 2027**, **all stock-launcher overlays inherited from Nag Killer** (floating Quick Button, Floating Driver Button, Mini Window, and stock-launcher overlay widgets) will be **removed**, and no new stock-launcher overlays will be added.
+> **Deprecation Notice — February 2027**: Starting with the **first release in February 2027**, **all legacy stock-launcher overlays inherited from Nag Killer** (floating Quick Button, Floating Driver Button, Mini Window, and stock-launcher overlay widgets) will be **removed**. The only stock-home overlay kept is BYD Pulse's optional minimal **Stock Home Shortcut Button** (a small draggable "BYD Pulse" pill shown *only* on BYD's stock home screen to open BYD Pulse).
 
 > [!NOTE]
 > **Design Philosophy — No Extra Beeps, Bongs or "Nudges"** (re: [byd-nag-killer#109](https://github.com/jasoisjaso/byd-nag-killer/issues/109)): Nag Killer was created to **stop unnecessary distractions and cabin noise** in the car — not to re-introduce new ones. BYD Pulse will **not** add extra chimes, beeps, bongs, or "car ahead is moving" audio nudges to replace the alerts it silences.
@@ -244,6 +244,7 @@ Also consider supporting **Nag Killer** ([jasoisjaso/byd-nag-killer](https://git
 
 ## Credits & License
 - Built on the foundation of [jasoisjaso/byd-nag-killer](https://github.com/jasoisjaso/byd-nag-killer).
+- Community testing, feedback & EU LHD verification by [@syonius](https://github.com/syonius) (CarPlay Now Playing & LHD) and [@obewil](https://github.com/obewil) (German localization, 2-driver phone switching, Favourites & stock-dock feedback).
 - Automatic HUD brightness, full HUD controls, Safe Self-Test, and CarPlay / Android Auto switching inspired by [chrisfriday/build-your-profiles](https://github.com/chrisfriday/build-your-profiles) (MIT).
 - ADB boot persistence inspired by [DottoreTozzi/BYD-ADB-Unlock](https://github.com/DottoreTozzi/BYD-ADB-Unlock) (MIT).
 - Average speed camera corridor data sourced from [OpenStreetMap](https://www.openstreetmap.org) contributors (ODbL).

@@ -395,6 +395,80 @@ final class PulseExtensions {
             tpRow.addView(tpBtn, new LinearLayout.LayoutParams(-2, -2));
             lnCard.addView(tpRow, tplp);
 
+            // Driver Side (Auto / Left LHD / Right RHD) — shared with Live Dash
+            LinearLayout dsRow = new LinearLayout(a);
+            dsRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams dslp = new LinearLayout.LayoutParams(-1, -2);
+            dslp.topMargin = a.dp(12);
+            LinearLayout dsTxt = new LinearLayout(a);
+            dsTxt.setOrientation(LinearLayout.VERTICAL);
+            dsTxt.addView(a.text(Words.t("pulse_sys_driver_side"), 16, MainActivity.TEXT, true));
+            dsTxt.addView(a.text(Words.t("pulse_sys_driver_side_sub"), 13, MainActivity.SUB, false));
+            dsRow.addView(dsTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            final String[] sideWords = {
+                    Words.t("pulse_sys_side_auto"),
+                    Words.t("pulse_sys_side_lhd"),
+                    Words.t("pulse_sys_side_rhd")
+            };
+            int curSide = a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE)
+                    .getInt(Live.KEY_DRIVER_SIDE, Live.SIDE_AUTO);
+            if (curSide < 0 || curSide > 2) curSide = Live.SIDE_AUTO;
+            final TextView dsBtn = a.text(sideWords[curSide], 14, BrandConfig.ACCENT, true);
+            dsBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
+            dsBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+            dsBtn.setClickable(true);
+            dsBtn.setOnClickListener(v -> {
+                int now = a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE)
+                        .getInt(Live.KEY_DRIVER_SIDE, Live.SIDE_AUTO);
+                int next = (now + 1) % 3;
+                a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE).edit()
+                        .putInt(Live.KEY_DRIVER_SIDE, next).apply();
+                dsBtn.setText(sideWords[next]);
+                toast(Words.t("pulse_sys_driver_side") + " → " + sideWords[next]);
+                a.recreate();
+            });
+            dsRow.addView(dsBtn, new LinearLayout.LayoutParams(-2, -2));
+            lnCard.addView(dsRow, dslp);
+
+            // Swap Launcher Columns (ergonomic for LHD: puts Media, Seats & Tiles on the left)
+            LinearLayout swRow = new LinearLayout(a);
+            swRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(-1, -2);
+            swlp.topMargin = a.dp(12);
+            LinearLayout swTxt = new LinearLayout(a);
+            swTxt.setOrientation(LinearLayout.VERTICAL);
+            swTxt.addView(a.text(Words.t("pulse_sys_swap_sides"), 16, MainActivity.TEXT, true));
+            swTxt.addView(a.text(Words.t("pulse_sys_swap_sides_sub"), 13, MainActivity.SUB, false));
+            swRow.addView(swTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle swapSidesToggle = new Toggle(a);
+            swapSidesToggle.setOn(NagService.launcherSwapSides(a), false);
+            swapSidesToggle.setOnChange(on -> {
+                NagService.setLauncherSwapSides(a, on);
+                toast(Words.t("pulse_sys_swap_sides") + " → " + (on ? "ON" : "OFF"));
+            });
+            swRow.addView(swapSidesToggle, new LinearLayout.LayoutParams(-2, -2));
+            lnCard.addView(swRow, swlp);
+
+            // Stock Home Shortcut Button (floating "BYD Pulse" pill ONLY on BYD's stock home screen)
+            LinearLayout shRow = new LinearLayout(a);
+            shRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams shlp = new LinearLayout.LayoutParams(-1, -2);
+            shlp.topMargin = a.dp(12);
+            LinearLayout shTxt = new LinearLayout(a);
+            shTxt.setOrientation(LinearLayout.VERTICAL);
+            shTxt.addView(a.text(Words.t("pulse_sys_stock_home_btn"), 16, MainActivity.TEXT, true));
+            shTxt.addView(a.text(Words.t("pulse_sys_stock_home_btn_sub"), 13, MainActivity.SUB, false));
+            shRow.addView(shTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle stockHomeBtnToggle = new Toggle(a);
+            stockHomeBtnToggle.setOn(PulseHomeButton.isEnabled(a), false);
+            stockHomeBtnToggle.setOnChange(on -> {
+                PulseHomeButton.setEnabled(a, on);
+                NagService.syncPulseHomeButton(a);
+                toast(Words.t("pulse_sys_stock_home_btn") + " → " + (on ? "ON" : "OFF"));
+            });
+            shRow.addView(stockHomeBtnToggle, new LinearLayout.LayoutParams(-2, -2));
+            lnCard.addView(shRow, shlp);
+
             // App Mode (Launcher + Nag Killer vs Launcher Only) + Re-run Setup Wizard
             LinearLayout modeRow = new LinearLayout(a);
             modeRow.setGravity(Gravity.CENTER_VERTICAL);

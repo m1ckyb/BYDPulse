@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="246"
-    android:versionName="2026.12.12-exp19">
+    android:versionCode="248"
+    android:versionName="2026.12.12">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -66,25 +66,32 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- Plain MAIN+LAUNCHER entry point (mirrors Nag Killer's MainActivity so BYD's
+             stock bottom dock keeps the pinned icon reliably across APK updates). -->
         <activity
             android:name=".LauncherActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:clearTaskOnLaunch="true"
-            android:stateNotNeeded="true"
-            android:excludeFromRecents="true"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+
+        <!-- Dedicated HOME alias targeting LauncherActivity so CATEGORY_HOME is isolated
+             from the stock-dock LAUNCHER component. -->
+        <activity-alias
+            android:name=".PulseHomeAlias"
+            android:targetActivity=".LauncherActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- Open at start: see-through placeholders the shell opens in a split-screen half
              (GhostLeftActivity). Exported so `am start` from the shell can open them; they only

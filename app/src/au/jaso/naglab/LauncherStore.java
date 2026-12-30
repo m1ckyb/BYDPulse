@@ -247,12 +247,14 @@ final class LauncherStore {
         return out;
     }
 
+    static final String HOME_ALIAS = "au.jaso.naglab.PulseHomeAlias";
+
     /** Bring BYD Pulse's LauncherActivity directly to the foreground (works even when ADB is off). */
     static boolean launchPulseHome(Context ctx, String why) {
         try {
             Intent i = new Intent(Intent.ACTION_MAIN);
             i.addCategory(Intent.CATEGORY_HOME);
-            i.setComponent(new ComponentName(ctx.getPackageName(), LauncherActivity.class.getName()));
+            i.setComponent(new ComponentName(ctx.getPackageName(), HOME_ALIAS));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
                     | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
@@ -351,7 +353,7 @@ final class LauncherStore {
         try {
             adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7",
                     3000, offerKey, 15_000, null);
-            String comp = app.getPackageName() + "/" + LauncherActivity.class.getName();
+            String comp = app.getPackageName() + "/" + HOME_ALIAS;
             String cmd = "cmd package set-home-activity " + HelperScript.quote(comp) + " 2>&1";
             if (openHome) {
                 cmd += "; am start -a android.intent.action.MAIN -c android.intent.category.HOME -n "

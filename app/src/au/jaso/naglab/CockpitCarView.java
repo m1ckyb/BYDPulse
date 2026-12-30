@@ -191,7 +191,7 @@ final class CockpitCarView extends View {
 
         // Tyre temperature badge centered above the front bumper when available
         if (!Float.isNaN(tyreTemp)) {
-            String ttStr = "Tyres · " + Math.round(tyreTemp) + "°C";
+            String ttStr = Words.f("pulse_cc_tyres_temp", Math.round(tyreTemp));
             float ttW = Math.max(dp(96), textP.measureText(ttStr) + dp(20));
             float ttH = dp(24);
             float ttY = Math.max(dp(4), top - ttH - dp(4));
@@ -210,8 +210,8 @@ final class CockpitCarView extends View {
 
         // Mirrors (left side, y = 33% — points cleanly to left side mirror)
         float mirY = top + carH * 0.325f;
-        String mirText = mirrorsFolded == 1 ? "Mirrors: Folded"
-                : mirrorsFolded == 0 ? "Mirrors: Unfolded" : "Mirrors · Tap";
+        String mirText = mirrorsFolded == 1 ? Words.t("pulse_cc_mirrors_folded")
+                : mirrorsFolded == 0 ? Words.t("pulse_cc_mirrors_unfolded") : Words.t("pulse_cc_mirrors_tap");
         hitMirrors.set(leftCallX, mirY, leftCallX + callW, mirY + pillH);
         drawCallout(c, hitMirrors, mirText,
                 BrandConfig.isLight ? 0xF5FFFFFF : 0xCC0D182C,
@@ -227,21 +227,21 @@ final class CockpitCarView extends View {
         int drvCol = seatAccent(seatDriver);
         int passCol = seatAccent(seatPass);
         hitDriverSeat.set(drvX, seatCallY, drvX + callW, seatCallY + pillH);
-        drawCallout(c, hitDriverSeat, "Driver: " + seatShort(seatDriver),
+        drawCallout(c, hitDriverSeat, Words.f("pulse_cc_driver_seat", seatShort(seatDriver)),
                 seatPillBg(seatDriver), drvCol, seatDriver > 0 ? drvCol : BrandConfig.TEXT,
                 lhd, lhd ? drvSeatR.left : drvSeatR.right, drvSeatR.centerY(), seatDriver > 0, drvCol);
 
         hitPassSeat.set(passX, seatCallY, passX + callW, seatCallY + pillH);
-        drawCallout(c, hitPassSeat, "Pass: " + seatShort(seatPass),
+        drawCallout(c, hitPassSeat, Words.f("pulse_cc_pass_seat", seatShort(seatPass)),
                 seatPillBg(seatPass), passCol, seatPass > 0 ? passCol : BrandConfig.SUB,
                 !lhd, lhd ? passSeatR.right : passSeatR.left, passSeatR.centerY(), seatPass > 0, passCol);
 
         // Sunshade (right side, y = 63% — clear gap between seats and rear TPMS)
         float shdY = top + carH * 0.625f;
-        String shdText = sunshadePct < 0 ? "Sunshade · Tap"
-                : sunshadePct == 0 ? "Sunshade: Closed"
-                : sunshadePct >= 95 ? "Sunshade: Open"
-                : "Sunshade: " + sunshadePct + "%";
+        String shdText = sunshadePct < 0 ? Words.t("pulse_cc_sunshade_tap")
+                : sunshadePct == 0 ? Words.t("pulse_cc_sunshade_closed")
+                : sunshadePct >= 95 ? Words.t("pulse_cc_sunshade_open")
+                : Words.f("pulse_cc_sunshade_pct", sunshadePct);
         hitSunshade.set(rightCallX, shdY, rightCallX + callW, shdY + pillH);
         drawCallout(c, hitSunshade, shdText,
                 BrandConfig.isLight ? 0xF5E0F2FE : 0xCC0A2236,
@@ -254,9 +254,9 @@ final class CockpitCarView extends View {
         drawTpmsPill(c, rightTpmsX, rearY, tpmsW, pillH, rr, allPsi, false, bodyR, top + carH * 0.79f);
 
         // Tailgate (centered below rear bumper)
-        String tlgText = tailgateState == 1 ? "Tailgate: Open · Tap to Close"
-                : tailgateState == 0 ? "Tailgate: Closed · Tap to Open"
-                : "Tailgate · Tap to Open";
+        String tlgText = tailgateState == 1 ? Words.t("pulse_cc_tailgate_open_tap")
+                : tailgateState == 0 ? Words.t("pulse_cc_tailgate_closed_tap")
+                : Words.t("pulse_cc_tailgate_tap");
         float tlgW = Math.min(w - dp(24), dp(244));
         float tlgY = Math.min(h - dp(38), bot + dp(14));
         hitTailgate.set(cx - tlgW * 0.5f, tlgY, cx + tlgW * 0.5f, tlgY + dp(32));
@@ -347,11 +347,11 @@ final class CockpitCarView extends View {
     }
 
     private static String seatShort(int choice) {
-        if (choice == Seats.HEAT_HIGH) return "Heat 2";
-        if (choice == Seats.HEAT_LOW) return "Heat 1";
-        if (choice == Seats.FAN_HIGH) return "Vent 2";
-        if (choice == Seats.FAN_LOW) return "Vent 1";
-        return "Off";
+        if (choice == Seats.HEAT_HIGH) return Words.t("pulse_cc_seat_heat2");
+        if (choice == Seats.HEAT_LOW) return Words.t("pulse_cc_seat_heat1");
+        if (choice == Seats.FAN_HIGH) return Words.t("pulse_cc_seat_vent2");
+        if (choice == Seats.FAN_LOW) return Words.t("pulse_cc_seat_vent1");
+        return Words.t("pulse_cc_seat_off");
     }
 
     @Override

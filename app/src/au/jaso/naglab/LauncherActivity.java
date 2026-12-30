@@ -140,6 +140,7 @@ public class LauncherActivity extends Activity {
     private boolean betaUi;
     private boolean lightUi;
     private boolean lhdUi;
+    private boolean swapSidesUi;
     private String appliedLocale = "";
     private TextView favBtn;
     private FrameLayout rootShell;
@@ -153,6 +154,7 @@ public class LauncherActivity extends Activity {
         betaUi = NagService.isBetaUi(this);
         lightUi = BrandConfig.isLight;
         lhdUi = LiveActivity.sideLeft(this);
+        swapSidesUi = NagService.launcherSwapSides(this);
         appliedLocale = Words.locale().toLanguageTag();
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         portrait = dm.heightPixels > dm.widthPixels;
@@ -173,12 +175,14 @@ public class LauncherActivity extends Activity {
         boolean wantBeta = NagService.isBetaUi(this);
         boolean wantLight = BrandConfig.isLight;
         boolean wantLhd = LiveActivity.sideLeft(this);
+        boolean wantSwap = NagService.launcherSwapSides(this);
         String wantLocale = Words.locale().toLanguageTag();
         if ((wantBeta == betaUi && wantLight == lightUi && wantLhd == lhdUi
-                && wantLocale.equals(appliedLocale)) || rootShell == null) return;
+                && wantSwap == swapSidesUi && wantLocale.equals(appliedLocale)) || rootShell == null) return;
         betaUi = wantBeta;
         lightUi = wantLight;
         lhdUi = wantLhd;
+        swapSidesUi = wantSwap;
         appliedLocale = wantLocale;
         rootShell.removeAllViews();
         rootShell.addView(buildRoot(), new FrameLayout.LayoutParams(-1, -1));
@@ -325,10 +329,19 @@ public class LauncherActivity extends Activity {
             bodyLp.topMargin = dp(10);
             rightCol.addView(buildBodyCard(), bodyLp);
 
-            split.addView(leftCol, new LinearLayout.LayoutParams(0, -1, betaUi ? 1.02f : 1.12f));
-            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, -1, betaUi ? 0.98f : 0.88f);
-            rightLp.leftMargin = dp(12);
-            split.addView(rightCol, rightLp);
+            float leftW = betaUi ? 1.02f : 1.12f;
+            float rightW = betaUi ? 0.98f : 0.88f;
+            if (swapSidesUi) {
+                split.addView(rightCol, new LinearLayout.LayoutParams(0, -1, rightW));
+                LinearLayout.LayoutParams secondLp = new LinearLayout.LayoutParams(0, -1, leftW);
+                secondLp.leftMargin = dp(12);
+                split.addView(leftCol, secondLp);
+            } else {
+                split.addView(leftCol, new LinearLayout.LayoutParams(0, -1, leftW));
+                LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, -1, rightW);
+                rightLp.leftMargin = dp(12);
+                split.addView(rightCol, rightLp);
+            }
             root.addView(split, splitLp);
 
             // 3. Bottom Customizable App Dock
@@ -1433,18 +1446,18 @@ public class LauncherActivity extends Activity {
         info.setPadding(0, 0, 0, dp(12));
         box.addView(info);
         final android.widget.CheckBox radarChk = new android.widget.CheckBox(this);
-        radarChk.setText("Also disable all Parking Sensors");
+        radarChk.setText(Words.t("pulse_ln_tow_radar"));
         radarChk.setTextColor(BrandConfig.SUB);
         radarChk.setChecked(false);
         box.addView(radarChk);
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Enable Towing Mode?")
+                .setTitle(Words.t("pulse_ln_tow_title"))
                 .setView(box)
-                .setPositiveButton("Turn On", (d, w) -> {
+                .setPositiveButton(Words.t("pulse_ln_turn_on"), (d, w) -> {
                     NagService.pulseSetTowMode(this, true, radarChk.isChecked());
                     render();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(Words.t("pulse_fav_cancel"), null)
                 .show();
     }
 
@@ -1869,7 +1882,7 @@ public class LauncherActivity extends Activity {
         top.addView(txt(title, 20, BrandConfig.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
 
         final EditText search = new EditText(this);
-        search.setHint("Search apps...");
+        search.setHint(Words.t("pulse_ln_search_apps"));
         search.setHintTextColor(BrandConfig.SUB);
         search.setTextColor(BrandConfig.TEXT);
         search.setTextSize(15);
@@ -2016,7 +2029,7 @@ public class LauncherActivity extends Activity {
         } else {
             heroRange.setText(combined.isEmpty() ? "— km" : combined);
             heroRange.setTextColor(BrandConfig.ACCENT_TEXT);
-            heroRangeSub.setText("Drive 10+ km with Trips on for real-world range");
+            heroRangeSub.setText(Words.t("pulse_ln_real_range_hint"));
         }
         if (heroBar != null) {
             boolean plugged = NagService.plugged;
@@ -2086,9 +2099,9 @@ public class LauncherActivity extends Activity {
             if (t.pm25In >= 0 || t.pm25Out >= 0) {
                 String pIn = t.pm25In >= 0 ? String.valueOf(t.pm25In) : "—";
                 String pOut = t.pm25Out >= 0 ? String.valueOf(t.pm25Out) : "—";
-                heroShade.setText("PM2.5 In " + pIn + " · Out " + pOut);
+                heroShade.setText(Words.f("pulse_ln_pm25", pIn, pOut));
             } else {
-                heroShade.setText("Shade: " + (t.sunshadePct >= 0 ? t.sunshadePct + "%" : "—"));
+                heroShade.setText(Words.f("pulse_ln_shade", t.sunshadePct >= 0 ? t.sunshadePct + "%" : "—"));
             }
 
             if (tyreCar != null) {
@@ -2850,7 +2863,7 @@ public class LauncherActivity extends Activity {
             if (t != null && (t.pm25In >= 0 || t.pm25Out >= 0)) {
                 String pIn = t.pm25In >= 0 ? String.valueOf(t.pm25In) : "—";
                 String pOut = t.pm25Out >= 0 ? String.valueOf(t.pm25Out) : "—";
-                pmTv.setText("PM2.5 In " + pIn + " · Out " + pOut);
+                pmTv.setText(Words.f("pulse_ln_pm25", pIn, pOut));
             } else {
                 pmTv.setText("PM2.5 —");
             }

@@ -174,12 +174,14 @@ public class NagService extends Service implements DmsClient.Listener {
     private long lastEnforce;
     private QuickButton quick;
     private DriverOverlay drivers;
+    private PulseHomeButton pulseHomeButton;
     private final Handler mainH = new Handler(Looper.getMainLooper());
 
-    /** The quick button and the driver button, to match the saved choices. Main thread. */
+    /** The quick button, driver button, and stock-home Pulse shortcut, to match the saved choices. Main thread. */
     private void syncOverlays() {
         quick.sync();
         if (drivers != null) drivers.sync();
+        if (pulseHomeButton != null) pulseHomeButton.sync();
         if (h != null) {
             // Remove + run on the handler thread itself: removing from here can miss a run in
             // progress, which then reposts itself next to ours (two looks a second from then on).
@@ -190,21 +192,29 @@ public class NagService extends Service implements DmsClient.Listener {
         }
     }
 
-    /** The driver button on the car's home screen only (DriverStart.buttonShown): a look at
-     *  which app is in front once a second, the way the mini window does it (Foreground: one
-     *  small query, no shell). Only runs while that choice is made; syncOverlays starts it
-     *  again after a change. Handler thread. */
+    static void syncPulseHomeButton(Context c) {
+        NagService s = self;
+        if (s != null) s.mainH.post(s::syncOverlays);
+    }
+
+    /** The driver button & optional stock-home Pulse shortcut on the car's home screen only: a
+     *  look at which app is in front once a second (Foreground: one small query, no shell).
+     *  Only runs while either choice is enabled; syncOverlays starts it again after a change. */
     private static final long DRIVER_LOOK_MS = 1_000;
     private final Runnable driverLook = new Runnable() {
         @Override
         public void run() {
-            if (!running || Drivers.buttonMode(NagService.this) != DriverStart.BUTTON_HOME
-                    || !QuickButton.allowed(NagService.this)) return;
+            boolean wantDriver = Drivers.buttonMode(NagService.this) == DriverStart.BUTTON_HOME;
+            boolean wantHomeBtn = PulseHomeButton.isEnabled(NagService.this)
+                    && !LauncherStore.isKeepDefaultHome(NagService.this);
+            if (!running || (!wantDriver && !wantHomeBtn) || !QuickButton.allowed(NagService.this)) return;
             if (foreground == null) foreground = new Foreground(NagService.this);
             if (!foreground.allowed()) askUsage();
             final String front = foreground.front(System.currentTimeMillis()), home = foreground.home();
             mainH.post(() -> {
-                if (running && drivers != null) drivers.front(front, home);
+                if (!running) return;
+                if (drivers != null && wantDriver) drivers.front(front, home);
+                if (pulseHomeButton != null) pulseHomeButton.front(front, home);
             });
             h.postDelayed(this, DRIVER_LOOK_MS);
         }
@@ -2203,6 +2213,7 @@ public class NagService extends Service implements DmsClient.Listener {
             }
         });
         drivers = new DriverOverlay(this, who -> switchDriver(this, who, "driver button"));
+        pulseHomeButton = new PulseHomeButton(this);
         syncOverlays();
 
         ensureTripsImported(this);
@@ -5426,6 +5437,16 @@ public class NagService extends Service implements DmsClient.Listener {
         int u = (unit >= 0 && unit <= 3) ? unit : PulseFeatures.TYRE_UNIT_AUTO;
         c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_TYRE_UNIT, u).apply();
     }
+
+    static final String KEY_LAUNCHER_SWAP_SIDES = "pulse_launcher_swap_sides";
+
+    static boolean launcherSwapSides(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_LAUNCHER_SWAP_SIDES, false);
+    }
+
+    static void setLauncherSwapSides(Context c, boolean swap) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LAUNCHER_SWAP_SIDES, swap).apply();
+    }
     private static long lastTailgateMs;
 
     static int pulseRegenPick(Context c) {
@@ -7140,6 +7161,7 @@ public class NagService extends Service implements DmsClient.Listener {
         if (mini != null) mini.hide();
         quick.hide();
         if (drivers != null) drivers.hide();
+        if (pulseHomeButton != null) pulseHomeButton.hide();
         if (chip != null) chip.hide();
         stopAvgSpeedTracking();
         try {

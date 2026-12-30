@@ -73,6 +73,16 @@ public final class HomeGuardTest {
         // Empty OEM set never crashes or takes over
         eq(cap.shouldTakeOver(500_000, true, false, false, "com.android.launcher3", Collections.emptySet()), false);
 
+        // Stock Home Shortcut Button visibility rules
+        String me = "au.m1ckyb.bydpulse";
+        eq(HomeGuard.stockHomeButtonShouldShow(false, false, "com.android.launcher3", "com.android.launcher3", me), false);
+        eq(HomeGuard.stockHomeButtonShouldShow(true, true, "com.android.launcher3", "com.android.launcher3", me), false);
+        eq(HomeGuard.stockHomeButtonShouldShow(true, false, "com.android.launcher3", "com.android.launcher3", me), true);
+        eq(HomeGuard.stockHomeButtonShouldShow(true, false, "com.byd.launcher", "com.byd.launcher", me), true);
+        eq(HomeGuard.stockHomeButtonShouldShow(true, false, me, "com.android.launcher3", me), false);
+        eq(HomeGuard.stockHomeButtonShouldShow(true, false, "com.spotify.music", "com.android.launcher3", me), false);
+        eq(HomeGuard.stockHomeButtonShouldShow(true, false, null, "com.android.launcher3", me), false);
+
         if (fails > 0) {
             System.out.println("HomeGuardTest: " + fails + " FAILED");
             System.exit(1);

@@ -111,7 +111,7 @@ final class FavContactsSheet {
         if (contact == null) return false;
         String clean = FavContacts.cleanNumber(contact.number);
         if (!FavContacts.isDialable(clean)) {
-            Toast.makeText(ctx, "Invalid phone number", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, Words.t("pulse_fav_invalid_num"), Toast.LENGTH_SHORT).show();
             return false;
         }
         Uri telUri = Uri.parse("tel:" + Uri.encode(clean));
@@ -123,7 +123,7 @@ final class FavContactsSheet {
                 ctx.startActivity(call);
                 Log.w(DmsClient.TAG, "fav-contacts: ACTION_CALL -> " + contact.name);
                 NagService.event(ctx, "Quick Call: " + contact.name);
-                Toast.makeText(ctx, "Calling " + contact.name + "…", Toast.LENGTH_SHORT).show();
+                Toast.makeText(ctx, Words.f("pulse_fav_calling", contact.name), Toast.LENGTH_SHORT).show();
                 return true;
             } catch (Throwable t) {
                 Log.w(DmsClient.TAG, "fav-contacts: ACTION_CALL failed, falling back to ACTION_DIAL: " + t.getMessage());
@@ -135,11 +135,11 @@ final class FavContactsSheet {
             ctx.startActivity(dial);
             Log.w(DmsClient.TAG, "fav-contacts: ACTION_DIAL -> " + contact.name);
             NagService.event(ctx, "Dialer opened: " + contact.name);
-            Toast.makeText(ctx, "Opening dialer for " + contact.name, Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, Words.f("pulse_fav_dialer_open", contact.name), Toast.LENGTH_SHORT).show();
             return true;
         } catch (Throwable t) {
             Log.w(DmsClient.TAG, "fav-contacts: ACTION_DIAL failed: " + t.getMessage());
-            Toast.makeText(ctx, "No Bluetooth phone dialer available", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, Words.t("pulse_fav_no_dialer"), Toast.LENGTH_SHORT).show();
             return false;
         }
     }
@@ -160,10 +160,10 @@ final class FavContactsSheet {
         hdr.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout titleBox = new LinearLayout(a);
         titleBox.setOrientation(LinearLayout.VERTICAL);
-        titleBox.addView(txt(a, "Quick Call · " + driverName, 24, BrandConfig.TEXT, true));
+        titleBox.addView(txt(a, Words.f("pulse_fav_qc_title", driverName), 24, BrandConfig.TEXT, true));
         titleBox.addView(txt(a, favs.isEmpty()
-                        ? "No favourite contacts saved for " + driverName + " yet."
-                        : "Tap any contact to call over Bluetooth.",
+                        ? Words.f("pulse_fav_qc_empty_sub", driverName)
+                        : Words.t("pulse_fav_qc_sub"),
                 14, BrandConfig.SUB, false));
         hdr.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1f));
 
@@ -185,10 +185,10 @@ final class FavContactsSheet {
             empty.setGravity(Gravity.CENTER);
             empty.setBackground(round(BrandConfig.RAISED, dp(a, 14), BrandConfig.LINE, dp(a, 1)));
             empty.setPadding(dp(a, 24), dp(a, 28), dp(a, 24), dp(a, 28));
-            TextView e1 = txt(a, "Add your frequent contacts", 18, BrandConfig.TEXT, true);
+            TextView e1 = txt(a, Words.t("pulse_fav_empty_title"), 18, BrandConfig.TEXT, true);
             e1.setGravity(Gravity.CENTER);
             empty.addView(e1);
-            TextView e2 = txt(a, "Pick from your synced Bluetooth phonebook or type a number manually.\nEach driver keeps their own separate list.",
+            TextView e2 = txt(a, Words.t("pulse_fav_empty_body"),
                     14, BrandConfig.SUB, false);
             e2.setGravity(Gravity.CENTER);
             e2.setPadding(0, dp(a, 8), 0, 0);
@@ -252,13 +252,13 @@ final class FavContactsSheet {
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
         flp.topMargin = dp(a, 18);
 
-        TextView manageBtn = btn(a, "Manage Favourites…", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
+        TextView manageBtn = btn(a, Words.t("pulse_fav_manage"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
             dlg.dismiss();
             showManager(a, () -> showQuickCall(a));
         });
         footer.addView(manageBtn, new LinearLayout.LayoutParams(0, dp(a, 52), 1f));
 
-        TextView closeBtn = btn(a, "Close", BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss);
+        TextView closeBtn = btn(a, Words.t("pulse_fav_close"), BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(a, 140), dp(a, 52));
         clp.leftMargin = dp(a, 10);
         footer.addView(closeBtn, clp);
@@ -286,14 +286,14 @@ final class FavContactsSheet {
         hdr.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout titleBox = new LinearLayout(a);
         titleBox.setOrientation(LinearLayout.VERTICAL);
-        titleBox.addView(txt(a, "Favourite Contacts · " + driverName, 22, BrandConfig.TEXT, true));
-        titleBox.addView(txt(a, "Saved separately per driver. Pick from BT phonebook or add manually.",
+        titleBox.addView(txt(a, Words.f("pulse_fav_mgr_title", driverName), 22, BrandConfig.TEXT, true));
+        titleBox.addView(txt(a, Words.t("pulse_fav_mgr_sub"),
                 13, BrandConfig.SUB, false));
         hdr.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1f));
 
         if (Drivers.two(a)) {
             int other = driver == 1 ? 2 : 1;
-            TextView swBtn = btn(a, "Edit " + Drivers.name(a, other) + " ↻",
+            TextView swBtn = btn(a, Words.f("pulse_fav_edit_other", Drivers.name(a, other)),
                     BrandConfig.RAISED, BrandConfig.ACCENT, () -> {
                         dlg.dismiss();
                         showManagerForDriver(a, other, onChanged);
@@ -308,12 +308,12 @@ final class FavContactsSheet {
         addRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(-1, -2);
         arLp.topMargin = dp(a, 14);
-        addRow.addView(btn(a, "📒 Pick from BT Phonebook", BrandConfig.ACCENT, BrandConfig.BG, () -> {
+        addRow.addView(btn(a, Words.t("pulse_fav_pick_bt"), BrandConfig.ACCENT, BrandConfig.BG, () -> {
             dlg.dismiss();
             openPhonebookPicker(a, driver, onChanged);
         }), new LinearLayout.LayoutParams(0, dp(a, 48), 1f));
 
-        TextView manualBtn = btn(a, "+ Add Manually", BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
+        TextView manualBtn = btn(a, Words.t("pulse_fav_add_manual"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, () -> {
             dlg.dismiss();
             openManualAddDialog(a, driver, onChanged);
         });
@@ -331,11 +331,9 @@ final class FavContactsSheet {
             permRow.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
             plp.topMargin = dp(a, 10);
-            String missing = (!hasContactsPerm(a) && !hasCallPerm(a)) ? "Contacts & Direct Call"
-                    : (!hasContactsPerm(a) ? "Contacts" : "Direct Call");
-            permRow.addView(txt(a, missing + " permission not granted yet.", 13, BrandConfig.WARN, false),
+            permRow.addView(txt(a, Words.t("pulse_fav_perm_missing"), 13, BrandConfig.WARN, false),
                     new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView gBtn = btn(a, "Grant via ADB", BrandConfig.WARN, BrandConfig.BG, () -> {
+            TextView gBtn = btn(a, Words.t("pulse_fav_grant_adb"), BrandConfig.WARN, BrandConfig.BG, () -> {
                 Toast.makeText(a, "Granting Contacts & Call permissions via local ADB…", Toast.LENGTH_SHORT).show();
                 grantPermissionsViaLocalAdb(a, () -> a.runOnUiThread(() -> {
                     dlg.dismiss();
@@ -354,8 +352,7 @@ final class FavContactsSheet {
         listBox.setOrientation(LinearLayout.VERTICAL);
 
         if (favs.isEmpty()) {
-            TextView empty = txt(a, "No favourites yet for " + driverName + ". Use the buttons above to add up to "
-                    + FavContacts.MAX_FAVS + " contacts.", 15, BrandConfig.SUB, false);
+            TextView empty = txt(a, Words.f("pulse_fav_mgr_empty", driverName, FavContacts.MAX_FAVS), 15, BrandConfig.SUB, false);
             empty.setPadding(dp(a, 6), dp(a, 16), dp(a, 6), dp(a, 16));
             listBox.addView(empty);
         } else {
@@ -380,7 +377,7 @@ final class FavContactsSheet {
                 info.addView(txt(a, c.number, 13, BrandConfig.SUB, false));
                 row.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                TextView callB = btn(a, "Call", 0xFF0A261C, BrandConfig.GREEN, () -> {
+                TextView callB = btn(a, Words.t("pulse_fav_call"), 0xFF0A261C, BrandConfig.GREEN, () -> {
                     dlg.dismiss();
                     dial(a, c);
                 });
@@ -413,7 +410,7 @@ final class FavContactsSheet {
         footer.setGravity(Gravity.END);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
         flp.topMargin = dp(a, 16);
-        footer.addView(btn(a, "Done", BrandConfig.RAISED, BrandConfig.TEXT, () -> {
+        footer.addView(btn(a, Words.t("pulse_fav_done"), BrandConfig.RAISED, BrandConfig.TEXT, () -> {
             dlg.dismiss();
             if (onChanged != null) onChanged.run();
         }), new LinearLayout.LayoutParams(dp(a, 140), dp(a, 48)));
@@ -443,12 +440,10 @@ final class FavContactsSheet {
         }
         if (phonebook.isEmpty()) {
             new AlertDialog.Builder(a)
-                    .setTitle("No Synced Phonebook Contacts Found")
-                    .setMessage("No contacts were found in BYD Bluetooth Phonebook or Android Contacts.\n\n"
-                            + "Make sure your phone is connected over Bluetooth with Contact Sharing / Sync enabled, "
-                            + "or add your favourite contacts manually.")
-                    .setPositiveButton("+ Add Manually", (d, w) -> openManualAddDialog(a, driver, onChanged))
-                    .setNegativeButton("Back", (d, w) -> showManagerForDriver(a, driver, onChanged))
+                    .setTitle(Words.t("pulse_fav_pb_empty_title"))
+                    .setMessage(Words.t("pulse_fav_pb_empty_body"))
+                    .setPositiveButton(Words.t("pulse_fav_add_manual"), (d, w) -> openManualAddDialog(a, driver, onChanged))
+                    .setNegativeButton(Words.t("pulse_fav_back"), (d, w) -> showManagerForDriver(a, driver, onChanged))
                     .show();
             return;
         }
@@ -456,9 +451,9 @@ final class FavContactsSheet {
         final Dialog dlg = makeDialog(a);
         LinearLayout panel = makePanel(a);
 
-        panel.addView(txt(a, "Pick from Bluetooth Phonebook (" + phonebook.size() + ")", 21, BrandConfig.TEXT, true));
+        panel.addView(txt(a, Words.f("pulse_fav_pb_title", phonebook.size()), 21, BrandConfig.TEXT, true));
         EditText search = new EditText(a);
-        search.setHint("Search name or number…");
+        search.setHint(Words.t("pulse_fav_search_hint"));
         search.setHintTextColor(BrandConfig.SUB);
         search.setTextColor(BrandConfig.TEXT);
         search.setTextSize(16);
@@ -499,14 +494,14 @@ final class FavContactsSheet {
                     boolean added = FavContacts.add(favs, c.name, c.number);
                     if (added) {
                         save(a, driver, favs);
-                        Toast.makeText(a, "Added " + c.name + " to " + Drivers.name(a, driver), Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, Words.f("pulse_fav_added", c.name, Drivers.name(a, driver)), Toast.LENGTH_SHORT).show();
                         dlg.dismiss();
                         if (onChanged != null) onChanged.run();
                         showManagerForDriver(a, driver, onChanged);
                     } else if (favs.size() >= FavContacts.MAX_FAVS) {
-                        Toast.makeText(a, "Maximum " + FavContacts.MAX_FAVS + " favourites reached", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, Words.f("pulse_fav_max_reached", FavContacts.MAX_FAVS), Toast.LENGTH_SHORT).show();
                     } else {
-                        Toast.makeText(a, c.name + " is already in favourites", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, Words.f("pulse_fav_already", c.name), Toast.LENGTH_SHORT).show();
                     }
                 });
                 row.addView(txt(a, c.name, 16, BrandConfig.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -518,7 +513,7 @@ final class FavContactsSheet {
                 if (shown >= 80) break;
             }
             if (shown == 0) {
-                listBox.addView(txt(a, "No matching contacts.", 15, BrandConfig.SUB, false));
+                listBox.addView(txt(a, Words.t("pulse_fav_no_match"), 15, BrandConfig.SUB, false));
             }
         };
         populate.run();
@@ -532,7 +527,7 @@ final class FavContactsSheet {
         footer.setGravity(Gravity.END);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
         flp.topMargin = dp(a, 12);
-        footer.addView(btn(a, "Back", BrandConfig.RAISED, BrandConfig.TEXT, () -> {
+        footer.addView(btn(a, Words.t("pulse_fav_back"), BrandConfig.RAISED, BrandConfig.TEXT, () -> {
             dlg.dismiss();
             showManagerForDriver(a, driver, onChanged);
         }), new LinearLayout.LayoutParams(dp(a, 140), dp(a, 46)));
@@ -627,40 +622,40 @@ final class FavContactsSheet {
         box.setPadding(dp(a, 22), dp(a, 14), dp(a, 22), dp(a, 6));
 
         final EditText nameIn = new EditText(a);
-        nameIn.setHint("Contact Name (e.g. Sarah, Home)");
+        nameIn.setHint(Words.t("pulse_fav_name_hint"));
         nameIn.setSingleLine(true);
         box.addView(nameIn);
 
         final EditText numIn = new EditText(a);
-        numIn.setHint("Phone Number (e.g. 0412 345 678 or +61...)");
+        numIn.setHint(Words.t("pulse_fav_num_hint"));
         numIn.setSingleLine(true);
         numIn.setInputType(InputType.TYPE_CLASS_PHONE);
         box.addView(numIn);
 
         new AlertDialog.Builder(a)
-                .setTitle("Add Favourite for " + Drivers.name(a, driver))
+                .setTitle(Words.f("pulse_fav_manual_title", Drivers.name(a, driver)))
                 .setView(box)
-                .setPositiveButton("Save", (d, w) -> {
+                .setPositiveButton(Words.t("pulse_fav_save"), (d, w) -> {
                     String name = nameIn.getText().toString().trim();
                     String num = numIn.getText().toString().trim();
                     if (!FavContacts.isDialable(num)) {
-                        Toast.makeText(a, "Enter a valid phone number", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, Words.t("pulse_fav_invalid_num"), Toast.LENGTH_SHORT).show();
                         showManagerForDriver(a, driver, onChanged);
                         return;
                     }
                     List<FavContacts.Contact> favs = load(a, driver);
                     if (FavContacts.add(favs, name, num)) {
                         save(a, driver, favs);
-                        Toast.makeText(a, "Saved " + (name.isEmpty() ? num : name), Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, Words.f("pulse_fav_saved", name.isEmpty() ? num : name), Toast.LENGTH_SHORT).show();
                         if (onChanged != null) onChanged.run();
                     } else if (favs.size() >= FavContacts.MAX_FAVS) {
-                        Toast.makeText(a, "Maximum " + FavContacts.MAX_FAVS + " favourites reached", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, Words.f("pulse_fav_max_reached", FavContacts.MAX_FAVS), Toast.LENGTH_SHORT).show();
                     } else {
-                        Toast.makeText(a, "Number already in favourites", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(a, Words.f("pulse_fav_already", num), Toast.LENGTH_SHORT).show();
                     }
                     showManagerForDriver(a, driver, onChanged);
                 })
-                .setNegativeButton("Cancel", (d, w) -> showManagerForDriver(a, driver, onChanged))
+                .setNegativeButton(Words.t("pulse_fav_cancel"), (d, w) -> showManagerForDriver(a, driver, onChanged))
                 .show();
     }
 
