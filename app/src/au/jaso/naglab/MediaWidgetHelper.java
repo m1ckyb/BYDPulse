@@ -72,6 +72,13 @@ final class MediaWidgetHelper {
     private static volatile int cpNpCount;
     private static volatile String cpReflectHint = "";
     private static volatile Context cpAppCtx;
+    private static volatile Object cpNpProxy;
+    private static volatile java.lang.reflect.Method cpRegNpMethod;
+    private static volatile java.lang.reflect.Method cpUnregNpMethod;
+    private static volatile int cpLastStatus = -1;
+    private static volatile int cpRegAttempts;
+    private static volatile long cpLastRegMs;
+    private static volatile long cpLastRebindMs;
     private static final String BYD_MEDIA_PKG = "com.byd.localmusic";
     private static final String BYD_PROTO_ACTION = "action.com.byd.music.protocol.ProtocolService";
     private static final String BYD_PROTO_DESC = "com.byd.music.protocol.IProtocolAidlInterface";
@@ -207,7 +214,8 @@ final class MediaWidgetHelper {
             }
         }
         return cpDiag + ", status=" + st + ", conn=" + cpConnected + ", play=" + cpPlaying
-                + ", np=" + cpNpCount + ", art=" + (cpArt != null ? "yes" : "no")
+                + ", np=" + cpNpCount + ", reg=" + cpRegAttempts
+                + ", art=" + (cpArt != null ? "yes" : "no")
                 + (cpReflectHint.isEmpty() ? "" : (", " + cpReflectHint));
     }
 
@@ -283,30 +291,29 @@ final class MediaWidgetHelper {
                         return null;
                     });
             final java.lang.reflect.Method regNp = mgrCls.getMethod("registerNowPlayingListener", npCls);
+            java.lang.reflect.Method unregNp = null;
+            try {
+                unregNp = mgrCls.getMethod("unregisterNowPlayingListener", npCls);
+            } catch (Throwable ignored) {
+            }
+            cpNpProxy = npProxy;
+            cpRegNpMethod = regNp;
+            cpUnregNpMethod = unregNp;
             Class<?> connCls = cl.loadClass("ts.car.service.IServiceConnectionListener");
             Object connProxy = java.lang.reflect.Proxy.newProxyInstance(
                     cl, new Class<?>[]{connCls}, (proxy, method, args) -> {
                         String mn = method.getName();
                         if ("onServiceConnected".equals(mn)) {
-                            try {
-                                regNp.invoke(mgr, npProxy);
-                                queryCarPlayInitialNowPlaying(mgr);
-                                Log.w(DmsClient.TAG, "media: CarPlay NowPlayingListener registered");
-                            } catch (Throwable t) {
-                                Log.w(DmsClient.TAG, "media: CarPlay registerNowPlaying failed: " + t.getMessage());
-                            }
+                            reregisterCarPlayNowPlaying("onServiceConnected");
                         } else if ("onServiceDisconnected".equals(mn)) {
                             cpConnected = false;
                             cpPlaying = false;
+                            cpLastStatus = 0;
                         }
                         return null;
                     });
             mgrCls.getMethod("registerConnectionListener", connCls).invoke(mgr, connProxy);
-            try {
-                regNp.invoke(mgr, npProxy);
-                queryCarPlayInitialNowPlaying(mgr);
-            } catch (Throwable ignored) {
-            }
+            reregisterCarPlayNowPlaying("bind");
             cpDiag = "bound (" + loaderTag + ")";
             Log.w(DmsClient.TAG, "media: bound to CarPlay ICarPlayAppManager via " + loaderTag);
         } catch (Throwable t) {
@@ -491,6 +498,26 @@ final class MediaWidgetHelper {
         }
     }
 
+    private static void reregisterCarPlayNowPlaying(String why) {
+        Object mgr = cpManager;
+        Object proxy = cpNpProxy;
+        java.lang.reflect.Method reg = cpRegNpMethod;
+        if (mgr == null || proxy == null || reg == null) return;
+        cpLastRegMs = SystemClock.elapsedRealtime();
+        cpRegAttempts++;
+        try {
+            java.lang.reflect.Method unreg = cpUnregNpMethod;
+            if (unreg != null) {
+                try { unreg.invoke(mgr, proxy); } catch (Throwable ignored) {}
+            }
+            reg.invoke(mgr, proxy);
+            queryCarPlayInitialNowPlaying(mgr);
+            Log.w(DmsClient.TAG, "media: CarPlay NowPlayingListener registered (" + why + ", #" + cpRegAttempts + ")");
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "media: CarPlay registerNowPlaying failed (" + why + "): " + t.getMessage());
+        }
+    }
+
     private static boolean isCarPlaySessionActive() {
         Object mgr = cpManager;
         if (mgr == null) return cpConnected;
@@ -499,10 +526,36 @@ final class MediaWidgetHelper {
             if (r instanceof Integer) {
                 int st = (Integer) r;
                 if (st > 0) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (cpLastStatus == 0) {
+                        // Session just came back after car sleep/wake or CarPlay reconnect:
+                        // re-register INowPlayingListener so the new session pushes callbacks.
+                        cpRegAttempts = 0;
+                        reregisterCarPlayNowPlaying("session-up");
+                    } else if (cpNpCount == 0 && (now - cpLastRegMs) >= 10_000L) {
+                        if (cpRegAttempts < 2) {
+                            reregisterCarPlayNowPlaying("np0-retry");
+                        } else if (cpAppCtx != null && (now - cpLastRebindMs) >= 30_000L) {
+                            cpLastRebindMs = now;
+                            cpRegAttempts = 0;
+                            cpInitAttempted = false;
+                            bindCarPlay(cpAppCtx);
+                        }
+                    }
+                    cpLastStatus = st;
                     cpConnected = true;
                     return true;
                 }
                 if (st == 0) {
+                    if (cpLastStatus > 0) {
+                        cpTitle = "";
+                        cpArtist = "";
+                        cpAlbum = "";
+                        cpArt = null;
+                        cpNpCount = 0;
+                        cpRegAttempts = 0;
+                    }
+                    cpLastStatus = 0;
                     cpConnected = false;
                     cpPlaying = false;
                     return false;
