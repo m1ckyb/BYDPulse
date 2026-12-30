@@ -31,6 +31,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -69,6 +70,8 @@ final class MediaWidgetHelper {
     private static volatile long cpDurationMs, cpElapsedMs;
     private static volatile String cpDiag = "not bound yet";
     private static volatile int cpNpCount;
+    private static volatile String cpReflectHint = "";
+    private static volatile Context cpAppCtx;
     private static final String BYD_MEDIA_PKG = "com.byd.localmusic";
     private static final String BYD_PROTO_ACTION = "action.com.byd.music.protocol.ProtocolService";
     private static final String BYD_PROTO_DESC = "com.byd.music.protocol.IProtocolAidlInterface";
@@ -204,7 +207,8 @@ final class MediaWidgetHelper {
             }
         }
         return cpDiag + ", status=" + st + ", conn=" + cpConnected + ", play=" + cpPlaying
-                + ", np=" + cpNpCount + ", art=" + (cpArt != null ? "yes" : "no");
+                + ", np=" + cpNpCount + ", art=" + (cpArt != null ? "yes" : "no")
+                + (cpReflectHint.isEmpty() ? "" : (", " + cpReflectHint));
     }
 
     /** Bind to DiLink 5's ICarPlayAppManager via ts-platform-library ServiceProvider (reflection,
@@ -213,6 +217,7 @@ final class MediaWidgetHelper {
     private static void bindCarPlay(final Context app) {
         if (cpInitAttempted) return;
         cpInitAttempted = true;
+        cpAppCtx = app;
         try {
             ClassLoader cl = app.getClassLoader();
             String loaderTag = "default";
@@ -243,12 +248,37 @@ final class MediaWidgetHelper {
             }
             cpManager = mgr;
             final Class<?> npCls = cl.loadClass("ts.car.service.carplay.INowPlayingListener");
+            // Record INowPlayingListener method names + artwork/nowplaying methods on manager for Car Report
+            StringBuilder hint = new StringBuilder("npM=[");
+            boolean first = true;
+            for (java.lang.reflect.Method m : npCls.getDeclaredMethods()) {
+                if (!first) hint.append(',');
+                hint.append(m.getName());
+                first = false;
+            }
+            hint.append("] mgrArt=[");
+            first = true;
+            for (java.lang.reflect.Method m : mgrCls.getMethods()) {
+                String mn = m.getName().toLowerCase(Locale.ROOT);
+                if (mn.contains("nowplaying") || mn.contains("art") || mn.contains("cover") || mn.contains("media")) {
+                    if (!first) hint.append(',');
+                    hint.append(m.getName()).append('(').append(m.getParameterCount()).append(')');
+                    first = false;
+                }
+            }
+            hint.append(']');
+            cpReflectHint = hint.toString();
+
             final Object npProxy = java.lang.reflect.Proxy.newProxyInstance(
                     cl, new Class<?>[]{npCls}, (proxy, method, args) -> {
                         String mn = method.getName();
-                        if (("onNowPlayingInfoChanged".equals(mn) || "onArtworkUpdate".equals(mn))
-                                && args != null && args.length > 0 && args[0] != null) {
-                            onCarPlayNowPlaying(args[0]);
+                        String ml = mn.toLowerCase(Locale.ROOT);
+                        if ((ml.contains("nowplaying") || ml.contains("art") || ml.contains("cover")
+                                || ml.contains("image") || ml.contains("media"))
+                                && args != null && args.length > 0) {
+                            for (Object arg : args) {
+                                if (arg != null) onCarPlayNowPlaying(arg);
+                            }
                         }
                         return null;
                     });
@@ -260,6 +290,7 @@ final class MediaWidgetHelper {
                         if ("onServiceConnected".equals(mn)) {
                             try {
                                 regNp.invoke(mgr, npProxy);
+                                queryCarPlayInitialNowPlaying(mgr);
                                 Log.w(DmsClient.TAG, "media: CarPlay NowPlayingListener registered");
                             } catch (Throwable t) {
                                 Log.w(DmsClient.TAG, "media: CarPlay registerNowPlaying failed: " + t.getMessage());
@@ -273,6 +304,7 @@ final class MediaWidgetHelper {
             mgrCls.getMethod("registerConnectionListener", connCls).invoke(mgr, connProxy);
             try {
                 regNp.invoke(mgr, npProxy);
+                queryCarPlayInitialNowPlaying(mgr);
             } catch (Throwable ignored) {
             }
             cpDiag = "bound (" + loaderTag + ")";
@@ -283,24 +315,27 @@ final class MediaWidgetHelper {
         }
     }
 
+    /** Query any zero-arg NowPlaying / Artwork getter on ICarPlayAppManager so already-playing
+     *  CarPlay sessions populate immediately without waiting for the next track change. */
+    private static void queryCarPlayInitialNowPlaying(Object mgr) {
+        if (mgr == null) return;
+        for (java.lang.reflect.Method m : mgr.getClass().getMethods()) {
+            if (m.getParameterCount() != 0) continue;
+            String ml = m.getName().toLowerCase(Locale.ROOT);
+            if (ml.startsWith("get") && (ml.contains("nowplaying") || ml.contains("artwork") || ml.contains("coverart"))) {
+                try {
+                    Object res = m.invoke(mgr);
+                    if (res != null) onCarPlayNowPlaying(res);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
     private static void onCarPlayNowPlaying(Object info) {
         try {
             cpNpCount++;
-            if (info instanceof byte[]) {
-                byte[] b = (byte[]) info;
-                if (b.length > 0) {
-                    Bitmap bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
-                    if (bmp != null) cpArt = bmp;
-                }
-                cpConnected = true;
-                return;
-            }
-            if (info instanceof String) {
-                String path = ((String) info).trim();
-                if (!path.isEmpty()) {
-                    Bitmap bmp = BitmapFactory.decodeFile(path);
-                    if (bmp != null) cpArt = bmp;
-                }
+            if (tryDecodeCarPlayArt(info)) {
                 cpConnected = true;
                 return;
             }
@@ -318,20 +353,100 @@ final class MediaWidgetHelper {
             if (el >= 0) cpElapsedMs = el;
             cpConnected = true;
 
-            byte[] artBytes = reflectByteArrayField(info, "mArtworkData");
-            if (artBytes != null && artBytes.length > 0) {
-                Bitmap b = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length);
-                if (b != null) cpArt = b;
-            } else {
-                String path = reflectStrField(info, "mArtworkPath");
-                if (!path.isEmpty()) {
-                    Bitmap b = BitmapFactory.decodeFile(path);
-                    if (b != null) cpArt = b;
+            // Scan all artwork/image/bitmap/byte[] fields & getters on NowPlayingInfo
+            boolean gotArt = false;
+            StringBuilder fSummary = new StringBuilder();
+            for (java.lang.reflect.Field f : info.getClass().getDeclaredFields()) {
+                String fn = f.getName();
+                String fl = fn.toLowerCase(Locale.ROOT);
+                Class<?> ft = f.getType();
+                boolean looksArt = fl.contains("art") || fl.contains("cover") || fl.contains("img")
+                        || fl.contains("pic") || fl.contains("icon") || ft == Bitmap.class
+                        || ft == byte[].class || ft == android.net.Uri.class;
+                if (!looksArt) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(info);
+                    if (fSummary.length() > 0) fSummary.append(',');
+                    fSummary.append(fn).append(':').append(ft.getSimpleName());
+                    if (v instanceof byte[]) fSummary.append('(').append(((byte[]) v).length).append(')');
+                    else if (v == null) fSummary.append("(null)");
+                    else if (v instanceof String) fSummary.append("(len=").append(((String) v).length()).append(')');
+                    else fSummary.append("(ok)");
+                    if (!gotArt && v != null && tryDecodeCarPlayArt(v)) gotArt = true;
+                } catch (Throwable ignored) {
+                }
+            }
+            if (fSummary.length() > 0 && !cpReflectHint.contains("artF=[")) {
+                cpReflectHint = cpReflectHint + " artF=[" + fSummary + "]";
+            }
+            if (!gotArt && cpManager != null) {
+                // Also try any zero-arg getArtwork* method on ICarPlayAppManager
+                for (java.lang.reflect.Method m : cpManager.getClass().getMethods()) {
+                    if (m.getParameterCount() != 0) continue;
+                    String ml = m.getName().toLowerCase(Locale.ROOT);
+                    if (ml.startsWith("get") && (ml.contains("art") || ml.contains("cover"))) {
+                        try {
+                            Object v = m.invoke(cpManager);
+                            if (v != null && tryDecodeCarPlayArt(v)) break;
+                        } catch (Throwable ignored) {
+                        }
+                    }
                 }
             }
         } catch (Throwable t) {
             Log.w(DmsClient.TAG, "media: CarPlay NowPlaying parse error: " + t.getMessage());
         }
+    }
+
+    private static boolean tryDecodeCarPlayArt(Object v) {
+        if (v == null) return false;
+        if (v instanceof Bitmap) {
+            cpArt = (Bitmap) v;
+            return true;
+        }
+        if (v instanceof byte[]) {
+            byte[] b = (byte[]) v;
+            if (b.length > 0) {
+                Bitmap bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
+                if (bmp != null) {
+                    cpArt = bmp;
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (v instanceof android.net.Uri) {
+            Context c = cpAppCtx;
+            if (c != null) {
+                try (java.io.InputStream is = c.getContentResolver().openInputStream((android.net.Uri) v)) {
+                    if (is != null) {
+                        Bitmap bmp = BitmapFactory.decodeStream(is);
+                        if (bmp != null) {
+                            cpArt = bmp;
+                            return true;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            return false;
+        }
+        if (v instanceof String) {
+            String path = ((String) v).trim();
+            if (path.isEmpty()) return false;
+            if (path.startsWith("content://") || path.startsWith("file://")) {
+                return tryDecodeCarPlayArt(android.net.Uri.parse(path));
+            }
+            if (path.startsWith("/")) {
+                Bitmap bmp = BitmapFactory.decodeFile(path);
+                if (bmp != null) {
+                    cpArt = bmp;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String reflectStrField(Object o, String name) {

@@ -230,9 +230,13 @@ Output APK: `app/build/bydpulse.apk` (install via `adb install -r app/build/bydp
 
 ---
 
-## Shout @jasoisjaso (byd-nag-killer) a coffee
+## Support BYD Pulse & Nag Killer
 
-Nag Killer is free and always will be. If it saves you some grief, a couple of dollars helps keep it going:
+BYD Pulse is 100% free and open source — built in my spare time on an Australian 2025 BYD Sealion 7. If it makes your daily drive a little better, you can shout me a coffee:
+
+👉 **[Buy me a coffee (BYD Pulse)](https://buymeacoffee.com/m1ckyb)**
+
+Also consider supporting **Nag Killer** ([jasoisjaso/byd-nag-killer](https://github.com/jasoisjaso/byd-nag-killer)), which BYD Pulse builds on top of:
 
 👉 **[Shout @jasoisjaso (byd-nag-killer) a coffee](https://github.com/jasoisjaso/byd-nag-killer#shout-me-a-coffee)**
 

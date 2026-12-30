@@ -2687,7 +2687,7 @@ public class LauncherActivity extends Activity {
         LinearLayout hdr = new LinearLayout(this);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.addView(txt("Quick Controls", 19, BrandConfig.TEXT, true),
+        hdr.addView(txt(Words.t("pulse_qc_title"), 19, BrandConfig.TEXT, true),
                 new LinearLayout.LayoutParams(0, -2, 1f));
         final TextView pmTv = txt("PM2.5 —", 13, BrandConfig.ACCENT_TEXT, true);
         hdr.addView(pmTv);
@@ -2698,11 +2698,11 @@ public class LauncherActivity extends Activity {
         r1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(-1, -2);
         r1Lp.topMargin = dp(12);
-        final TextView btnAc = dlgChip("A/C");
-        final TextView btnDefF = dlgChip("Front Def");
-        final TextView btnDefR = dlgChip("Rear Def");
-        final TextView btnRec = dlgChip("Recirc");
-        final TextView btnSync = dlgChip("Sync");
+        final TextView btnAc = dlgChip(Words.t("pulse_qc_ac_off"));
+        final TextView btnDefF = dlgChip(Words.t("pulse_qc_front_def"));
+        final TextView btnDefR = dlgChip(Words.t("pulse_qc_rear_def"));
+        final TextView btnRec = dlgChip(Words.t("pulse_qc_recirc"));
+        final TextView btnSync = dlgChip(Words.t("pulse_qc_sync"));
         addEqChip(r1, btnAc, false);
         addEqChip(r1, btnDefF, true);
         addEqChip(r1, btnDefR, true);
@@ -2711,7 +2711,7 @@ public class LauncherActivity extends Activity {
         box.addView(r1, r1Lp);
 
         // Row 1b: RHD Passenger (Left) / Driver (Right) Temperature (LO 17..33 HI, hold-to-repeat)
-        TextView tempHdr = txt("TEMPERATURE (HOLD TO REPEAT)", 11, BrandConfig.SUB, true);
+        TextView tempHdr = txt(Words.t("pulse_qc_temp_hdr"), 11, BrandConfig.SUB, true);
         tempHdr.setLetterSpacing(0.08f);
         tempHdr.setPadding(0, dp(12), 0, dp(5));
         box.addView(tempHdr);
@@ -2720,11 +2720,11 @@ public class LauncherActivity extends Activity {
         tRow.setOrientation(LinearLayout.HORIZONTAL);
         tRow.setGravity(Gravity.CENTER_VERTICAL);
         final TextView btnDepDn = dlgChip("−");
-        final TextView depTempTv = txt("Pass —", 15, BrandConfig.TEXT, true);
+        final TextView depTempTv = txt(Words.t("pulse_qc_pass") + " —", 15, BrandConfig.TEXT, true);
         depTempTv.setGravity(Gravity.CENTER);
         final TextView btnDepUp = dlgChip("+");
         final TextView btnMainDn = dlgChip("−");
-        final TextView mainTempTv = txt("Drv —", 15, BrandConfig.TEXT, true);
+        final TextView mainTempTv = txt(Words.t("pulse_qc_drv") + " —", 15, BrandConfig.TEXT, true);
         mainTempTv.setGravity(Gravity.CENTER);
         final TextView btnMainUp = dlgChip("+");
         boolean lhd = LiveActivity.sideLeft(this);
@@ -2748,7 +2748,7 @@ public class LauncherActivity extends Activity {
         box.addView(tRow, new LinearLayout.LayoutParams(-1, -2));
 
         // Row 2: Fan Speed (1..7, hold-to-repeat)
-        TextView fanHdr = txt("FAN SPEED", 11, BrandConfig.SUB, true);
+        TextView fanHdr = txt(Words.t("pulse_qc_fan_hdr"), 11, BrandConfig.SUB, true);
         fanHdr.setLetterSpacing(0.08f);
         fanHdr.setPadding(0, dp(14), 0, dp(6));
         box.addView(fanHdr);
@@ -2757,7 +2757,7 @@ public class LauncherActivity extends Activity {
         r2.setOrientation(LinearLayout.HORIZONTAL);
         r2.setGravity(Gravity.CENTER_VERTICAL);
         final TextView btnFanDown = dlgChip("−");
-        final TextView fanVal = txt("Fan —", 15, BrandConfig.TEXT, true);
+        final TextView fanVal = txt(Words.t("pulse_qc_fan_idle"), 15, BrandConfig.TEXT, true);
         fanVal.setGravity(Gravity.CENTER);
         final TextView btnFanUp = dlgChip("+");
         r2.addView(btnFanDown, new LinearLayout.LayoutParams(dp(72), -2));
@@ -2766,14 +2766,18 @@ public class LauncherActivity extends Activity {
         box.addView(r2, new LinearLayout.LayoutParams(-1, -2));
 
         // Row 3: Airflow / Wind Mode (1..5)
-        TextView windHdr = txt("AIRFLOW", 11, BrandConfig.SUB, true);
+        TextView windHdr = txt(Words.t("pulse_qc_airflow_hdr"), 11, BrandConfig.SUB, true);
         windHdr.setLetterSpacing(0.08f);
         windHdr.setPadding(0, dp(14), 0, dp(6));
         box.addView(windHdr);
 
         LinearLayout r3 = new LinearLayout(this);
         r3.setOrientation(LinearLayout.HORIZONTAL);
-        final String[] windLabels = {"Face", "F+Ft", "Foot", "Ft+D", "Def"};
+        final String[] windLabels = {
+                Words.t("pulse_qc_wind_face"), Words.t("pulse_qc_wind_ff"),
+                Words.t("pulse_qc_wind_foot"), Words.t("pulse_qc_wind_fd"),
+                Words.t("pulse_qc_wind_def")
+        };
         final TextView[] windBtns = new TextView[5];
         for (int i = 0; i < 5; i++) {
             windBtns[i] = dlgChip(windLabels[i]);
@@ -2782,16 +2786,16 @@ public class LauncherActivity extends Activity {
         box.addView(r3, new LinearLayout.LayoutParams(-1, -2));
 
         // Row 4: 50W Wireless Phone Charger Pad
-        TextView padHdr = txt("50W WIRELESS PHONE CHARGER", 11, BrandConfig.SUB, true);
+        TextView padHdr = txt(Words.t("pulse_qc_pad_hdr"), 11, BrandConfig.SUB, true);
         padHdr.setLetterSpacing(0.08f);
         padHdr.setPadding(0, dp(14), 0, dp(6));
         box.addView(padHdr);
 
-        final TextView btnPad = dlgChip("Wireless Charger Pad: —");
+        final TextView btnPad = dlgChip(Words.t("pulse_qc_pad_off"));
         box.addView(btnPad, new LinearLayout.LayoutParams(-1, -2));
 
         // Row 5: Centre Screen Brightness (5%..100%)
-        TextView scHdr = txt("SCREEN BRIGHTNESS", 11, BrandConfig.SUB, true);
+        TextView scHdr = txt(Words.t("pulse_qc_br_hdr"), 11, BrandConfig.SUB, true);
         scHdr.setLetterSpacing(0.08f);
         scHdr.setPadding(0, dp(14), 0, dp(6));
         box.addView(scHdr);
@@ -2799,18 +2803,18 @@ public class LauncherActivity extends Activity {
         LinearLayout brRow = new LinearLayout(this);
         brRow.setOrientation(LinearLayout.HORIZONTAL);
         brRow.setGravity(Gravity.CENTER_VERTICAL);
-        final TextView brLbl = txt("Screen —", 13, BrandConfig.TEXT, true);
-        brRow.addView(brLbl, new LinearLayout.LayoutParams(dp(110), -2));
+        final TextView brLbl = txt(Words.f("pulse_qc_screen_pct", 50), 13, BrandConfig.TEXT, true);
+        brRow.addView(brLbl, new LinearLayout.LayoutParams(dp(116), -2));
         final SeekBar brSeek = new SeekBar(this);
         brSeek.setMax(95); // 5..100%
         int curBr = NagService.pulseScreenBrightnessPct(this);
         if (curBr >= 5) {
             brSeek.setProgress(curBr - 5);
-            brLbl.setText("Screen " + curBr + "%");
+            brLbl.setText(Words.f("pulse_qc_screen_pct", curBr));
         }
         brSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                brLbl.setText("Screen " + (progress + 5) + "%");
+                brLbl.setText(Words.f("pulse_qc_screen_pct", progress + 5));
             }
             @Override public void onStartTrackingTouch(SeekBar sb) {}
             @Override public void onStopTrackingTouch(SeekBar sb) {
@@ -2820,8 +2824,8 @@ public class LauncherActivity extends Activity {
         });
         brRow.addView(brSeek, new LinearLayout.LayoutParams(0, -2, 1f));
         final TextView nightDimBtn = dlgChip(NagService.cabinSmart.isManualNightDim()
-                ? ("Restore " + NagService.cabinSmart.priorManualPct() + "%")
-                : "Night 5%");
+                ? Words.f("pulse_qc_restore_pct", NagService.cabinSmart.priorManualPct())
+                : Words.t("pulse_qc_night5"));
         styleDlgChip(nightDimBtn, nightDimBtn.getText().toString(),
                 NagService.cabinSmart.isManualNightDim(), BrandConfig.WARN);
         nightDimBtn.setOnClickListener(v -> {
@@ -2829,10 +2833,11 @@ public class LauncherActivity extends Activity {
             int target = NagService.cabinSmart.toggleManualNightDim(nowPct);
             NagService.pulseSetScreenBrightness(LauncherActivity.this, target);
             brSeek.setProgress(Math.max(0, Math.min(95, target - 5)));
-            brLbl.setText("Screen " + target + "%");
+            brLbl.setText(Words.f("pulse_qc_screen_pct", target));
             boolean dimmed = NagService.cabinSmart.isManualNightDim();
             styleDlgChip(nightDimBtn,
-                    dimmed ? ("Restore " + NagService.cabinSmart.priorManualPct() + "%") : "Night 5%",
+                    dimmed ? Words.f("pulse_qc_restore_pct", NagService.cabinSmart.priorManualPct())
+                            : Words.t("pulse_qc_night5"),
                     dimmed, BrandConfig.WARN);
         });
         LinearLayout.LayoutParams ndLp = new LinearLayout.LayoutParams(-2, -2);
@@ -2858,18 +2863,18 @@ public class LauncherActivity extends Activity {
             int mode = t != null ? t.acWindMode : -1;
             boolean padOn = t != null && t.wirelessCharging == 1;
 
-            styleDlgChip(btnAc, acOn ? "A/C ON" : "A/C OFF", acOn, BrandConfig.ACCENT);
-            styleDlgChip(btnDefF, "Front Def", defF, BrandConfig.WARN);
-            styleDlgChip(btnDefR, "Rear Def", defR, BrandConfig.WARN);
-            styleDlgChip(btnRec, rec ? "Recirc" : "Fresh", rec, BrandConfig.ACCENT);
-            styleDlgChip(btnSync, sync ? "Sync" : "Dual", sync, BrandConfig.ACCENT);
-            mainTempTv.setText("Drv " + PulseFeatures.acTempLabel(t != null ? t.mainTemp : -1));
-            depTempTv.setText("Pass " + PulseFeatures.acTempLabel(t != null ? t.deputyTemp : -1));
-            fanVal.setText(fan > 0 ? ("Fan Level " + fan) : "Fan —");
+            styleDlgChip(btnAc, Words.t(acOn ? "pulse_qc_ac_on" : "pulse_qc_ac_off"), acOn, BrandConfig.ACCENT);
+            styleDlgChip(btnDefF, Words.t("pulse_qc_front_def"), defF, BrandConfig.WARN);
+            styleDlgChip(btnDefR, Words.t("pulse_qc_rear_def"), defR, BrandConfig.WARN);
+            styleDlgChip(btnRec, Words.t(rec ? "pulse_qc_recirc" : "pulse_qc_fresh"), rec, BrandConfig.ACCENT);
+            styleDlgChip(btnSync, Words.t(sync ? "pulse_qc_sync" : "pulse_qc_dual"), sync, BrandConfig.ACCENT);
+            mainTempTv.setText(Words.t("pulse_qc_drv") + " " + PulseFeatures.acTempLabel(t != null ? t.mainTemp : -1));
+            depTempTv.setText(Words.t("pulse_qc_pass") + " " + PulseFeatures.acTempLabel(t != null ? t.deputyTemp : -1));
+            fanVal.setText(fan > 0 ? Words.f("pulse_qc_fan_lvl", fan) : Words.t("pulse_qc_fan_idle"));
             for (int i = 0; i < 5; i++) {
                 styleDlgChip(windBtns[i], windLabels[i], mode == (i + 1), BrandConfig.ACCENT);
             }
-            styleDlgChip(btnPad, padOn ? "Wireless Charger Pad: ON" : "Wireless Charger Pad: OFF",
+            styleDlgChip(btnPad, Words.t(padOn ? "pulse_qc_pad_on" : "pulse_qc_pad_off"),
                     padOn, BrandConfig.GREEN);
         };
 
@@ -2996,14 +3001,14 @@ public class LauncherActivity extends Activity {
         footer.setGravity(Gravity.END);
         LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(-1, -2);
         fLp.topMargin = dp(18);
-        TextView openAc = topActionBtn("Open BYD A/C", BrandConfig.RAISED, BrandConfig.ACCENT, () -> {
+        TextView openAc = topActionBtn(Words.t("pulse_qc_open_ac"), BrandConfig.RAISED, BrandConfig.ACCENT, () -> {
             dlg.dismiss();
             if (!LauncherStore.launchApp(this, "com.byd.airconditioning")) {
                 LauncherStore.launchApp(this, "com.byd.hvac");
             }
         });
         footer.addView(openAc);
-        TextView closeBtn = topActionBtn("Close", BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss);
+        TextView closeBtn = topActionBtn(Words.t("pulse_qc_close"), BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss);
         addPill(footer, closeBtn);
         box.addView(footer, fLp);
 

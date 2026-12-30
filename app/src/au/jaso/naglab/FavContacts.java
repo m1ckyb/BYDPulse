@@ -13,7 +13,7 @@ import java.util.Locale;
  */
 final class FavContacts {
     static final String KEY_PREFIX = "fav_contacts_";
-    static final int MAX_FAVS = 12;
+    static final int MAX_FAVS = 20;
 
     /** High-contrast automotive avatar palette for initials badges. */
     private static final int[] AVATAR_PALETTE = {
