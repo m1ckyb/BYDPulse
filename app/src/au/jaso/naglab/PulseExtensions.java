@@ -295,7 +295,7 @@ final class PulseExtensions {
                     13, MainActivity.SUB, false));
             betaRow.addView(betaTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             Toggle classicUiToggle = new Toggle(a);
-            classicUiToggle.setLabel("Use Classic UI (Nag Killer layout)");
+            classicUiToggle.setLabel("Use Classic UI (Nag Killer layout — retiring Feb 2027)");
             classicUiToggle.setOn(!NagService.isBetaUi(a), false);
             classicUiToggle.setOnChange(useClassic -> {
                 NagService.setBetaUi(a, !useClassic);

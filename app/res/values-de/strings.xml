@@ -1374,4 +1374,8 @@
     <string name="pulse_sys_swap_sides_sub">"Medien, Sitze &amp; Kacheln nach links verschieben (ergonomisch für Linkslenker)"</string>
     <string name="pulse_sys_stock_home_btn">"BYD-Startbildschirm-Button"</string>
     <string name="pulse_sys_stock_home_btn_sub">"Zeigt einen verschiebbaren BYD-Pulse-Button NUR auf dem originalen BYD-Startbildschirm (falls BYD die App nach Updates aus der Leiste entfernt)."</string>
+    <string name="pulse_classic_retire_title">"Klassische Ansicht endet im Feb 2027"</string>
+    <string name="pulse_classic_retire_body">"Die klassische Ansicht (Nag-Killer-Layout) wird ab dem ersten Release im Februar 2027 entfernt, damit BYD Pulse schnell und schlank bleibt. Alle Funktionen sind bereits im neuen Cockpit Hub verfügbar."</string>
+    <string name="pulse_classic_retire_switch">"Zum Cockpit Hub wechseln"</string>
+    <string name="pulse_classic_retire_later">"Vorerst behalten"</string>
 </resources>

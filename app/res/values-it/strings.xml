@@ -1687,4 +1687,8 @@
     <string name="pulse_sys_swap_sides_sub">"Sposta Media, Sedili e Pulsanti a sinistra (ergonomico per LHD)"</string>
     <string name="pulse_sys_stock_home_btn">"Pulsante sulla Home BYD"</string>
     <string name="pulse_sys_stock_home_btn_sub">"Mostra un pulsante mobile BYD Pulse SOLO sulla schermata Home originale BYD."</string>
+    <string name="pulse_classic_retire_title">"L'interfaccia classica termina a feb 2027"</string>
+    <string name="pulse_classic_retire_body">"L'interfaccia classica (layout Nag Killer) verrà rimossa nel primo rilascio di febbraio 2027 per mantenere BYD Pulse veloce e leggero. Tutte le funzioni sono già in Cockpit Hub."</string>
+    <string name="pulse_classic_retire_switch">"Passa a Cockpit Hub"</string>
+    <string name="pulse_classic_retire_later">"Mantieni per ora"</string>
 </resources>

@@ -1248,4 +1248,8 @@
     <string name="pulse_sys_swap_sides_sub">"Place Médias, Sièges et Tuiles à gauche (ergonomique en LHD)"</string>
     <string name="pulse_sys_stock_home_btn">"Raccourci sur l'accueil BYD"</string>
     <string name="pulse_sys_stock_home_btn_sub">"Affiche un bouton flottant BYD Pulse UNIQUEMENT sur l'écran d'accueil BYD d'origine."</string>
+    <string name="pulse_classic_retire_title">"L'interface classique s'arrête en fév. 2027"</string>
+    <string name="pulse_classic_retire_body">"L'interface classique (style Nag Killer) sera supprimée dès la première version de février 2027 pour garder BYD Pulse rapide et léger. Toutes les fonctions sont déjà dans Cockpit Hub."</string>
+    <string name="pulse_classic_retire_switch">"Passer à Cockpit Hub"</string>
+    <string name="pulse_classic_retire_later">"Garder pour l'instant"</string>
 </resources>

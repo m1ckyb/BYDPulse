@@ -1740,4 +1740,8 @@
     <string name="pulse_sys_swap_sides_sub">"Put Media, Seats &amp; Tiles on the left side (ergonomic for LHD cars)"</string>
     <string name="pulse_sys_stock_home_btn">"Stock Home Shortcut Button"</string>
     <string name="pulse_sys_stock_home_btn_sub">"Shows a small draggable BYD Pulse button ONLY on BYD's stock home screen (useful if BYD's dock drops the icon after updates)."</string>
+    <string name="pulse_classic_retire_title">"Classic UI Retiring in Feb 2027"</string>
+    <string name="pulse_classic_retire_body">"The Classic UI (Nag Killer layout) will be removed in the first release of February 2027 to keep BYD Pulse fast and lightweight. All features and settings are available in the default Cockpit Hub UI."</string>
+    <string name="pulse_classic_retire_switch">"Switch to Cockpit Hub"</string>
+    <string name="pulse_classic_retire_later">"Keep for Now"</string>
 </resources>

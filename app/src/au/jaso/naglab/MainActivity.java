@@ -326,6 +326,7 @@ public class MainActivity extends Activity {
     };
     private FrameLayout contentBox;
     private boolean betaUi;
+    private static boolean classicRetireNoticeShown;
     private CockpitHubView cockpitHub;
     private CockpitHubView.TopBar betaTopBar;
     private CockpitHubView.BottomDock betaDock;
@@ -2891,6 +2892,7 @@ public class MainActivity extends Activity {
         NagService.sync(this);   // live car states while the screen is open
         ui.post(refresh);
         maybeAskDaily();
+        maybeShowClassicRetireNotice();
         // Opening the app after a screen reboot: try to bring the helper back by itself.
         if (!autoTried && NagService.shouldRun(this) && !HelperPing.isAlive(this)) {
             autoTried = true;
@@ -2898,6 +2900,21 @@ public class MainActivity extends Activity {
                 if (!HelperPing.isAlive(MainActivity.this)) startHelper();
             }, 4000);   // a running watchdog pings within ~2 s of restarting us
         }
+    }
+
+    /** Once-per-session heads-up for anyone still running Classic UI (retiring Feb 2027). */
+    private void maybeShowClassicRetireNotice() {
+        if (betaUi || classicRetireNoticeShown || isFinishing()) return;
+        classicRetireNoticeShown = true;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Words.t("pulse_classic_retire_title"))
+                .setMessage(Words.t("pulse_classic_retire_body"))
+                .setPositiveButton(Words.t("pulse_classic_retire_switch"), (d, w) -> {
+                    NagService.setBetaUi(this, true);
+                    recreate();
+                })
+                .setNegativeButton(Words.t("pulse_classic_retire_later"), null)
+                .show();
     }
 
     @Override

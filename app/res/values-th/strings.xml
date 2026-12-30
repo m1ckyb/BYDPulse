@@ -1245,4 +1245,8 @@
     <string name="pulse_sys_swap_sides_sub">"ย้ายสื่อ เบาะ และปุ่มลัดไปด้านซ้าย (เหมาะกับรถพวงมาลัยซ้าย)"</string>
     <string name="pulse_sys_stock_home_btn">"ปุ่มลัดบนหน้าหลัก BYD"</string>
     <string name="pulse_sys_stock_home_btn_sub">"แสดงปุ่มลอย BYD Pulse เฉพาะบนหน้าจอหลักเดิมของ BYD เท่านั้น"</string>
+    <string name="pulse_classic_retire_title">"ยกเลิก UI แบบคลาสสิก ก.พ. 2027"</string>
+    <string name="pulse_classic_retire_body">"UI แบบคลาสสิก (เลย์เอาต์ Nag Killer) จะถูกนำออกในเวอร์ชันแรกของเดือนกุมภาพันธ์ 2027 เพื่อให้ BYD Pulse เร็วและเบา ทุกฟีเจอร์พร้อมใช้งานแล้วใน Cockpit Hub"</string>
+    <string name="pulse_classic_retire_switch">"เปลี่ยนเป็น Cockpit Hub"</string>
+    <string name="pulse_classic_retire_later">"ใช้ต่อชั่วคราว"</string>
 </resources>

@@ -1767,4 +1767,8 @@
     <string name="pulse_sys_swap_sides_sub">"Przenieś Media, Fotele i Kafelki na lewo (ergonomiczne dla LHD)"</string>
     <string name="pulse_sys_stock_home_btn">"Przycisk na ekranie głównym BYD"</string>
     <string name="pulse_sys_stock_home_btn_sub">"Pokazuje pływający przycisk BYD Pulse TYLKO na oryginalnym ekranie głównym BYD."</string>
+    <string name="pulse_classic_retire_title">"Klasyczny UI zniknie w lutym 2027"</string>
+    <string name="pulse_classic_retire_body">"Klasyczny interfejs (układ Nag Killer) zostanie usunięty w pierwszym wydaniu w lutym 2027, aby BYD Pulse pozostał szybki i lekki. Wszystkie funkcje są dostępne w Cockpit Hub."</string>
+    <string name="pulse_classic_retire_switch">"Przełącz na Cockpit Hub"</string>
+    <string name="pulse_classic_retire_later">"Zostaw na razie"</string>
 </resources>

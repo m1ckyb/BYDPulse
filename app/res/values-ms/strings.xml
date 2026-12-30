@@ -1245,4 +1245,8 @@
     <string name="pulse_sys_swap_sides_sub">"Letak Media, Tempat Duduk &amp; Jubin di kiri (ergonomik untuk LHD)"</string>
     <string name="pulse_sys_stock_home_btn">"Butang Pintasan Skrin Utama BYD"</string>
     <string name="pulse_sys_stock_home_btn_sub">"Tunjukkan butang terapung BYD Pulse HANYA pada skrin utama asal BYD."</string>
+    <string name="pulse_classic_retire_title">"UI Klasik Ditamatkan Feb 2027"</string>
+    <string name="pulse_classic_retire_body">"UI Klasik (susun atur Nag Killer) akan dibuang pada keluaran pertama Februari 2027 supaya BYD Pulse kekal pantas dan ringan. Semua ciri sudah tersedia dalam Cockpit Hub."</string>
+    <string name="pulse_classic_retire_switch">"Tukar ke Cockpit Hub"</string>
+    <string name="pulse_classic_retire_later">"Kekal Buat Masa Ini"</string>
 </resources>
