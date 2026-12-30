@@ -168,6 +168,10 @@ public class NagService extends Service implements DmsClient.Listener {
 
     private HandlerThread thread;
     private Handler h;
+    /** Dedicated thread for 10 Hz Live Dash updates so dashLoop never stalls driver switches,
+     *  overlay show/hide, or settings reads (and heavy Binder reads on h never stutter the needle). */
+    private HandlerThread dashThread;
+    private Handler dashH;
     private DmsClient client;
     private AdasClient adas;
     private long fastUntil;
@@ -197,6 +201,28 @@ public class NagService extends Service implements DmsClient.Listener {
         if (s != null) s.mainH.post(s::syncOverlays);
     }
 
+    /** Shared, throttled foreground-app reader (max 1 UsageStatsManager query per 900 ms) so
+     *  driverLook, miniLoop, and homeGuardLoop share one IPC instead of querying 3x separately. */
+    private static final long FRONT_CACHE_MS = 900L;
+    private String cachedFrontPkg;
+    private long cachedFrontAtMs;
+
+    private String frontPackageCached() {
+        if (foreground == null) foreground = new Foreground(this);
+        if (!foreground.allowed()) askUsage();
+        long now = SystemClock.elapsedRealtime();
+        if (cachedFrontAtMs == 0L || (now - cachedFrontAtMs) >= FRONT_CACHE_MS) {
+            cachedFrontPkg = foreground.front(System.currentTimeMillis());
+            cachedFrontAtMs = now;
+        }
+        return cachedFrontPkg;
+    }
+
+    private String homePackageCached() {
+        if (foreground == null) foreground = new Foreground(this);
+        return foreground.home();
+    }
+
     /** The driver button & optional stock-home Pulse shortcut on the car's home screen only: a
      *  look at which app is in front once a second (Foreground: one small query, no shell).
      *  Only runs while either choice is enabled; syncOverlays starts it again after a change. */
@@ -208,9 +234,7 @@ public class NagService extends Service implements DmsClient.Listener {
             boolean wantHomeBtn = PulseHomeButton.isEnabled(NagService.this)
                     && !LauncherStore.isKeepDefaultHome(NagService.this);
             if (!running || (!wantDriver && !wantHomeBtn) || !QuickButton.allowed(NagService.this)) return;
-            if (foreground == null) foreground = new Foreground(NagService.this);
-            if (!foreground.allowed()) askUsage();
-            final String front = foreground.front(System.currentTimeMillis()), home = foreground.home();
+            final String front = frontPackageCached(), home = homePackageCached();
             mainH.post(() -> {
                 if (!running) return;
                 if (drivers != null && wantDriver) drivers.front(front, home);
@@ -872,8 +896,8 @@ public class NagService extends Service implements DmsClient.Listener {
         if (dashAfter != dashBefore) {
             Log.w(TAG, "dash: driver " + n + " -> " + (dashAfter ? "wanted" : "not wanted"));
             if (dashAfter) dashTriedAt = SystemClock.elapsedRealtime() - DASH_RETRY_MS;
-            h.removeCallbacks(dashLoop);
-            h.post(dashLoop);
+            dashH.removeCallbacks(dashLoop);
+            dashH.post(dashLoop);
             h.post(dashAfter ? () -> navFull("driver " + n) : this::navBack);
         }
         h.post(() -> {
@@ -1668,7 +1692,9 @@ public class NagService extends Service implements DmsClient.Listener {
                 pulseTelemetry = pt;
                 runCabinSmartTick(pt);
             }
-            h.postDelayed(this, LIVE_MS);
+            // Back off when Launcher & Hub are both hidden in the background (e.g. CarPlay/Maps)
+            long nextMs = (pulseVisible || uiOpen) ? LIVE_MS : 5_000L;
+            h.postDelayed(this, nextMs);
         }
     };
 
@@ -2181,6 +2207,9 @@ public class NagService extends Service implements DmsClient.Listener {
         thread = new HandlerThread("naglab");
         thread.start();
         h = new Handler(thread.getLooper());
+        dashThread = new HandlerThread("naglab-dash");
+        dashThread.start();
+        dashH = new Handler(dashThread.getLooper());
         client = new DmsClient(this, this);
         lightNote = lightNoteIn(this);
         lightHand = handover(this, CabinLight.Handover.KEY_COLOUR);
@@ -2230,7 +2259,7 @@ public class NagService extends Service implements DmsClient.Listener {
         h.postDelayed(energyLoop, 5_000);
         h.removeCallbacks(driverLook);   // syncOverlays posted it before the service counted as running
         h.postDelayed(driverLook, 2_500);
-        if (dashWanted(this)) h.postDelayed(dashLoop, 3_000);
+        if (dashWanted(this)) dashH.postDelayed(dashLoop, 3_000);
         if (miniWanted(this)) h.postDelayed(miniLoop, 3_000);
         h.postDelayed(preheatLoop, 4_000);
         h.post(this::navAfterRestart);
@@ -2241,7 +2270,6 @@ public class NagService extends Service implements DmsClient.Listener {
 
     // ---- Strengthened Default Home Guard (cold boot, ACC wake, and OEM launcher fallback) ----
     private static final long HOME_GUARD_MS = 2_500L;
-    private Foreground homeFg;
 
     private boolean isSpecialModeActive() {
         return PulseModes.activeMode != PulseModes.MODE_NONE || ValetOverlay.isRunning();
@@ -2259,9 +2287,7 @@ public class NagService extends Service implements DmsClient.Listener {
     private void checkHomeOnStart(String why) {
         if (!running || !LauncherStore.isKeepDefaultHome(this)) return;
         if (pulseVisible) return;
-        if (homeFg == null) homeFg = new Foreground(this);
-        if (!homeFg.allowed()) askUsage();
-        String front = homeFg.front(System.currentTimeMillis());
+        String front = frontPackageCached();
         long nowEl = SystemClock.elapsedRealtime();
         boolean hasOpen = openPick(this, true) != null;
         if (LauncherStore.homeGuard.shouldLaunchOnStart(nowEl, true, justUpdated(this),
@@ -2277,9 +2303,7 @@ public class NagService extends Service implements DmsClient.Listener {
             if (!running) return;
             try {
                 if (LauncherStore.isKeepDefaultHome(NagService.this) && !pulseVisible) {
-                    if (homeFg == null) homeFg = new Foreground(NagService.this);
-                    if (!homeFg.allowed()) askUsage();
-                    String front = homeFg.front(System.currentTimeMillis());
+                    String front = frontPackageCached();
                     long nowEl = SystemClock.elapsedRealtime();
                     if (LauncherStore.homeGuard.shouldTakeOver(nowEl, true, justUpdated(NagService.this),
                             isSpecialModeActive(), front, LauncherStore.oemHomePackages(NagService.this))) {
@@ -2439,9 +2463,7 @@ public class NagService extends Service implements DmsClient.Listener {
             if (uiOpen || liveOpen) appSeenAt = nowEl;
             boolean off = nowEl - appSeenAt < 1_000 || panel.down(nowEl);
             if (!off && miniHomeOnly(NagService.this)) {
-                if (foreground == null) foreground = new Foreground(NagService.this);
-                if (!foreground.allowed()) askUsage();
-                off = !Live.miniShown(true, foreground.front(System.currentTimeMillis()), foreground.home());
+                off = !Live.miniShown(true, frontPackageCached(), homePackageCached());
             }
             final boolean inApp = off;
             mainH.post(() -> {
@@ -2732,8 +2754,8 @@ public class NagService extends Service implements DmsClient.Listener {
             // window the car refused; on 17 Dec 2026 it also held back a tap that came within
             // ten seconds of the last time the picture went up, by up to 7 s.
             if (on) s.dashTriedAt = SystemClock.elapsedRealtime() - DASH_RETRY_MS;
-            s.h.removeCallbacks(s.dashLoop);
-            s.h.post(s.dashLoop);
+            s.dashH.removeCallbacks(s.dashLoop);
+            s.dashH.post(s.dashLoop);
             s.h.post(on ? () -> s.navFull("switched on") : s::navBack);
         } else if (on) {
             sync(c);
@@ -2920,15 +2942,17 @@ public class NagService extends Service implements DmsClient.Listener {
             if (d.ok) dashOkAt = now;
             dashCarOk = dashOkAt >= 0 && now - dashOkAt < DASH_LOST_MS;
             // The dash leads with the car's trip counter (#89), which the poll only reads once a
-            // minute after the first few: read it every 10 s while the dash is up and the car
-            // answers (the Trips tab reads it every 2 s while open). Same thread as the poll.
+            // minute after the first few: read it every 10 s on h (where tracker lives) while the
+            // dash is up and the car answers.
             if (dashCarOk && dash != null && dash.showing() && !tripsVisible && now - dashTripAt >= DASH_TRIP_MS) {
                 dashTripAt = now;
-                try {
-                    tripTick();
-                } catch (Throwable t) {
-                    Log.w(TAG, "dash trip read: " + t);
-                }
+                h.post(() -> {
+                    try {
+                        tripTick();
+                    } catch (Throwable t) {
+                        Log.w(TAG, "dash trip read: " + t);
+                    }
+                });
             }
             d.trip = tripNow;   // a copy made by tripTick, never changed after
             d.mode = dashMode;
@@ -2991,7 +3015,7 @@ public class NagService extends Service implements DmsClient.Listener {
                     dash.hide();
                 }
             });
-            h.postDelayed(this, DASH_MS);
+            dashH.postDelayed(this, DASH_MS);
         }
     };
 
@@ -5625,7 +5649,11 @@ public class NagService extends Service implements DmsClient.Listener {
                     if (avgSpeedOverlay != null) avgSpeedOverlay.render(snap);
                 });
             }
-            h.postDelayed(this, 1000L);
+            // Back off when disabled or parked outside an active zone so idle CPU/Binder stays low
+            long nextAvgMs = !en ? 10_000L
+                    : (!avgSpeedTracker.isActive() && (Double.isNaN(spd) || spd < 5.0)) ? 3_000L
+                    : 1_000L;
+            h.postDelayed(this, nextAvgMs);
         }
     };
 
@@ -7175,6 +7203,7 @@ public class NagService extends Service implements DmsClient.Listener {
         }
         getSystemService(android.location.LocationManager.class).removeUpdates(gps);
         h.removeCallbacksAndMessages(null);
+        if (dashH != null) dashH.removeCallbacksAndMessages(null);
         mainH.removeCallbacksAndMessages(null);
         SteeringKeys.stop();
         stopHudLightSensor();
@@ -7183,6 +7212,7 @@ public class NagService extends Service implements DmsClient.Listener {
         adas.disconnect();
         if (cluster != null) cluster.disconnect();
         thread.quitSafely();
+        if (dashThread != null) dashThread.quitSafely();
         Log.w(TAG, "service destroyed");
         super.onDestroy();
     }
