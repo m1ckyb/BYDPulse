@@ -51,7 +51,22 @@ final class MediaWidgetHelper {
     private static final String AA_ACTION = "com.ts.androidauto.action.AndroidAutoService";
     private static final String AA_DESC = "com.ts.androidauto.sdk.aidl.IAndroidAutoService";
     private static final String SOURCE_AA = "__android_auto__";
+    private static final String SOURCE_CARPLAY = "__carplay__";
+    private static final String CP_APP_PKG = "com.ts.carplay.app";
     private static final String SOURCE_BYD_RADIO = "__byd_radio__";
+
+    // CarPlay Now Playing bridge (via ts-platform-library ServiceProvider -> ICarPlayAppManager)
+    private static final int CP_KEY_PLAY = 1, CP_KEY_PAUSE = 2, CP_KEY_NEXT = 4, CP_KEY_PREV = 8, CP_KEY_PLAY_PAUSE = 64;
+    private static final int CP_ACTION_DOWN = 0, CP_ACTION_UP = 1;
+    private static volatile Object cpManager;
+    private static volatile boolean cpInitAttempted;
+    private static volatile boolean cpConnected;
+    private static volatile boolean cpPlaying;
+    private static volatile String cpTitle = "";
+    private static volatile String cpArtist = "";
+    private static volatile String cpAlbum = "";
+    private static volatile Bitmap cpArt;
+    private static volatile long cpDurationMs, cpElapsedMs;
     private static final String BYD_MEDIA_PKG = "com.byd.localmusic";
     private static final String BYD_PROTO_ACTION = "action.com.byd.music.protocol.ProtocolService";
     private static final String BYD_PROTO_DESC = "com.byd.music.protocol.IProtocolAidlInterface";
@@ -172,6 +187,186 @@ final class MediaWidgetHelper {
                 Log.w(DmsClient.TAG, "media: bindService BydLocalMedia ProtocolService failed: " + t.getMessage());
             }
         }
+        bindCarPlay(ctx.getApplicationContext());
+    }
+
+    /** Bind to DiLink 5's ICarPlayAppManager via ts-platform-library ServiceProvider (reflection,
+     *  zero compile-time dependency; safe no-op on emulators / non-CarPlay firmware). */
+    private static void bindCarPlay(final Context app) {
+        if (cpInitAttempted) return;
+        cpInitAttempted = true;
+        try {
+            Class<?> spCls = Class.forName("com.ts.car.core.ServiceProvider");
+            Class<?> mgrCls = Class.forName("ts.car.service.carplay.ICarPlayAppManager");
+            final Object mgr = spCls.getMethod("get", Class.class, Context.class).invoke(null, mgrCls, app);
+            if (mgr == null) {
+                Log.w(DmsClient.TAG, "media: CarPlay ServiceProvider.get returned null");
+                return;
+            }
+            cpManager = mgr;
+            final Class<?> npCls = Class.forName("ts.car.service.carplay.INowPlayingListener");
+            final Object npProxy = java.lang.reflect.Proxy.newProxyInstance(
+                    npCls.getClassLoader(), new Class<?>[]{npCls}, (proxy, method, args) -> {
+                        String mn = method.getName();
+                        if (("onNowPlayingInfoChanged".equals(mn) || "onArtworkUpdate".equals(mn))
+                                && args != null && args.length > 0 && args[0] != null) {
+                            onCarPlayNowPlaying(args[0]);
+                        }
+                        return null;
+                    });
+            final java.lang.reflect.Method regNp = mgrCls.getMethod("registerNowPlayingListener", npCls);
+            Class<?> connCls = Class.forName("ts.car.service.IServiceConnectionListener");
+            Object connProxy = java.lang.reflect.Proxy.newProxyInstance(
+                    connCls.getClassLoader(), new Class<?>[]{connCls}, (proxy, method, args) -> {
+                        String mn = method.getName();
+                        if ("onServiceConnected".equals(mn)) {
+                            try {
+                                regNp.invoke(mgr, npProxy);
+                                Log.w(DmsClient.TAG, "media: CarPlay NowPlayingListener registered");
+                            } catch (Throwable t) {
+                                Log.w(DmsClient.TAG, "media: CarPlay registerNowPlaying failed: " + t.getMessage());
+                            }
+                        } else if ("onServiceDisconnected".equals(mn)) {
+                            cpConnected = false;
+                            cpPlaying = false;
+                        }
+                        return null;
+                    });
+            mgrCls.getMethod("registerConnectionListener", connCls).invoke(mgr, connProxy);
+            try {
+                regNp.invoke(mgr, npProxy);
+            } catch (Throwable ignored) {
+            }
+            Log.w(DmsClient.TAG, "media: bound to CarPlay ICarPlayAppManager");
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "media: CarPlay bind unavailable: " + t.getMessage());
+        }
+    }
+
+    private static void onCarPlayNowPlaying(Object info) {
+        try {
+            String title = reflectStrField(info, "mMediaItemTitle");
+            String artist = reflectStrField(info, "mMediaItemArtist");
+            String album = reflectStrField(info, "mAlbumTitle");
+            int status = reflectIntField(info, "mPlaybackStatus", -1);
+            long dur = reflectLongField(info, "mMediaItemPlaybackDurationMs", 0L);
+            long el = reflectLongField(info, "mPlaybackElapsedTimeMs", 0L);
+            if (!title.isEmpty()) cpTitle = title;
+            if (!artist.isEmpty() || !title.isEmpty()) cpArtist = artist;
+            if (!album.isEmpty() || !title.isEmpty()) cpAlbum = album;
+            if (status >= 0) cpPlaying = (status == 1);
+            if (dur > 0) cpDurationMs = dur;
+            if (el >= 0) cpElapsedMs = el;
+            cpConnected = true;
+
+            byte[] artBytes = reflectByteArrayField(info, "mArtworkData");
+            if (artBytes != null && artBytes.length > 0) {
+                Bitmap b = BitmapFactory.decodeByteArray(artBytes, 0, artBytes.length);
+                if (b != null) cpArt = b;
+            } else {
+                String path = reflectStrField(info, "mArtworkPath");
+                if (!path.isEmpty()) {
+                    Bitmap b = BitmapFactory.decodeFile(path);
+                    if (b != null) cpArt = b;
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "media: CarPlay NowPlaying parse error: " + t.getMessage());
+        }
+    }
+
+    private static String reflectStrField(Object o, String name) {
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            Object v = f.get(o);
+            return v instanceof String ? ((String) v).trim() : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static int reflectIntField(Object o, String name, int def) {
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.getInt(o);
+        } catch (Throwable ignored) {
+            return def;
+        }
+    }
+
+    private static long reflectLongField(Object o, String name, long def) {
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.getLong(o);
+        } catch (Throwable ignored) {
+            return def;
+        }
+    }
+
+    private static byte[] reflectByteArrayField(Object o, String name) {
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            Object v = f.get(o);
+            return v instanceof byte[] ? (byte[]) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isCarPlaySessionActive() {
+        Object mgr = cpManager;
+        if (mgr == null) return cpConnected;
+        try {
+            Object r = mgr.getClass().getMethod("getCarPlaySessionStatus").invoke(mgr);
+            if (r instanceof Integer) {
+                int st = (Integer) r;
+                if (st > 0) {
+                    cpConnected = true;
+                    return true;
+                }
+                if (st == 0) {
+                    cpConnected = false;
+                    cpPlaying = false;
+                    return false;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return cpConnected;
+    }
+
+    private static boolean carPlaySendKey(int keyCode) {
+        Object mgr = cpManager;
+        if (mgr == null) return false;
+        try {
+            java.lang.reflect.Method m = mgr.getClass().getMethod("sendRemoteMediaPlayback", int.class, int.class);
+            m.invoke(mgr, keyCode, CP_ACTION_DOWN);
+            m.invoke(mgr, keyCode, CP_ACTION_UP);
+            return true;
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "media: CarPlay sendRemoteMediaPlayback failed: " + t.getMessage());
+            return false;
+        }
+    }
+
+    private static TrackInfo readCarPlay(int sourceCount) {
+        boolean active = isCarPlaySessionActive();
+        if (!active && cpTitle.isEmpty()) return null;
+        String title = !cpTitle.isEmpty() ? cpTitle : (cpPlaying ? "Playing on CarPlay" : "CarPlay connected");
+        String artist = !cpArtist.isEmpty() ? cpArtist : (!cpAlbum.isEmpty() ? cpAlbum : "Apple CarPlay");
+        return new TrackInfo(true, true, cpPlaying, title, artist, "Apple CarPlay", CP_APP_PKG, sourceCount, cpArt);
+    }
+
+    /** Normalized 0..1 playback progress for the active track (or -1 when unknown). */
+    static float progressFraction() {
+        if (SOURCE_CARPLAY.equals(activeSourceId) && cpDurationMs > 0 && cpElapsedMs >= 0) {
+            return Math.max(0f, Math.min(1f, (float) cpElapsedMs / (float) cpDurationMs));
+        }
+        return -1f;
     }
 
     static void unbind(Context ctx) {
@@ -221,16 +416,18 @@ final class MediaWidgetHelper {
 
     private static final class Source {
         final String id;
-        final MediaController controller; // null for AndroidAutoService / BYD Radio
+        final MediaController controller; // null for AndroidAutoService / CarPlay / BYD Radio
         final TrackInfo info;
         final boolean isAa;
+        final boolean isCarPlay;
         final boolean isRadio;
 
-        Source(String id, MediaController controller, TrackInfo info, boolean isAa, boolean isRadio) {
+        Source(String id, MediaController controller, TrackInfo info, boolean isAa, boolean isCarPlay, boolean isRadio) {
             this.id = id;
             this.controller = controller;
             this.info = info;
             this.isAa = isAa;
+            this.isCarPlay = isCarPlay;
             this.isRadio = isRadio;
         }
     }
@@ -417,27 +614,31 @@ final class MediaWidgetHelper {
             if (!seenIds.add(pkg)) continue;
             boolean playing = isPlayingState(mc.getPlaybackState());
             TrackInfo ti = fromController(ctx, mc, playing, 1);
-            Source s = new Source(pkg, mc, ti, false, false);
+            Source s = new Source(pkg, mc, ti, false, false, false);
             if (playing) playingNative.add(s);
             else if (hasMetadata(mc)) pausedWithMeta.add(s);
             else pausedOther.add(s);
         }
 
+        TrackInfo cpInfo = readCarPlay(1);
+        Source cpSrc = cpInfo != null ? new Source(SOURCE_CARPLAY, null, cpInfo, false, true, false) : null;
         TrackInfo aaInfo = readAndroidAuto(1);
-        Source aaSrc = aaInfo != null ? new Source(SOURCE_AA, null, aaInfo, true, false) : null;
+        Source aaSrc = aaInfo != null ? new Source(SOURCE_AA, null, aaInfo, true, false, false) : null;
         TrackInfo radioInfo = readBydRadio(ctx, 1, aaInfo);
-        Source radioSrc = radioInfo != null ? new Source(SOURCE_BYD_RADIO, null, radioInfo, false, true) : null;
+        Source radioSrc = radioInfo != null ? new Source(SOURCE_BYD_RADIO, null, radioInfo, false, false, true) : null;
 
         List<Source> ordered = new ArrayList<>();
         // 1. Actively playing native apps (Spotify, YouTube Music, BT Audio, Radio, etc.)
         ordered.addAll(playingNative);
         // 2. Actively playing BYD Radio (if not already represented by a MediaSession)
         if (radioSrc != null && radioSrc.info.playing) ordered.add(radioSrc);
-        // 3. Actively playing Android Auto
+        // 3. Actively playing CarPlay or Android Auto
+        if (cpSrc != null && cpSrc.info.playing) ordered.add(cpSrc);
         if (aaSrc != null && aaSrc.info.playing) ordered.add(aaSrc);
         // 4. Paused native apps that have real track metadata
         ordered.addAll(pausedWithMeta);
-        // 5. Connected/paused Android Auto (when nothing else is playing or has metadata)
+        // 5. Connected/paused CarPlay or Android Auto
+        if (cpSrc != null && !cpSrc.info.playing) ordered.add(cpSrc);
         if (aaSrc != null && !aaSrc.info.playing) ordered.add(aaSrc);
         // 6. Idle BYD Radio (lets user switch to FM/AM/DAB from the switcher)
         if (radioSrc != null && !radioSrc.info.playing) ordered.add(radioSrc);
@@ -523,6 +724,7 @@ final class MediaWidgetHelper {
                     if (sourceId.equals(s.id)) continue;
                     if (!s.info.playing) continue;
                     if (s.isAa) aaCallVoid(TX_PAUSE);
+                    else if (s.isCarPlay) carPlaySendKey(CP_KEY_PAUSE);
                     else if (s.isRadio) radioPause(ctx);
                     else if (s.controller != null) s.controller.getTransportControls().pause();
                 }
@@ -532,6 +734,8 @@ final class MediaWidgetHelper {
                 if (!sourceId.equals(s.id)) continue;
                 if (s.isAa) {
                     if (!s.info.playing) aaCallVoid(TX_PLAY);
+                } else if (s.isCarPlay) {
+                    if (!s.info.playing) carPlaySendKey(CP_KEY_PLAY);
                 } else if (s.isRadio) {
                     // Actively start BYD Local Media / Radio via ProtocolService, then send PLAY
                     // after 700 ms. Do NOT call MusicWidgetProvider broadcast here when AA is
@@ -686,6 +890,8 @@ final class MediaWidgetHelper {
                 if (target.isAa) {
                     int st = aaCallInt(TX_GET_MUSIC_STATUS);
                     if (aaCallVoid((st == 1 || st == 3) ? TX_PAUSE : TX_PLAY)) return true;
+                } else if (target.isCarPlay) {
+                    if (carPlaySendKey(cpPlaying ? CP_KEY_PAUSE : CP_KEY_PLAY)) return true;
                 } else if (target.isRadio) {
                     if (radioTogglePlay(ctx)) return true;
                 } else if (target.controller != null) {
@@ -712,6 +918,8 @@ final class MediaWidgetHelper {
             if (target != null) {
                 if (target.isAa) {
                     if (aaCallVoid(TX_NEXT)) return true;
+                } else if (target.isCarPlay) {
+                    if (carPlaySendKey(CP_KEY_NEXT)) return true;
                 } else if (target.isRadio) {
                     if (radioStep(ctx, true)) return true;
                 } else if (target.controller != null) {
@@ -732,6 +940,8 @@ final class MediaWidgetHelper {
             if (target != null) {
                 if (target.isAa) {
                     if (aaCallVoid(TX_PREVIOUS)) return true;
+                } else if (target.isCarPlay) {
+                    if (carPlaySendKey(CP_KEY_PREV)) return true;
                 } else if (target.isRadio) {
                     if (radioStep(ctx, false)) return true;
                 } else if (target.controller != null) {
@@ -767,6 +977,11 @@ final class MediaWidgetHelper {
                 if (awayPausedSourceId == null) awayPausedSourceId = SOURCE_BYD_RADIO;
                 radioPause(ctx);
             }
+            if (cpPlaying) {
+                anyPlaying = true;
+                if (awayPausedSourceId == null) awayPausedSourceId = SOURCE_CARPLAY;
+                carPlaySendKey(CP_KEY_PAUSE);
+            }
             int aaSt = aaCallInt(TX_GET_MUSIC_STATUS);
             if (aaSt == 1 || aaSt == 3) {
                 anyPlaying = true;
@@ -793,6 +1008,9 @@ final class MediaWidgetHelper {
             if (aaBinder != null) {
                 aaCallVoid(TX_PAUSE);
             }
+            if (cpPlaying) {
+                carPlaySendKey(CP_KEY_PAUSE);
+            }
             if (bydPlaying) {
                 radioPause(ctx);
             }
@@ -815,6 +1033,8 @@ final class MediaWidgetHelper {
                     return;
                 }
                 if (radioTogglePlay(ctx)) return;
+            } else if (SOURCE_CARPLAY.equals(prev)) {
+                if (!cpPlaying && carPlaySendKey(CP_KEY_PLAY)) return;
             } else if (SOURCE_AA.equals(prev)) {
                 int st = aaCallInt(TX_GET_MUSIC_STATUS);
                 if (st != 1 && st != 3 && aaCallVoid(TX_PLAY)) return;
@@ -836,6 +1056,8 @@ final class MediaWidgetHelper {
                 if (target.isAa) {
                     int st = aaCallInt(TX_GET_MUSIC_STATUS);
                     if (st != 1 && st != 3 && aaCallVoid(TX_PLAY)) return;
+                } else if (target.isCarPlay) {
+                    if (!cpPlaying && carPlaySendKey(CP_KEY_PLAY)) return;
                 } else if (target.isRadio) {
                     if (bydProtoBinder != null) { sendBydProtocol(PID_PLAY); return; }
                     if (!bydPlaying && radioTogglePlay(ctx)) return;

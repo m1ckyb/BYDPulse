@@ -577,7 +577,7 @@
     <string name="main_report_saved">"Laporan penuh disimpan di:\n%1$s\n\nDapatkannya dengan:\n%2$s"</string>
     <string name="main_report_send">"Hantar"</string>
     <string name="main_report_send_title">"Hantar laporan ini?"</string>
-    <string name="main_report_send_body">"Ia dihantar, seperti yang anda lihat di sini, ke pelayan pembangun Nag Killer sendiri. Tiada VIN, nombor siri, alamat atau nama di dalamnya. Anda mendapat kod pendek: letakkannya dalam siaran anda di GitHub atau Facebook supaya laporan anda boleh dijumpai. Ia dipadam selepas 90 hari."</string>
+    <string name="main_report_send_body">"Ia dihantar, seperti yang anda lihat di sini, ke pelayan BYD Pulse (pulse.m1ckyb.com). Tiada VIN, nombor siri, alamat atau nama di dalamnya. Anda mendapat kod pendek untuk GitHub. Dipadam selepas 30 hari."</string>
     <string name="main_report_send_go">"Hantar"</string>
     <string name="main_report_sending">"Menghantar laporan..."</string>
     <string name="main_report_sent_title">"Laporan dihantar"</string>
@@ -1135,4 +1135,8 @@
     <string name="pulse_ctrl_hud_sub">"Kawalan HUD penuh dan kecerahan automatik mengikut pemandu."</string>
     <string name="pulse_ctrl_favs">"Kenalan Kegemaran (Mengikut Pemandu)"</string>
     <string name="pulse_ctrl_self_test">"Semak Tetapan (Ujian Kendiri)"</string>
+    <string name="pulse_about_docs">"Panduan &amp; Bantuan (QR)"</string>
+    <string name="pulse_about_docs_sub">"Imbas QR untuk pulse.m1ckyb.com"</string>
+    <string name="pulse_docs_qr_note">"Imbas dengan telefon untuk membuka panduan BYD Pulse, sandaran dan soalan lazim."</string>
+    <string name="pulse_dash_media">"Tunjuk Muzik di Papan Pemuka"</string>
 </resources>

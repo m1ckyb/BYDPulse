@@ -2459,6 +2459,8 @@ public class NagService extends Service implements DmsClient.Listener {
     private LiveDash dash;
     private float dashPer100 = Float.NaN;
     private volatile boolean dashLong;
+    private volatile boolean dashMedia = true;
+    private volatile MediaWidgetHelper.TrackInfo dashTrack;
     /** Which map the dash is showing for navigation: 0 none (BYD's map, no route), 1 BYD's own
      *  navigation, 2 CarPlay, 3 Android Auto (BYDAutoInstrumentDevice MAP_TYPE_*). 1 stays set
      *  after a BYD route has ended (17 Dec), so it can't tell us a route is running: ours shows
@@ -2507,6 +2509,18 @@ public class NagService extends Service implements DmsClient.Listener {
     static void setDashLong(Context c, boolean on) {
         c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_DASH_LONG, on).apply();
         Log.w(TAG, "dash: compare with long-term use " + on);
+    }
+
+    /** Show Now Playing media (album art, title, artist) in the right wing of Live on the dash (#114). */
+    static final String KEY_DASH_MEDIA = "live_dash_media";
+
+    static boolean dashMediaOn(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_DASH_MEDIA, true);
+    }
+
+    static void setDashMedia(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_DASH_MEDIA, on).apply();
+        Log.w(TAG, "dash: show Now Playing media " + on);
     }
 
     /** Live on the dash stays up over the phone's map while CarPlay or Android Auto navigates.
@@ -2870,6 +2884,11 @@ public class NagService extends Service implements DmsClient.Listener {
                         dashDrive = adas.driveConfig();
                         dashSoc = adas.socNow();
                         dashLong = dashLongOn(NagService.this);
+                        dashMedia = dashMediaOn(NagService.this);
+                    }
+                    if (dashMedia && dashTicks % 4 == 1) {
+                        MediaWidgetHelper.bind(NagService.this);
+                        dashTrack = MediaWidgetHelper.read(NagService.this);
                     }
                     d.ok = !Float.isNaN(d.power);
                 }
@@ -2921,6 +2940,15 @@ public class NagService extends Service implements DmsClient.Listener {
             d.style = dashStyle(NagService.this);
             d.back = Live.drive.backPct();
             d.preheat = preheatShown;
+            d.showMedia = dashMedia;
+            MediaWidgetHelper.TrackInfo mt = dashTrack;
+            if (dashMedia && mt != null && mt.hasSession) {
+                d.mediaTitle = mt.title;
+                d.mediaArtist = mt.artist;
+                d.mediaPlaying = mt.playing;
+                d.mediaProgress = MediaWidgetHelper.progressFraction();
+                d.mediaArt = mt.art;
+            }
             final boolean over = dashOverOn(NagService.this);
             if (over && dashCarOk) wantHook(now);   // only with the car on: see HookTries
             final NagAccess access = over ? NagAccess.self : null;

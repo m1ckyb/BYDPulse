@@ -60,12 +60,12 @@ public class LiveActivity extends Activity {
      *  window and its two settings, and Show on dash, behind one button in the top bar. */
     private View settingsBtn, settingsScrim;
     private LinearLayout settingsCard, miniMore;
-    private Toggle miniTg, dashTg, navWakeTg, longTg, overTg, sideTg;
+    private Toggle miniTg, dashTg, navWakeTg, longTg, mediaDashTg, overTg, sideTg;
     /** The driver sits on the left (#53): settings button bottom left, not top right. */
     private boolean driverLeft;
     private static volatile String propArea, propCode;
     private static volatile boolean propsRead;
-    private View navWakeRow, longRow, overRow;
+    private View navWakeRow, longRow, mediaDashRow, overRow;
     private TextView overNote;
     /** The settings box's two pages: the switches, and the look (DashStyle). */
     private LinearLayout settingsMain, settingsLookPage;
@@ -393,6 +393,8 @@ public class LiveActivity extends Activity {
         navWakeRow.setVisibility(dash ? View.VISIBLE : View.GONE);
         longTg.setOn(NagService.dashLongOn(this), true);
         longRow.setVisibility(dash ? View.VISIBLE : View.GONE);
+        mediaDashTg.setOn(NagService.dashMediaOn(this), true);
+        mediaDashRow.setVisibility(dash ? View.VISIBLE : View.GONE);
         overTg.setOn(NagService.dashOverOn(this), true);
         // without its permission the switch does nothing (3HXDF8): say so where it is
         overNote.setText(Words.t(NagService.adbPermitted(this) ? "live_dash_over_phone_note" : "live_dash_over_phone_need"));
@@ -622,6 +624,7 @@ public class LiveActivity extends Activity {
             NagService.setDash(this, on);
             navWakeRow.setVisibility(on ? View.VISIBLE : View.GONE);
             longRow.setVisibility(on ? View.VISIBLE : View.GONE);
+            mediaDashRow.setVisibility(on ? View.VISIBLE : View.GONE);
             overRow.setVisibility(on ? View.VISIBLE : View.GONE);
         }));
         // only matters with Live on the dash (#53)
@@ -636,6 +639,11 @@ public class LiveActivity extends Activity {
         longRow = switchRow(Words.t("live_dash_long"), longTg, on -> NagService.setDashLong(this, on));
         longRow.setPadding(dp(20), 0, 0, 0);
         main.addView(longRow);
+        // #114 (syonius): show Now Playing media (album art, title, artist) in the right wing
+        mediaDashTg = new Toggle(this);
+        mediaDashRow = switchRow(Words.t("pulse_dash_media"), mediaDashTg, on -> NagService.setDashMedia(this, on));
+        mediaDashRow.setPadding(dp(20), 0, 0, 0);
+        main.addView(mediaDashRow);
         // stay up while CarPlay or Android Auto navigates, instead of making way for its map
         overTg = new Toggle(this);
         overNote = text(Words.t("live_dash_over_phone_note"), 14, SUB);

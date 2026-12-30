@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="237"
-    android:versionName="2026.12.12-exp10">
+    android:versionCode="238"
+    android:versionName="2026.12.12-exp11">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -25,8 +25,9 @@
     <!-- Keep debugging on (AdbKeep): granted once by the shell (pm grant), never at install. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- protectionLevel normal on the Sealion 7; for the speed-chime / lane-assist work later. -->
-    <!-- Phone follows the driver (#50): ask the car's CarPlay for the driver's phone -->
+    <!-- Phone follows the driver (#50) & CarPlay Now Playing (#2): ask the car's CarPlay service -->
     <uses-permission android:name="car.permission.CARPLAY_DEVICE_LIST" />
+    <uses-permission android:name="car.permission.CARPLAY_APP" />
     <!-- ... and the car's Android Auto (protectionLevel normal, declared by the car's own service) -->
     <uses-permission android:name="car.permission.ANDROIDAUTO_DEVICE_LIST" />
     <uses-permission android:name="android.permission.BYDAUTO_SETTING_GET" />
@@ -53,12 +54,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="fullUser"
-            android:resizeableActivity="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:resizeableActivity="true" />
 
         <!-- Optional Custom Car Launcher (Kinex-inspired Split Cockpit Home Screen) -->
         <activity
@@ -77,6 +73,10 @@
             android:excludeFromRecents="true"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />

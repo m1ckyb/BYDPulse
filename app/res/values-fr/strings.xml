@@ -580,7 +580,7 @@
     <string name="main_report_saved">"Rapport complet enregistré dans :\n%1$s\n\nRécupérez-le avec :\n%2$s"</string>
     <string name="main_report_send">"L'envoyer"</string>
     <string name="main_report_send_title">"Envoyer ce rapport ?"</string>
-    <string name="main_report_send_body">"Il part, tel que vous le voyez ici, vers le serveur du développeur de Nag Killer. Il ne contient ni VIN, ni numéros de série, ni adresses, ni noms. Vous recevez un code court : mettez-le dans votre message sur GitHub ou Facebook pour qu'on retrouve votre rapport. Il est supprimé après 90 jours."</string>
+    <string name="main_report_send_body">"Il part, tel que vous le voyez ici, vers le serveur BYD Pulse (pulse.m1ckyb.com). Il ne contient ni VIN, ni numéros de série, ni adresses, ni noms. Vous recevez un code court à joindre sur GitHub. Supprimé après 30 jours."</string>
     <string name="main_report_send_go">"Envoyer"</string>
     <string name="main_report_sending">"Envoi du rapport..."</string>
     <string name="main_report_sent_title">"Rapport envoyé"</string>
@@ -1138,4 +1138,8 @@
     <string name="pulse_ctrl_hud_sub">"Commandes HUD complètes et luminosité automatique par conducteur."</string>
     <string name="pulse_ctrl_favs">"Contacts favoris (par conducteur)"</string>
     <string name="pulse_ctrl_self_test">"Vérifier les réglages (autotest)"</string>
+    <string name="pulse_about_docs">"Guide &amp; aide (QR)"</string>
+    <string name="pulse_about_docs_sub">"Scannez le QR pour pulse.m1ckyb.com"</string>
+    <string name="pulse_docs_qr_note">"Scannez avec votre téléphone pour ouvrir le guide BYD Pulse, la sauvegarde et la FAQ."</string>
+    <string name="pulse_dash_media">"Afficher la musique au combiné"</string>
 </resources>

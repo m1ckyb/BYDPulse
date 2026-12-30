@@ -846,9 +846,9 @@
     <string name="main_making_report">"Making car report..."</string>
     <!-- Under the report. %1$s = the file's path, %2$s = a computer command (keep as is). -->
     <string name="main_report_saved">"Full report saved to:\n%1$s\n\nGet it with:\n%2$s"</string>
-    <string name="main_report_send">"Send to Nag Killer"</string>
+    <string name="main_report_send">"Send to BYD Pulse"</string>
     <string name="main_report_send_title">"Send this report?"</string>
-    <string name="main_report_send_body">"It goes, as you see it here, to the Nag Killer developer's own server. No VIN, serial numbers, addresses or names are in it. You get a short code: put it in your post on GitHub or Facebook so your report can be found. It's deleted after 90 days."</string>
+    <string name="main_report_send_body">"It goes, as you see it here, to the BYD Pulse server (pulse.m1ckyb.com). No VIN, serial numbers, addresses or names are in it. You get a short code: put it in your post on GitHub so your report can be found. It\'s deleted after 30 days."</string>
     <string name="main_report_send_go">"Send"</string>
     <string name="main_report_sending">"Sending the report..."</string>
     <string name="main_report_sent_title">"Report sent"</string>
@@ -1496,7 +1496,7 @@
     <string name="backup_no_wifi">"The car isn\'t on Wi-Fi, so a phone can\'t reach it. Join your Wi-Fi or your phone\'s hotspot and try again."</string>
     <string name="backup_failed">"Couldn\'t make the backup: %1$s"</string>
     <string name="backup_title">"Back up to your phone"</string>
-    <string name="backup_page_title">"Nag Killer backup"</string>
+    <string name="backup_page_title">"BYD Pulse backup"</string>
     <string name="backup_page_file">"Download settings-backup.txt"</string>
     <string name="backup_page_keep">"Keep it somewhere safe (Files, iCloud Drive, Google Drive). It has your settings, drivers, trips and battery test. Not your routes: those stay on the car."</string>
     <string name="backup_page_restore">"To put it back after the car is reset, put the file in a folder called nag-killer-backup next to the Nag Killer installer on a computer and run the installer: it asks to put the settings back."</string>
@@ -1635,4 +1635,8 @@
     <string name="pulse_ctrl_hud_sub">"Full HUD controls plus ambient-light automatic HUD brightness (per driver)."</string>
     <string name="pulse_ctrl_favs">"Favourite Contacts (Per Driver)"</string>
     <string name="pulse_ctrl_self_test">"Check Settings (Safe Self-Test)"</string>
+    <string name="pulse_about_docs">"Docs &amp; Guide (QR)"</string>
+    <string name="pulse_about_docs_sub">"Scan QR to open pulse.m1ckyb.com"</string>
+    <string name="pulse_docs_qr_note">"Scan with your phone camera to open the BYD Pulse setup guide, feature docs, backup help &amp; FAQ."</string>
+    <string name="pulse_dash_media">"Show Now Playing on dash"</string>
 </resources>

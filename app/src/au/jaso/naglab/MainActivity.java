@@ -2110,6 +2110,7 @@ public class MainActivity extends Activity {
                 }));
         tiles.add(tile(sh, Words.t("backup_title"), Words.t("about_backup_sub"), backup::open));
         tiles.add(tile(sh, Words.t("lang_button"), Words.t("lang_name") + "  ·  " + Units.word(), this::languages));
+        tiles.add(tile(sh, Words.t("pulse_about_docs"), Words.t("pulse_about_docs_sub"), this::docsQrSheet));
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, -2);
         gp.topMargin = dp(14);
         sh.body().addView(grid(tiles, wide() ? 2 : 1), gp);
@@ -2117,6 +2118,31 @@ public class MainActivity extends Activity {
         if (D50fTest.here()) sh.button("Sealion 5 test", false, this::d50fSheet);
         sh.button(Words.t("about_licence"), false, this::licence)
                 .button(Words.t("btn_close"), true, null).show();
+    }
+
+    private void docsQrSheet() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(0, dp(8), 0, dp(8));
+
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setImageResource(R.drawable.qr_pulse_docs);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        iv.setBackground(round(0xFFFFFFFF, dp(16)));
+        iv.setPadding(dp(12), dp(12), dp(12), dp(12));
+        box.addView(iv, new LinearLayout.LayoutParams(dp(220), dp(220)));
+
+        TextView urlTv = text(BrandConfig.REPORT_COLLECTOR_URL, 18, BrandConfig.ACCENT_TEXT, true);
+        urlTv.setGravity(Gravity.CENTER);
+        urlTv.setPadding(0, dp(12), 0, 0);
+        box.addView(urlTv);
+
+        new Sheet(this, Words.t("pulse_about_docs"))
+                .view(box)
+                .note(Words.t("pulse_docs_qr_note"))
+                .button(Words.t("btn_close"), true, null)
+                .show();
     }
 
     private void licence() {

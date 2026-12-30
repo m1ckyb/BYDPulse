@@ -401,6 +401,7 @@ public class LauncherActivity extends Activity {
         });
         driverBtn = topActionBtn("👤 " + Words.t("pulse_ui_drivers"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, this::showDriverModal);
 
+        boolean lhd = LiveActivity.sideLeft(this);
         if (portrait) {
             LinearLayout wrap = new LinearLayout(this);
             wrap.setOrientation(LinearLayout.VERTICAL);
@@ -413,10 +414,11 @@ public class LauncherActivity extends Activity {
             row1.addView(brandTv);
             row1.addView(clockTv);
             row1.addView(dateTv);
+            if (lhd) addPill(row1, favBtn);
             row1.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
             addPill(row1, petBtn);
             addPill(row1, towBtn);
-            addPill(row1, favBtn);
+            if (!lhd) addPill(row1, favBtn);
             addPill(row1, driverBtn);
             wrap.addView(row1, new LinearLayout.LayoutParams(-1, -2));
 
@@ -474,6 +476,14 @@ public class LauncherActivity extends Activity {
             leftMeta.addView(timeRow);
             bar.addView(leftMeta);
 
+            favBtn.setBackground(pillBg(BrandConfig.GREEN_DEEP, dp(99), BrandConfig.GREEN, dp(1)));
+            favBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
+            if (lhd) {
+                LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(-2, -2);
+                fLp.leftMargin = dp(16);
+                bar.addView(favBtn, fLp);
+            }
+
             bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
             petBtn = null;
@@ -482,9 +492,7 @@ public class LauncherActivity extends Activity {
             addPill(bar, pillRegen);
             addPill(bar, pill12v);
             addPill(bar, pillOutTemp);
-            favBtn.setBackground(pillBg(BrandConfig.GREEN_DEEP, dp(99), BrandConfig.GREEN, dp(1)));
-            favBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
-            addPill(bar, favBtn);
+            if (!lhd) addPill(bar, favBtn);
             driverBtn.setBackground(pillBg(BrandConfig.PILL_BG, dp(99), BrandConfig.CARD_BORDER, dp(1)));
             driverBtn.setPadding(dp(16), dp(6), dp(16), dp(6));
             addPill(bar, driverBtn);
@@ -500,6 +508,7 @@ public class LauncherActivity extends Activity {
         bar.addView(brandTv);
         bar.addView(clockTv);
         bar.addView(dateTv);
+        if (lhd) addPill(bar, favBtn);
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         addPill(bar, petBtn);
@@ -508,7 +517,7 @@ public class LauncherActivity extends Activity {
         addPill(bar, pillRegen);
         addPill(bar, pill12v);
         addPill(bar, pillOutTemp);
-        addPill(bar, favBtn);
+        if (!lhd) addPill(bar, favBtn);
         addPill(bar, driverBtn);
 
         return bar;

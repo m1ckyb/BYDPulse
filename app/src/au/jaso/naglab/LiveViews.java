@@ -271,21 +271,27 @@ final class LiveViews {
                 cv.drawCircle(cx + cw * 0.30f, top + ch * 0.05f, dp(c, 3f), alive);
             }
             if (doorMask != 0) {
+                boolean lhdDoors = LiveActivity.sideLeft(c);
+                // BYD's getDoorStateLeftFront/LeftRear report the driver side even on RHD cars,
+                // so mirror to the car's physical left/right side using LiveActivity.sideLeft(c).
+                boolean frontLeftOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_FL : PulseFeatures.DOOR_FR)) != 0;
+                boolean frontRightOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_FR : PulseFeatures.DOOR_FL)) != 0;
+                boolean rearLeftOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_RL : PulseFeatures.DOOR_RR)) != 0;
+                boolean rearRightOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_RR : PulseFeatures.DOOR_RL)) != 0;
                 if (betaUi && betaCarBmp != null) {
                     // Holographic wireframe door / hood / tailgate panels matching car_topdown_wireframe.png
                     float swing = cw * 0.30f;
-                    // RHD / AUDM: BYD LeftFront/LeftRear -> driver (right), RightFront/RightRear -> passenger (left)
-                    if ((doorMask & PulseFeatures.DOOR_FL) != 0) {
-                        drawWireDoor(cv, c, rt - dp(c, 1), top + ch * 0.27f, top + ch * 0.46f, +swing);
-                    }
-                    if ((doorMask & PulseFeatures.DOOR_FR) != 0) {
+                    if (frontLeftOpen) {
                         drawWireDoor(cv, c, l + dp(c, 1), top + ch * 0.27f, top + ch * 0.46f, -swing);
                     }
-                    if ((doorMask & PulseFeatures.DOOR_RL) != 0) {
-                        drawWireDoor(cv, c, rt - dp(c, 1), top + ch * 0.51f, top + ch * 0.70f, +swing);
+                    if (frontRightOpen) {
+                        drawWireDoor(cv, c, rt - dp(c, 1), top + ch * 0.27f, top + ch * 0.46f, +swing);
                     }
-                    if ((doorMask & PulseFeatures.DOOR_RR) != 0) {
+                    if (rearLeftOpen) {
                         drawWireDoor(cv, c, l + dp(c, 1), top + ch * 0.51f, top + ch * 0.70f, -swing);
+                    }
+                    if (rearRightOpen) {
+                        drawWireDoor(cv, c, rt - dp(c, 1), top + ch * 0.51f, top + ch * 0.70f, +swing);
                     }
                     if ((doorMask & PulseFeatures.DOOR_HOOD) != 0) {
                         drawWireLid(cv, c, l + cw * 0.14f, top - dp(c, 4), rt - cw * 0.14f, top + ch * 0.15f, true);
@@ -299,17 +305,17 @@ final class LiveViews {
                     alive.setStrokeCap(Paint.Cap.ROUND);
                     alive.setColor(0xFFF59E0B);
                     float swing = cw * 0.24f;
-                    if ((doorMask & PulseFeatures.DOOR_FL) != 0) {
-                        cv.drawLine(rt, top + ch * 0.28f, rt + swing, top + ch * 0.44f, alive);
-                    }
-                    if ((doorMask & PulseFeatures.DOOR_FR) != 0) {
+                    if (frontLeftOpen) {
                         cv.drawLine(l, top + ch * 0.28f, l - swing, top + ch * 0.44f, alive);
                     }
-                    if ((doorMask & PulseFeatures.DOOR_RL) != 0) {
-                        cv.drawLine(rt, top + ch * 0.52f, rt + swing, top + ch * 0.68f, alive);
+                    if (frontRightOpen) {
+                        cv.drawLine(rt, top + ch * 0.28f, rt + swing, top + ch * 0.44f, alive);
                     }
-                    if ((doorMask & PulseFeatures.DOOR_RR) != 0) {
+                    if (rearLeftOpen) {
                         cv.drawLine(l, top + ch * 0.52f, l - swing, top + ch * 0.68f, alive);
+                    }
+                    if (rearRightOpen) {
+                        cv.drawLine(rt, top + ch * 0.52f, rt + swing, top + ch * 0.68f, alive);
                     }
                     if ((doorMask & PulseFeatures.DOOR_HOOD) != 0) {
                         r.set(l + cw * 0.12f, top - dp(c, 3), rt - cw * 0.12f, top + ch * 0.12f);

@@ -639,7 +639,7 @@
     <string name="main_report_saved">"Ganzer Bericht gespeichert unter:\n%1$s\n\nHolen mit:\n%2$s"</string>
     <string name="main_report_send">"Senden"</string>
     <string name="main_report_send_title">"Diesen Bericht senden?"</string>
-    <string name="main_report_send_body">"Er geht so, wie du ihn hier siehst, an den eigenen Server des Nag-Killer-Entwicklers. Keine FIN, Seriennummern, Adressen oder Namen sind darin. Du bekommst einen kurzen Code: schreib ihn in deinen Beitrag auf GitHub oder Facebook, damit dein Bericht gefunden wird. Nach 90 Tagen wird er gelöscht."</string>
+    <string name="main_report_send_body">"Er geht so, wie du ihn hier siehst, an den BYD-Pulse-Server (pulse.m1ckyb.com). Keine FIN, Seriennummern, Adressen oder Namen sind darin. Du bekommst einen kurzen Code für deinen GitHub-Beitrag. Nach 30 Tagen wird er gelöscht."</string>
     <string name="main_report_send_go">"Senden"</string>
     <string name="main_report_sending">"Bericht wird gesendet..."</string>
     <string name="main_report_sent_title">"Bericht gesendet"</string>
@@ -1264,4 +1264,8 @@
     <string name="pulse_ctrl_hud_sub">"Volle HUD-Steuerung inkl. automatischer Helligkeit (pro Fahrer)."</string>
     <string name="pulse_ctrl_favs">"Favoriten-Kontakte (pro Fahrer)"</string>
     <string name="pulse_ctrl_self_test">"Einstellungen prüfen (Selbsttest)"</string>
+    <string name="pulse_about_docs">"Anleitung &amp; Hilfe (QR)"</string>
+    <string name="pulse_about_docs_sub">"QR scannen für pulse.m1ckyb.com"</string>
+    <string name="pulse_docs_qr_note">"Mit der Handykamera scannen, um die BYD-Pulse-Anleitung, Einrichtungstipps &amp; FAQ zu öffnen."</string>
+    <string name="pulse_dash_media">"Medienanzeige im Tacho"</string>
 </resources>
