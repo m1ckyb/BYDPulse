@@ -86,6 +86,26 @@ final class Version {
         return (feed == null ? "" : feed) + "\n<link rel=\"alternate\" href=\"/releases/tag/" + tag + "\"/>";
     }
 
+    /** Extracts a 64-hex-char SHA-256 digest from a .sha256 file ("<hash>  filename" or bare hash),
+     *  or null if missing/malformed. Pure Java so unit tests can verify checksum parsing. */
+    static String parseSha256(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.isEmpty()) return null;
+        int end = 0;
+        while (end < s.length() && !Character.isWhitespace(s.charAt(end))) end++;
+        if (end != 64) return null;
+        StringBuilder out = new StringBuilder(64);
+        for (int i = 0; i < 64; i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') out.append(c);
+            else if (c >= 'a' && c <= 'f') out.append(c);
+            else if (c >= 'A' && c <= 'F') out.append((char) (c - 'A' + 'a'));
+            else return null;
+        }
+        return out.toString();
+    }
+
     /** {numbers, suffix} of "v0.9.0-exp2" = {"0.9.0", "exp2"}. */
     private static String[] split(String v) {
         v = v == null ? "" : v.trim();

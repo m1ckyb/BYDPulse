@@ -213,7 +213,7 @@ final class Updater {
             AdbLocal adb = null;
             try {
                 p.step("Downloading the update...");
-                byte[] apk = get(url, 20 << 20);
+                byte[] apk = downloadApkVerified(url, p);
                 // Stage in external files dir when available (fast shell cat), falling back to internal cache
                 // (never fails with "no storage" and still lets PackageManager inspect the APK).
                 File extDir = ctx.getExternalFilesDir(null);
@@ -225,7 +225,12 @@ final class Updater {
                 // Is it this app, and not older? (The system checks the signature itself.)
                 PackageInfo pi = ctx.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
                 PackageInfo mine = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
-                if (pi == null || !ctx.getPackageName().equals(pi.packageName)) {
+                if (pi == null) {
+                    f.delete();
+                    p.done(false, "Download was incomplete or corrupted (" + apk.length + " bytes). Nothing was changed. Please try again.");
+                    return;
+                }
+                if (!ctx.getPackageName().equals(pi.packageName)) {
                     f.delete();
                     p.done(false, "The downloaded file isn't " + BrandConfig.APP_NAME + ". Nothing was changed.");
                     return;
@@ -299,9 +304,12 @@ final class Updater {
                 Thread.currentThread().interrupt();
             } catch (Throwable t) {
                 Log.w(TAG, "update failed", t);
-                p.done(false, String.valueOf(t.getMessage()).contains("HTTP 404")
-                        ? "That version's app file isn't on GitHub yet. Try again later. Nothing was changed."
-                        : "The update didn't go through (" + t.getMessage() + "). Nothing was changed.");
+                String msg = String.valueOf(t.getMessage());
+                p.done(false, msg.contains("HTTP 404")
+                        ? "That version's app file isn't on the server yet. Try again later. Nothing was changed."
+                        : (msg.contains("incomplete download") || msg.contains("checksum mismatch"))
+                        ? "Download was incomplete or corrupted (" + msg + "). Nothing was changed. Please try again."
+                        : "The update didn't go through (" + msg + "). Nothing was changed.");
             } finally {
                 if (adb != null) adb.close();
             }
@@ -353,6 +361,49 @@ final class Updater {
         }
     }
 
+    /** Downloads the APK with up to 3 attempts, verifying Content-Length and an optional
+     *  sibling ".sha256" checksum file (when published alongside the release). */
+    private static byte[] downloadApkVerified(String url, HelperSetup.Progress p) throws Exception {
+        String expectedSha = null;
+        try {
+            String raw = new String(get(url + ".sha256", 4096), StandardCharsets.UTF_8);
+            expectedSha = Version.parseSha256(raw);
+            if (expectedSha != null) Log.i(TAG, "update: expected SHA-256 " + expectedSha.substring(0, 12) + "...");
+        } catch (Throwable t) {
+            Log.i(TAG, "update: no .sha256 sidecar (" + t.getMessage() + "), falling back to Content-Length + APK parse");
+        }
+        Exception lastErr = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            if (attempt > 1) {
+                p.step("Download interrupted — retrying (" + attempt + "/3)...");
+                Thread.sleep(1_500);
+            }
+            try {
+                byte[] apk = get(url, 20 << 20);
+                if (apk.length < 1024) {
+                    throw new java.io.IOException("incomplete download (" + apk.length + " bytes)");
+                }
+                if (expectedSha != null) {
+                    String actual = sha256(apk);
+                    if (!expectedSha.equals(actual)) {
+                        Log.w(TAG, "update: SHA-256 mismatch on attempt " + attempt + " (got " + actual + ")");
+                        throw new java.io.IOException("checksum mismatch");
+                    }
+                    Log.i(TAG, "update: SHA-256 verified (" + apk.length + " bytes)");
+                }
+                return apk;
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                lastErr = e;
+                String msg = String.valueOf(e.getMessage());
+                if (msg.contains("HTTP 404") || attempt == 3) throw e;
+                Log.w(TAG, "update download attempt " + attempt + " failed: " + msg);
+            }
+        }
+        throw lastErr != null ? lastErr : new java.io.IOException("download failed");
+    }
+
     private static byte[] get(String url, int max) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10_000);
@@ -363,6 +414,8 @@ final class Updater {
         try {
             int code = c.getResponseCode();
             if (code != 200) throw new Exception("HTTP " + code);
+            long expected = c.getContentLengthLong();
+            if (expected > max) throw new Exception("too large");
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
@@ -370,6 +423,9 @@ final class Updater {
                 while ((n = in.read(buf)) > 0) {
                     o.write(buf, 0, n);
                     if (o.size() > max) throw new Exception("too large");
+                }
+                if (expected > 0 && o.size() != expected) {
+                    throw new java.io.IOException("incomplete download (" + o.size() + " of " + expected + " bytes)");
                 }
                 return o.toByteArray();
             }

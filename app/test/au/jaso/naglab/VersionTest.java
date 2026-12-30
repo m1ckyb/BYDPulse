@@ -78,6 +78,17 @@ public class VersionTest {
         check("v0.10.18-exp10".equals(Version.newest(Version.withRelease(tenF, tag), "0.10.18-exp9", true)), "test builds still offered the newest test build");
         check(Version.withRelease(tenF, null).equals(tenF), "no latest found: feed unchanged");
 
+        // SHA-256 sidecar parsing for OTA update verification
+        String validHash = "d5064ee828a2ae1d9b62c77bc617e702e8168a6ee109fb33243c50c059454aca";
+        check(validHash.equals(Version.parseSha256(validHash + "  bydpulse.apk\n")), "parses standard sha256sum line");
+        check(validHash.equals(Version.parseSha256(validHash.toUpperCase() + " *bydpulse.apk")), "parses uppercase binary sha256sum line");
+        check(validHash.equals(Version.parseSha256("  " + validHash + "\r\n")), "parses bare sha256 hash");
+        check(Version.parseSha256(null) == null && Version.parseSha256("") == null, "rejects null/empty sha256");
+        check(Version.parseSha256(validHash.substring(0, 63)) == null, "rejects short sha256");
+        check(Version.parseSha256(validHash + "0") == null, "rejects 65-char sha256");
+        check(Version.parseSha256(validHash.substring(0, 63) + "g") == null, "rejects non-hex sha256");
+        check(Version.parseSha256("<html>404 Not Found</html>") == null, "rejects html error page");
+
         if (fails > 0) {
             System.out.println(fails + " FAILED");
             System.exit(1);
