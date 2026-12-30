@@ -67,6 +67,8 @@ final class MediaWidgetHelper {
     private static volatile String cpAlbum = "";
     private static volatile Bitmap cpArt;
     private static volatile long cpDurationMs, cpElapsedMs;
+    private static volatile String cpDiag = "not bound yet";
+    private static volatile int cpNpCount;
     private static final String BYD_MEDIA_PKG = "com.byd.localmusic";
     private static final String BYD_PROTO_ACTION = "action.com.byd.music.protocol.ProtocolService";
     private static final String BYD_PROTO_DESC = "com.byd.music.protocol.IProtocolAidlInterface";
@@ -190,23 +192,59 @@ final class MediaWidgetHelper {
         bindCarPlay(ctx.getApplicationContext());
     }
 
+    /** Privacy-safe one-line CarPlay Now Playing bridge diagnostic for Car Report. */
+    static String carPlayDiag() {
+        int st = -1;
+        Object mgr = cpManager;
+        if (mgr != null) {
+            try {
+                Object r = mgr.getClass().getMethod("getCarPlaySessionStatus").invoke(mgr);
+                if (r instanceof Integer) st = (Integer) r;
+            } catch (Throwable ignored) {
+            }
+        }
+        return cpDiag + ", status=" + st + ", conn=" + cpConnected + ", play=" + cpPlaying
+                + ", np=" + cpNpCount + ", art=" + (cpArt != null ? "yes" : "no");
+    }
+
     /** Bind to DiLink 5's ICarPlayAppManager via ts-platform-library ServiceProvider (reflection,
-     *  zero compile-time dependency; safe no-op on emulators / non-CarPlay firmware). */
+     *  loads /system/framework/ts-platform-library.jar + ts-carplay-adapter.jar via PathClassLoader
+     *  when not already on the app classloader; safe no-op on emulators / non-CarPlay firmware). */
     private static void bindCarPlay(final Context app) {
         if (cpInitAttempted) return;
         cpInitAttempted = true;
         try {
-            Class<?> spCls = Class.forName("com.ts.car.core.ServiceProvider");
-            Class<?> mgrCls = Class.forName("ts.car.service.carplay.ICarPlayAppManager");
+            ClassLoader cl = app.getClassLoader();
+            String loaderTag = "default";
+            Class<?> spCls = null;
+            try {
+                spCls = cl.loadClass("com.ts.car.core.ServiceProvider");
+            } catch (ClassNotFoundException ignored) {
+                java.io.File f1 = new java.io.File("/system/framework/ts-platform-library.jar");
+                java.io.File f2 = new java.io.File("/system/framework/ts-carplay-adapter.jar");
+                if (f1.exists() && f2.exists()) {
+                    cl = new dalvik.system.PathClassLoader(
+                            f1.getAbsolutePath() + ":" + f2.getAbsolutePath(), app.getClassLoader());
+                    spCls = cl.loadClass("com.ts.car.core.ServiceProvider");
+                    loaderTag = "PathClassLoader";
+                }
+            }
+            if (spCls == null) {
+                cpDiag = "no ts-platform-library.jar";
+                Log.w(DmsClient.TAG, "media: CarPlay bind skipped (" + cpDiag + ")");
+                return;
+            }
+            Class<?> mgrCls = cl.loadClass("ts.car.service.carplay.ICarPlayAppManager");
             final Object mgr = spCls.getMethod("get", Class.class, Context.class).invoke(null, mgrCls, app);
             if (mgr == null) {
-                Log.w(DmsClient.TAG, "media: CarPlay ServiceProvider.get returned null");
+                cpDiag = "ServiceProvider.get=null (" + loaderTag + ")";
+                Log.w(DmsClient.TAG, "media: CarPlay " + cpDiag);
                 return;
             }
             cpManager = mgr;
-            final Class<?> npCls = Class.forName("ts.car.service.carplay.INowPlayingListener");
+            final Class<?> npCls = cl.loadClass("ts.car.service.carplay.INowPlayingListener");
             final Object npProxy = java.lang.reflect.Proxy.newProxyInstance(
-                    npCls.getClassLoader(), new Class<?>[]{npCls}, (proxy, method, args) -> {
+                    cl, new Class<?>[]{npCls}, (proxy, method, args) -> {
                         String mn = method.getName();
                         if (("onNowPlayingInfoChanged".equals(mn) || "onArtworkUpdate".equals(mn))
                                 && args != null && args.length > 0 && args[0] != null) {
@@ -215,9 +253,9 @@ final class MediaWidgetHelper {
                         return null;
                     });
             final java.lang.reflect.Method regNp = mgrCls.getMethod("registerNowPlayingListener", npCls);
-            Class<?> connCls = Class.forName("ts.car.service.IServiceConnectionListener");
+            Class<?> connCls = cl.loadClass("ts.car.service.IServiceConnectionListener");
             Object connProxy = java.lang.reflect.Proxy.newProxyInstance(
-                    connCls.getClassLoader(), new Class<?>[]{connCls}, (proxy, method, args) -> {
+                    cl, new Class<?>[]{connCls}, (proxy, method, args) -> {
                         String mn = method.getName();
                         if ("onServiceConnected".equals(mn)) {
                             try {
@@ -237,14 +275,35 @@ final class MediaWidgetHelper {
                 regNp.invoke(mgr, npProxy);
             } catch (Throwable ignored) {
             }
-            Log.w(DmsClient.TAG, "media: bound to CarPlay ICarPlayAppManager");
+            cpDiag = "bound (" + loaderTag + ")";
+            Log.w(DmsClient.TAG, "media: bound to CarPlay ICarPlayAppManager via " + loaderTag);
         } catch (Throwable t) {
-            Log.w(DmsClient.TAG, "media: CarPlay bind unavailable: " + t.getMessage());
+            cpDiag = "err: " + t.getClass().getSimpleName() + ": " + t.getMessage();
+            Log.w(DmsClient.TAG, "media: CarPlay bind unavailable: " + cpDiag);
         }
     }
 
     private static void onCarPlayNowPlaying(Object info) {
         try {
+            cpNpCount++;
+            if (info instanceof byte[]) {
+                byte[] b = (byte[]) info;
+                if (b.length > 0) {
+                    Bitmap bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
+                    if (bmp != null) cpArt = bmp;
+                }
+                cpConnected = true;
+                return;
+            }
+            if (info instanceof String) {
+                String path = ((String) info).trim();
+                if (!path.isEmpty()) {
+                    Bitmap bmp = BitmapFactory.decodeFile(path);
+                    if (bmp != null) cpArt = bmp;
+                }
+                cpConnected = true;
+                return;
+            }
             String title = reflectStrField(info, "mMediaItemTitle");
             String artist = reflectStrField(info, "mMediaItemArtist");
             String album = reflectStrField(info, "mAlbumTitle");
@@ -637,13 +696,15 @@ final class MediaWidgetHelper {
         if (aaSrc != null && aaSrc.info.playing) ordered.add(aaSrc);
         // 4. Paused native apps that have real track metadata
         ordered.addAll(pausedWithMeta);
-        // 5. Connected/paused CarPlay or Android Auto
+        // 5. Connected/paused CarPlay or connected/paused Android Auto
         if (cpSrc != null && !cpSrc.info.playing) ordered.add(cpSrc);
-        if (aaSrc != null && !aaSrc.info.playing) ordered.add(aaSrc);
-        // 6. Idle BYD Radio (lets user switch to FM/AM/DAB from the switcher)
+        if (aaSrc != null && !aaSrc.info.playing && aaSrc.info.hasSession) ordered.add(aaSrc);
+        // 6. Idle BYD Radio / BYD Media (ranks above disconnected AA so BYD Media stays selected)
         if (radioSrc != null && !radioSrc.info.playing) ordered.add(radioSrc);
         // 7. Any remaining idle native sessions
         ordered.addAll(pausedOther);
+        // 8. Disconnected Android Auto placeholder last so it never overrides active/paused media
+        if (aaSrc != null && !aaSrc.info.playing && !aaSrc.info.hasSession) ordered.add(aaSrc);
         return ordered;
     }
 

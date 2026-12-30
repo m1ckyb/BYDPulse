@@ -339,6 +339,7 @@ final class ProjectionClient {
                     .append(" (active=").append(cpCodes.get("getActivedWirelessDevice"))
                     .append(", conn=").append(cpCodes.get("connectCarPlay"))
                     .append(", disc=").append(cpCodes.get("disconnectCarPlay")).append(")\n");
+            sb.append("  CarPlay Now Playing: ").append(MediaWidgetHelper.carPlayDiag()).append('\n');
         } catch (Throwable t) {
             sb.append("  CarPlay service: not installed\n");
         }

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="238"
-    android:versionName="2026.12.12-exp11">
+    android:versionCode="241"
+    android:versionName="2026.12.12-exp14">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -49,6 +49,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/NagTheme"
         android:allowBackup="false">
+        <uses-library android:name="ts-platform-library" android:required="false" />
+        <uses-library android:name="ts-carplay-adapter" android:required="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
