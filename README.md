@@ -7,6 +7,14 @@
 > [!WARNING]
 > **Vehicle Compatibility — User Beware**: BYD Pulse has **only been tested on an Australian 2025 BYD Sealion 7** (DiLink 5, Android 11). It should work on other Sealion 7 models and regions, though minor differences may exist. **For any other BYD model, use at your own risk** — some controls or telemetry may not match or respond as expected. If you try it on another car, please attach an **About → Car Report** to an issue!
 
+> [!CAUTION]
+> **Deprecation Notice — February 2027**: Starting with the **first release in February 2027**, **all stock-launcher overlays inherited from Nag Killer** (floating Quick Button, Floating Driver Button, Mini Window, and stock-launcher overlay widgets) will be **removed**, and no new stock-launcher overlays will be added.
+
+> [!NOTE]
+> **Design Philosophy — No Extra Beeps, Bongs or "Nudges"** (re: [byd-nag-killer#109](https://github.com/jasoisjaso/byd-nag-killer/issues/109)): Nag Killer was created to **stop unnecessary distractions and cabin noise** in the car — not to re-introduce new ones. BYD Pulse will **not** add extra chimes, beeps, bongs, or "car ahead is moving" audio nudges to replace the alerts it silences.
+>
+> **Full Documentation & Feature Guide**: [https://pulse.m1ckyb.com](https://pulse.m1ckyb.com)
+
 ### What it does
 BYD's stock homescreen leaves a lot to be desired — too many taps to reach everyday controls, wasted screen space, and almost no live driving data at a glance. **BYD Pulse** replaces it with a single, clean, high-contrast dark cockpit screen that puts the things you actually use front and centre:
 - **Glanceable live car status**: Battery SoC %, live charging kW/ETA, BYD dash range alongside your **real-world range** calculated from your own trips, live power/regen meter, 4-wheel tyre pressures (TPMS), cabin/outside temps, and live PM2.5 air quality.
