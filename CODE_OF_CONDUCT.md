@@ -1,7 +1,8 @@
 # Code of conduct
 
-Nag Killer is a small project run by one car owner in his spare time, with help from other
-owners. Keep it that way: friendly and useful.
+BYD Pulse is a small project run by one car owner in his spare time, built on top of
+[Nag Killer](https://github.com/jasoisjaso/byd-nag-killer) with help from other BYD owners. Keep it
+that way: friendly and useful.
 
 ## Expected
 
@@ -24,7 +25,7 @@ owners. Keep it that way: friendly and useful.
 ## If something goes wrong
 
 Use GitHub's **Report content** option on the comment, or open a
-[private security advisory](https://github.com/jasoisjaso/byd-nag-killer/security/advisories/new)
+[private security advisory](https://github.com/m1ckyb/BYDPulse/security/advisories/new)
 if you'd rather not post in public. Only the maintainer sees it.
 
 The maintainer may edit or delete comments, lock threads, or block people who don't follow this.

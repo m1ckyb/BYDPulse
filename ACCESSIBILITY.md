@@ -1,28 +1,29 @@
 # Accessibility
 
-Nag Killer is used on a car screen, often with a quick glance, so it's built to be easy to read
+BYD Pulse is used on a car screen, often with a quick glance, so it's built to be easy to read
 and hit without looking for long.
 
 ## What it does now
 
-* Big touch targets: rows, switches and the quick button are sized for a finger in a car, not a
-  phone.
-* Dark background with high-contrast text, readable in daylight and at night.
+* Big touch targets: launcher tiles, rows, switches and Favourite Contacts quick-call buttons are
+  sized for a finger in a car, not a phone.
+* High-contrast Dark, Clean Daylight (Light), and Auto (BYD Day/Night) themes, readable in bright
+  sunlight and at night.
+* Automatic LHD & RHD mirroring (plus manual Driver Side and Swap Launcher Columns toggles) so
+  everyday controls stay closest to the driver.
 * Works with the screen in landscape or portrait.
-* Things you'd need while driving are one tap (the quick button). Everything else is meant for
-  when you're parked.
+* Things you'd need while driving are one tap. Everything that moves hardware is gated to Park.
 * Status is shown in words ("Back on", "Can't read"), not only by colour.
 
 ## Known gaps
 
-* English, Polish and German so far. The Polish and German are new and may read oddly in places;
+* 8 languages supported so far (`EN`, `DE`, `ES`, `FR`, `IT`, `MS`, `PL`, `TH`); some secondary
+  settings screens are still being translated and
   [other languages and fixes are welcome](CONTRIBUTING.md#translations).
 * Not tested with TalkBack or other screen readers. The car's own system doesn't ship one.
-* The install needs a computer and a few terminal or double-click steps, which can be hard going.
-  The [install video](https://www.youtube.com/watch?v=ABNEyFDvFFk) walks through it.
 
 ## Tell us
 
 If something is hard to read, reach or understand, open an
-[issue](https://github.com/jasoisjaso/byd-nag-killer/issues/new) and say what got in the way. It
+[issue](https://github.com/m1ckyb/BYDPulse/issues/new) and say what got in the way. It
 gets the accessibility label and is treated like a bug.

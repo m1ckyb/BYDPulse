@@ -5,15 +5,16 @@ does, so you don't need to write code to be useful.
 
 ## Without code
 
-* **Bugs:** open a [bug report](https://github.com/jasoisjaso/byd-nag-killer/issues/new?template=bug.yml).
-  The car report (About > Car report) answers most questions before they're asked.
-* **Another car or country:** install it, make a car report and post it with a
-  [car report issue](https://github.com/jasoisjaso/byd-nag-killer/issues/new?template=car.yml),
-  even if everything works. That's how the Compatibility table gets filled in.
-* **Ideas:** open a [feature request](https://github.com/jasoisjaso/byd-nag-killer/issues/new?template=feature.yml).
+* **Bugs:** open a [bug report](https://github.com/m1ckyb/BYDPulse/issues/new?template=bug.yml).
+  The car report (Pulse Hub → About → Car report → Send to BYD Pulse) answers most questions before
+  they're asked.
+* **Another car or country:** install it, send a car report and post the 6-character code with a
+  [car report issue](https://github.com/m1ckyb/BYDPulse/issues/new?template=car.yml),
+  even if everything works. That's how compatibility across LHD/RHD models gets verified.
+* **Ideas:** open a [feature request](https://github.com/m1ckyb/BYDPulse/issues/new?template=feature.yml).
   Say what annoys you about the car, not only the fix you have in mind.
 * **A wrong word in your language:** open a
-  [translation fix](https://github.com/jasoisjaso/byd-nag-killer/issues/new?template=translation.yml).
+  [translation fix](https://github.com/m1ckyb/BYDPulse/issues/new?template=translation.yml).
   Say where it is, what it says and what it should say. That's all.
 
 Search the issues first. If yours is already there, add your car and software version to it
@@ -34,7 +35,7 @@ text, and GitHub turns it into a pull request for you.
 * **A new language:** copy the English file into `app/res/values-xx/strings.xml` (xx = the
   language's two-letter code), change `lang_code` and `lang_name` at the top, and translate as
   much as you like. Not comfortable with GitHub? Attach the file to a
-  [translation fix](https://github.com/jasoisjaso/byd-nag-killer/issues/new?template=translation.yml) instead.
+  [translation fix](https://github.com/m1ckyb/BYDPulse/issues/new?template=translation.yml) instead.
 
 A new language goes into the next release as it is, and gets better as owners fix what they spot.
 If you speak a language that's already in, reading through it and sending fixes is one of the most
@@ -68,8 +69,11 @@ Before a pull request:
 These aren't negotiable, because a mistake here happens in a moving car:
 
 * Read back every write. The car doesn't say whether it took a change.
-* Anything that moves the car's hardware (seats, mirrors, drive mode) only in Park.
+* Anything that moves the car's hardware (seats, windows, tailgate Open/Close, mirrors, drive mode)
+  only in Park (Tailgate Stop always works).
 * Safety systems are never switched off unless the driver turned that on and confirmed it.
+* No extra cabin beeps, bongs, chimes, or "nudges" — BYD Pulse exists to reduce distractions, not
+  re-introduce them.
 * Look up command numbers by name through `Codes` / `DexConsts`. BYD moves them between
   firmware versions.
 * No resets, coding, ECU or firmware writes, clearing fault codes, or anything needing root.
