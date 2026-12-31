@@ -32,6 +32,8 @@ final class PulseExtensions {
         View view();
         default boolean isLive() { return false; }
         default void selectSubTab(int idx) {}
+        default void selectControlsTab(int idx) {}
+        default int activeControlsTab() { return 0; }
         default void onEnter() {}
         default void onRender() {}
     }
@@ -99,25 +101,28 @@ final class PulseExtensions {
             }
             pg.addView(subBar, new LinearLayout.LayoutParams(-1, -2));
 
-            // ---- Card 3: Live Vehicle Telemetry ----
+            // ---- Card 3: Live Vehicle Telemetry (2-column: Tyre Pressures + Vehicle Status side-by-side) ----
             LinearLayout tele = a.card();
-            tele.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            tele.addView(a.text(Words.t("pulse_sys_live_tele"), 21, MainActivity.TEXT, true));
-            TextView tpLbl = a.eyebrow("TYRE PRESSURES");
-            tpLbl.setPadding(0, a.dp(12), 0, a.dp(6));
-            tele.addView(tpLbl);
+            tele.setPadding(a.dp(20), a.dp(14), a.dp(20), a.dp(14));
+            tele.addView(a.text(Words.t("pulse_sys_live_tele"), 20, MainActivity.TEXT, true));
 
-            flVal = a.text("—", 17, MainActivity.TEXT, true);
-            frVal = a.text("—", 17, MainActivity.TEXT, true);
-            rlVal = a.text("—", 17, MainActivity.TEXT, true);
-            rrVal = a.text("—", 17, MainActivity.TEXT, true);
+            flVal = a.text("—", 16, MainActivity.TEXT, true);
+            frVal = a.text("—", 16, MainActivity.TEXT, true);
+            rlVal = a.text("—", 16, MainActivity.TEXT, true);
+            rrVal = a.text("—", 16, MainActivity.TEXT, true);
+
+            LinearLayout tpCol = new LinearLayout(a);
+            tpCol.setOrientation(LinearLayout.VERTICAL);
+            TextView tpLbl = a.eyebrow("TYRE PRESSURES");
+            tpLbl.setPadding(0, a.dp(8), 0, a.dp(6));
+            tpCol.addView(tpLbl);
 
             LinearLayout tpTop = new LinearLayout(a);
             tpTop.addView(metricTile("FRONT LEFT", flVal), new LinearLayout.LayoutParams(0, -2, 1f));
             LinearLayout.LayoutParams trp = new LinearLayout.LayoutParams(0, -2, 1f);
             trp.leftMargin = a.dp(8);
             tpTop.addView(metricTile("FRONT RIGHT", frVal), trp);
-            tele.addView(tpTop, new LinearLayout.LayoutParams(-1, -2));
+            tpCol.addView(tpTop, new LinearLayout.LayoutParams(-1, -2));
 
             LinearLayout tpBot = new LinearLayout(a);
             tpBot.addView(metricTile("REAR LEFT", rlVal), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -126,17 +131,19 @@ final class PulseExtensions {
             tpBot.addView(metricTile("REAR RIGHT", rrVal), brp);
             LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(-1, -2);
             tbp.topMargin = a.dp(8);
-            tele.addView(tpBot, tbp);
+            tpCol.addView(tpBot, tbp);
 
+            modeVal = a.text("—", 15, BrandConfig.ACCENT, true);
+            regenVal = a.text("—", 15, BrandConfig.ACCENT, true);
+            shadeVal = a.text("—", 15, MainActivity.TEXT, true);
+            v12Val = a.text("—", 15, BrandConfig.GREEN, true);
+            tempVal = a.text("—", 15, MainActivity.TEXT, true);
+
+            LinearLayout stCol = new LinearLayout(a);
+            stCol.setOrientation(LinearLayout.VERTICAL);
             TextView stLbl = a.eyebrow("VEHICLE STATUS");
-            stLbl.setPadding(0, a.dp(14), 0, a.dp(6));
-            tele.addView(stLbl);
-
-            modeVal = a.text("—", 16, BrandConfig.ACCENT, true);
-            regenVal = a.text("—", 16, BrandConfig.ACCENT, true);
-            shadeVal = a.text("—", 16, MainActivity.TEXT, true);
-            v12Val = a.text("—", 16, BrandConfig.GREEN, true);
-            tempVal = a.text("—", 16, MainActivity.TEXT, true);
+            stLbl.setPadding(0, a.dp(8), 0, a.dp(6));
+            stCol.addView(stLbl);
 
             LinearLayout sRow1 = new LinearLayout(a);
             sRow1.addView(metricTile("DRIVE MODE", modeVal), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -146,7 +153,7 @@ final class PulseExtensions {
             LinearLayout.LayoutParams sp3 = new LinearLayout.LayoutParams(0, -2, 1f);
             sp3.leftMargin = a.dp(8);
             sRow1.addView(metricTile("SUNSHADE", shadeVal), sp3);
-            tele.addView(sRow1, new LinearLayout.LayoutParams(-1, -2));
+            stCol.addView(sRow1, new LinearLayout.LayoutParams(-1, -2));
 
             LinearLayout sRow2 = new LinearLayout(a);
             sRow2.addView(metricTile("12V BATTERY", v12Val), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -155,10 +162,25 @@ final class PulseExtensions {
             sRow2.addView(metricTile("OUTSIDE / CABIN SET", tempVal), sp4);
             LinearLayout.LayoutParams sr2p = new LinearLayout.LayoutParams(-1, -2);
             sr2p.topMargin = a.dp(8);
-            tele.addView(sRow2, sr2p);
+            stCol.addView(sRow2, sr2p);
+
+            LinearLayout teleCols = new LinearLayout(a);
+            teleCols.setOrientation(a.portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            if (a.portrait) {
+                teleCols.addView(tpCol, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams stP = new LinearLayout.LayoutParams(-1, -2);
+                stP.topMargin = a.dp(10);
+                teleCols.addView(stCol, stP);
+            } else {
+                teleCols.addView(tpCol, new LinearLayout.LayoutParams(0, -2, 1f));
+                LinearLayout.LayoutParams stP = new LinearLayout.LayoutParams(0, -2, 1.35f);
+                stP.leftMargin = a.dp(14);
+                teleCols.addView(stCol, stP);
+            }
+            tele.addView(teleCols, new LinearLayout.LayoutParams(-1, -2));
 
             TextView rrLbl = a.eyebrow("REAL-WORLD RANGE (FROM YOUR TRIPS)");
-            rrLbl.setPadding(0, a.dp(14), 0, a.dp(6));
+            rrLbl.setPadding(0, a.dp(12), 0, a.dp(6));
             tele.addView(rrLbl);
 
             realRangeVal = a.text("—", 15, BrandConfig.ACCENT, true);
@@ -246,16 +268,15 @@ final class PulseExtensions {
             LinearLayout adbCard = collapsibleCard("ADB Rescue",
                     "Restores standard & BYD wireless ADB after reboots (BYD-ADB-Unlock, MIT).", adbContent);
 
-            // ---- Card 5: Custom Home Launcher ----
+            // ---- Card 5: General Settings — 2-column Nags-style layout (fits without scrolling) ----
             LinearLayout lnCard = a.card();
-            lnCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            lnCard.setPadding(a.dp(18), a.dp(14), a.dp(18), a.dp(14));
             LinearLayout lnHead = new LinearLayout(a);
             lnHead.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout lnTitles = new LinearLayout(a);
             lnTitles.setOrientation(LinearLayout.VERTICAL);
-            lnTitles.addView(a.text(Words.t("pulse_sys_launcher"), 21, MainActivity.TEXT, true));
-            lnTitles.addView(a.text(Words.t("pulse_sys_launcher_sub"),
-                    14, MainActivity.SUB, false));
+            lnTitles.addView(a.text(Words.t("pulse_sys_launcher"), 18, MainActivity.TEXT, true));
+            lnTitles.addView(a.text(Words.t("pulse_sys_launcher_sub"), 12, MainActivity.SUB, false));
             lnHead.addView(lnTitles, new LinearLayout.LayoutParams(0, -2, 1f));
             homeKeepToggle = new Toggle(a);
             homeKeepToggle.setLabel("Keep as Default Home on reboot");
@@ -270,11 +291,12 @@ final class PulseExtensions {
                     toast("Auto-restore Default Home disabled");
                 }
             });
-            lnHead.addView(homeKeepToggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
+            lnHead.addView(homeKeepToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
             lnCard.addView(lnHead, new LinearLayout.LayoutParams(-1, -2));
+
             LinearLayout lnRow = new LinearLayout(a);
             LinearLayout.LayoutParams lrp = new LinearLayout.LayoutParams(-1, -2);
-            lrp.topMargin = a.dp(12);
+            lrp.topMargin = a.dp(10);
             addActionBtn(lnRow, Words.t("pulse_sys_open_home"), BrandConfig.ACCENT, BrandConfig.BG, () -> {
                 a.startActivity(new android.content.Intent(a, LauncherActivity.class));
             }, false);
@@ -283,16 +305,76 @@ final class PulseExtensions {
             }, true);
             lnCard.addView(lnRow, lrp);
 
-            // Classic UI (Nag Killer layout) toggle — Cockpit Hub is the default UI
+            // 24-Hour Time toggle
+            LinearLayout timeRow = new LinearLayout(a);
+            timeRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+            tlp.topMargin = a.dp(12);
+            LinearLayout timeTxt = new LinearLayout(a);
+            timeTxt.setOrientation(LinearLayout.VERTICAL);
+            timeTxt.addView(a.text(Words.t("pulse_sys_time24"), 15, MainActivity.TEXT, true));
+            timeTxt.addView(a.text(Words.t("pulse_sys_time24_sub"), 12, MainActivity.SUB, false));
+            timeRow.addView(timeTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle time24Toggle = new Toggle(a);
+            time24Toggle.setLabel("24-Hour Time");
+            time24Toggle.setOn(NagService.isTime24h(a), false);
+            time24Toggle.setOnChange(on -> {
+                NagService.setTime24h(a, on);
+                toast(on ? "24-hour time ON" : "12-hour time ON");
+            });
+            timeRow.addView(time24Toggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
+            lnCard.addView(timeRow, tlp);
+
+            // Swap Launcher Columns toggle (explicit dp size fixes invisible/gap bug!)
+            LinearLayout swRow = new LinearLayout(a);
+            swRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(-1, -2);
+            swlp.topMargin = a.dp(10);
+            LinearLayout swTxt = new LinearLayout(a);
+            swTxt.setOrientation(LinearLayout.VERTICAL);
+            swTxt.addView(a.text(Words.t("pulse_sys_swap_sides"), 15, MainActivity.TEXT, true));
+            swTxt.addView(a.text(Words.t("pulse_sys_swap_sides_sub"), 12, MainActivity.SUB, false));
+            swRow.addView(swTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle swapSidesToggle = new Toggle(a);
+            swapSidesToggle.setLabel(Words.t("pulse_sys_swap_sides"));
+            swapSidesToggle.setOn(NagService.launcherSwapSides(a), false);
+            swapSidesToggle.setOnChange(on -> {
+                NagService.setLauncherSwapSides(a, on);
+                toast(Words.t("pulse_sys_swap_sides") + " → " + (on ? "ON" : "OFF"));
+            });
+            swRow.addView(swapSidesToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
+            lnCard.addView(swRow, swlp);
+
+            // Stock Home Shortcut Button toggle
+            LinearLayout shRow = new LinearLayout(a);
+            shRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams shlp = new LinearLayout.LayoutParams(-1, -2);
+            shlp.topMargin = a.dp(10);
+            LinearLayout shTxt = new LinearLayout(a);
+            shTxt.setOrientation(LinearLayout.VERTICAL);
+            shTxt.addView(a.text(Words.t("pulse_sys_stock_home_btn"), 15, MainActivity.TEXT, true));
+            shTxt.addView(a.text(Words.t("pulse_sys_stock_home_btn_sub"), 12, MainActivity.SUB, false));
+            shRow.addView(shTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle stockHomeBtnToggle = new Toggle(a);
+            stockHomeBtnToggle.setLabel(Words.t("pulse_sys_stock_home_btn"));
+            stockHomeBtnToggle.setOn(PulseHomeButton.isEnabled(a), false);
+            stockHomeBtnToggle.setOnChange(on -> {
+                PulseHomeButton.setEnabled(a, on);
+                NagService.syncPulseHomeButton(a);
+                toast(Words.t("pulse_sys_stock_home_btn") + " → " + (on ? "ON" : "OFF"));
+            });
+            shRow.addView(stockHomeBtnToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
+            lnCard.addView(shRow, shlp);
+
+            // Classic UI (Nag Killer layout) toggle — retiring Feb 2027
             LinearLayout betaRow = new LinearLayout(a);
             betaRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-            blp.topMargin = a.dp(14);
+            blp.topMargin = a.dp(10);
             LinearLayout betaTxt = new LinearLayout(a);
             betaTxt.setOrientation(LinearLayout.VERTICAL);
-            betaTxt.addView(a.text(Words.t("pulse_sys_classic_ui"), 16, MainActivity.TEXT, true));
-            betaTxt.addView(a.text(Words.t("pulse_sys_classic_ui_sub"),
-                    13, MainActivity.SUB, false));
+            betaTxt.addView(a.text(Words.t("pulse_sys_classic_ui"), 15, MainActivity.TEXT, true));
+            betaTxt.addView(a.text(Words.t("pulse_sys_classic_ui_sub"), 12, MainActivity.SUB, false));
             betaRow.addView(betaTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             Toggle classicUiToggle = new Toggle(a);
             classicUiToggle.setLabel("Use Classic UI (Nag Killer layout — retiring Feb 2027)");
@@ -302,108 +384,46 @@ final class PulseExtensions {
                 toast(useClassic ? "Switching to Classic UI (Nag Killer layout)…" : "Switching to Cockpit Hub UI…");
                 a.recreate();
             });
-            betaRow.addView(classicUiToggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
+            betaRow.addView(classicUiToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
             lnCard.addView(betaRow, blp);
 
-            // 24-Hour Time toggle (default ON) for Launcher clock & Trips list
-            LinearLayout timeRow = new LinearLayout(a);
-            timeRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
-            tlp.topMargin = a.dp(14);
-            LinearLayout timeTxt = new LinearLayout(a);
-            timeTxt.setOrientation(LinearLayout.VERTICAL);
-            timeTxt.addView(a.text(Words.t("pulse_sys_time24"), 16, MainActivity.TEXT, true));
-            timeTxt.addView(a.text(Words.t("pulse_sys_time24_sub"), 13, MainActivity.SUB, false));
-            timeRow.addView(timeTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            Toggle time24Toggle = new Toggle(a);
-            time24Toggle.setLabel("24-Hour Time");
-            time24Toggle.setOn(NagService.isTime24h(a), false);
-            time24Toggle.setOnChange(on -> {
-                NagService.setTime24h(a, on);
-                toast(on ? "24-hour time ON" : "12-hour time ON");
-            });
-            timeRow.addView(time24Toggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
-            lnCard.addView(timeRow, tlp);
+            // Right column Card: Preferences (dropdown selectors so restarting options never trigger accidentally)
+            LinearLayout prefCard = a.card();
+            prefCard.setPadding(a.dp(18), a.dp(14), a.dp(18), a.dp(14));
+            prefCard.addView(a.text("Display & Preferences", 18, MainActivity.TEXT, true));
 
-            // App Theme (Dark / Light / Auto Car Day-Night)
+            // App Theme dropdown
             LinearLayout thRow = new LinearLayout(a);
             thRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams thlp = new LinearLayout.LayoutParams(-1, -2);
-            thlp.topMargin = a.dp(12);
+            thlp.topMargin = a.dp(10);
             LinearLayout thTxt = new LinearLayout(a);
             thTxt.setOrientation(LinearLayout.VERTICAL);
-            thTxt.addView(a.text(Words.t("pulse_sys_theme"), 16, MainActivity.TEXT, true));
-            thTxt.addView(a.text(Words.t("pulse_sys_theme_sub"), 13, MainActivity.SUB, false));
+            thTxt.addView(a.text(Words.t("pulse_sys_theme"), 15, MainActivity.TEXT, true));
+            thTxt.addView(a.text(Words.t("pulse_sys_theme_sub"), 12, MainActivity.SUB, false));
             thRow.addView(thTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            final TextView thBtn = a.text(PulseFeatures.THEME_WORDS[NagService.themeMode(a)], 14, BrandConfig.ACCENT, true);
-            thBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
-            thBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
-            thBtn.setClickable(true);
-            thBtn.setOnClickListener(v -> {
-                int next = (NagService.themeMode(a) + 1) % PulseFeatures.THEME_WORDS.length;
-                NagService.setThemeMode(a, next);
-                MainActivity.applyTheme(a);
-                toast("Theme → " + PulseFeatures.THEME_WORDS[next]);
-                a.recreate();
-            });
+            final TextView thBtn = dropdownBtn(PulseFeatures.THEME_WORDS[NagService.themeMode(a)]);
+            thBtn.setOnClickListener(v -> showDropdownPicker(Words.t("pulse_sys_theme"),
+                    PulseFeatures.THEME_WORDS, NagService.themeMode(a), which -> {
+                        if (which == NagService.themeMode(a)) return;
+                        NagService.setThemeMode(a, which);
+                        MainActivity.applyTheme(a);
+                        thBtn.setText(PulseFeatures.THEME_WORDS[which] + "  \u25BE");
+                        toast("Theme → " + PulseFeatures.THEME_WORDS[which]);
+                        a.recreate();
+                    }));
             thRow.addView(thBtn, new LinearLayout.LayoutParams(-2, -2));
-            lnCard.addView(thRow, thlp);
+            prefCard.addView(thRow, thlp);
 
-            // Dynamic Launcher Accent (Default / Driver / Pace)
-            LinearLayout accRow = new LinearLayout(a);
-            accRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
-            alp.topMargin = a.dp(12);
-            LinearLayout accTxt = new LinearLayout(a);
-            accTxt.setOrientation(LinearLayout.VERTICAL);
-            accTxt.addView(a.text(Words.t("pulse_sys_accent"), 16, MainActivity.TEXT, true));
-            accTxt.addView(a.text(Words.t("pulse_sys_accent_sub"), 13, MainActivity.SUB, false));
-            accRow.addView(accTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            final TextView accBtn = a.text(PulseFeatures.ACCENT_WORDS[NagService.launcherAccentMode(a)], 14, BrandConfig.ACCENT, true);
-            accBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
-            accBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
-            accBtn.setClickable(true);
-            accBtn.setOnClickListener(v -> {
-                int next = (NagService.launcherAccentMode(a) + 1) % PulseFeatures.ACCENT_WORDS.length;
-                NagService.setLauncherAccentMode(a, next);
-                accBtn.setText(PulseFeatures.ACCENT_WORDS[next]);
-                toast("Launcher Accent → " + PulseFeatures.ACCENT_WORDS[next]);
-            });
-            accRow.addView(accBtn, new LinearLayout.LayoutParams(-2, -2));
-            lnCard.addView(accRow, alp);
-
-            // Tyre Pressure Unit (Auto / PSI / BAR / kPa)
-            LinearLayout tpRow = new LinearLayout(a);
-            tpRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams tplp = new LinearLayout.LayoutParams(-1, -2);
-            tplp.topMargin = a.dp(12);
-            LinearLayout tpTxt = new LinearLayout(a);
-            tpTxt.setOrientation(LinearLayout.VERTICAL);
-            tpTxt.addView(a.text(Words.t("pulse_sys_tyre_unit"), 16, MainActivity.TEXT, true));
-            tpTxt.addView(a.text(Words.t("pulse_sys_tyre_unit_sub"), 13, MainActivity.SUB, false));
-            tpRow.addView(tpTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            final TextView tpBtn = a.text(PulseFeatures.TYRE_UNIT_WORDS[NagService.tyreUnitPref(a)], 14, BrandConfig.ACCENT, true);
-            tpBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
-            tpBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
-            tpBtn.setClickable(true);
-            tpBtn.setOnClickListener(v -> {
-                int next = (NagService.tyreUnitPref(a) + 1) % PulseFeatures.TYRE_UNIT_WORDS.length;
-                NagService.setTyreUnitPref(a, next);
-                tpBtn.setText(PulseFeatures.TYRE_UNIT_WORDS[next]);
-                toast("Tyre Pressure Unit → " + PulseFeatures.TYRE_UNIT_WORDS[next]);
-            });
-            tpRow.addView(tpBtn, new LinearLayout.LayoutParams(-2, -2));
-            lnCard.addView(tpRow, tplp);
-
-            // Driver Side (Auto / Left LHD / Right RHD) — shared with Live Dash
+            // Driver Side (Auto / Left LHD / Right RHD) dropdown
             LinearLayout dsRow = new LinearLayout(a);
             dsRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams dslp = new LinearLayout.LayoutParams(-1, -2);
-            dslp.topMargin = a.dp(12);
+            dslp.topMargin = a.dp(10);
             LinearLayout dsTxt = new LinearLayout(a);
             dsTxt.setOrientation(LinearLayout.VERTICAL);
-            dsTxt.addView(a.text(Words.t("pulse_sys_driver_side"), 16, MainActivity.TEXT, true));
-            dsTxt.addView(a.text(Words.t("pulse_sys_driver_side_sub"), 13, MainActivity.SUB, false));
+            dsTxt.addView(a.text(Words.t("pulse_sys_driver_side"), 15, MainActivity.TEXT, true));
+            dsTxt.addView(a.text(Words.t("pulse_sys_driver_side_sub"), 12, MainActivity.SUB, false));
             dsRow.addView(dsTxt, new LinearLayout.LayoutParams(0, -2, 1f));
             final String[] sideWords = {
                     Words.t("pulse_sys_side_auto"),
@@ -413,108 +433,106 @@ final class PulseExtensions {
             int curSide = a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE)
                     .getInt(Live.KEY_DRIVER_SIDE, Live.SIDE_AUTO);
             if (curSide < 0 || curSide > 2) curSide = Live.SIDE_AUTO;
-            final TextView dsBtn = a.text(sideWords[curSide], 14, BrandConfig.ACCENT, true);
-            dsBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
-            dsBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
-            dsBtn.setClickable(true);
+            final TextView dsBtn = dropdownBtn(sideWords[curSide]);
             dsBtn.setOnClickListener(v -> {
                 int now = a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE)
                         .getInt(Live.KEY_DRIVER_SIDE, Live.SIDE_AUTO);
-                int next = (now + 1) % 3;
-                a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE).edit()
-                        .putInt(Live.KEY_DRIVER_SIDE, next).apply();
-                dsBtn.setText(sideWords[next]);
-                toast(Words.t("pulse_sys_driver_side") + " → " + sideWords[next]);
-                a.recreate();
+                if (now < 0 || now > 2) now = Live.SIDE_AUTO;
+                showDropdownPicker(Words.t("pulse_sys_driver_side"), sideWords, now, which -> {
+                    int prev = a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE)
+                            .getInt(Live.KEY_DRIVER_SIDE, Live.SIDE_AUTO);
+                    if (which == prev) return;
+                    a.getSharedPreferences(NagService.PREFS, android.content.Context.MODE_PRIVATE).edit()
+                            .putInt(Live.KEY_DRIVER_SIDE, which).apply();
+                    dsBtn.setText(sideWords[which] + "  \u25BE");
+                    toast(Words.t("pulse_sys_driver_side") + " → " + sideWords[which]);
+                    a.recreate();
+                });
             });
             dsRow.addView(dsBtn, new LinearLayout.LayoutParams(-2, -2));
-            lnCard.addView(dsRow, dslp);
+            prefCard.addView(dsRow, dslp);
 
-            // Swap Launcher Columns (ergonomic for LHD: puts Media, Seats & Tiles on the left)
-            LinearLayout swRow = new LinearLayout(a);
-            swRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(-1, -2);
-            swlp.topMargin = a.dp(12);
-            LinearLayout swTxt = new LinearLayout(a);
-            swTxt.setOrientation(LinearLayout.VERTICAL);
-            swTxt.addView(a.text(Words.t("pulse_sys_swap_sides"), 16, MainActivity.TEXT, true));
-            swTxt.addView(a.text(Words.t("pulse_sys_swap_sides_sub"), 13, MainActivity.SUB, false));
-            swRow.addView(swTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            Toggle swapSidesToggle = new Toggle(a);
-            swapSidesToggle.setOn(NagService.launcherSwapSides(a), false);
-            swapSidesToggle.setOnChange(on -> {
-                NagService.setLauncherSwapSides(a, on);
-                toast(Words.t("pulse_sys_swap_sides") + " → " + (on ? "ON" : "OFF"));
-            });
-            swRow.addView(swapSidesToggle, new LinearLayout.LayoutParams(-2, -2));
-            lnCard.addView(swRow, swlp);
+            // Dynamic Launcher Accent dropdown
+            LinearLayout accRow = new LinearLayout(a);
+            accRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+            alp.topMargin = a.dp(10);
+            LinearLayout accTxt = new LinearLayout(a);
+            accTxt.setOrientation(LinearLayout.VERTICAL);
+            accTxt.addView(a.text(Words.t("pulse_sys_accent"), 15, MainActivity.TEXT, true));
+            accTxt.addView(a.text(Words.t("pulse_sys_accent_sub"), 12, MainActivity.SUB, false));
+            accRow.addView(accTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            final TextView accBtn = dropdownBtn(PulseFeatures.ACCENT_WORDS[NagService.launcherAccentMode(a)]);
+            accBtn.setOnClickListener(v -> showDropdownPicker(Words.t("pulse_sys_accent"),
+                    PulseFeatures.ACCENT_WORDS, NagService.launcherAccentMode(a), which -> {
+                        NagService.setLauncherAccentMode(a, which);
+                        accBtn.setText(PulseFeatures.ACCENT_WORDS[which] + "  \u25BE");
+                        toast("Launcher Accent → " + PulseFeatures.ACCENT_WORDS[which]);
+                    }));
+            accRow.addView(accBtn, new LinearLayout.LayoutParams(-2, -2));
+            prefCard.addView(accRow, alp);
 
-            // Stock Home Shortcut Button (floating "BYD Pulse" pill ONLY on BYD's stock home screen)
-            LinearLayout shRow = new LinearLayout(a);
-            shRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams shlp = new LinearLayout.LayoutParams(-1, -2);
-            shlp.topMargin = a.dp(12);
-            LinearLayout shTxt = new LinearLayout(a);
-            shTxt.setOrientation(LinearLayout.VERTICAL);
-            shTxt.addView(a.text(Words.t("pulse_sys_stock_home_btn"), 16, MainActivity.TEXT, true));
-            shTxt.addView(a.text(Words.t("pulse_sys_stock_home_btn_sub"), 13, MainActivity.SUB, false));
-            shRow.addView(shTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            Toggle stockHomeBtnToggle = new Toggle(a);
-            stockHomeBtnToggle.setOn(PulseHomeButton.isEnabled(a), false);
-            stockHomeBtnToggle.setOnChange(on -> {
-                PulseHomeButton.setEnabled(a, on);
-                NagService.syncPulseHomeButton(a);
-                toast(Words.t("pulse_sys_stock_home_btn") + " → " + (on ? "ON" : "OFF"));
-            });
-            shRow.addView(stockHomeBtnToggle, new LinearLayout.LayoutParams(-2, -2));
-            lnCard.addView(shRow, shlp);
+            // Tyre Pressure Unit dropdown
+            LinearLayout tpRow = new LinearLayout(a);
+            tpRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams tplp = new LinearLayout.LayoutParams(-1, -2);
+            tplp.topMargin = a.dp(10);
+            LinearLayout tpTxt = new LinearLayout(a);
+            tpTxt.setOrientation(LinearLayout.VERTICAL);
+            tpTxt.addView(a.text(Words.t("pulse_sys_tyre_unit"), 15, MainActivity.TEXT, true));
+            tpTxt.addView(a.text(Words.t("pulse_sys_tyre_unit_sub"), 12, MainActivity.SUB, false));
+            tpRow.addView(tpTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            final TextView tpBtn = dropdownBtn(PulseFeatures.TYRE_UNIT_WORDS[NagService.tyreUnitPref(a)]);
+            tpBtn.setOnClickListener(v -> showDropdownPicker(Words.t("pulse_sys_tyre_unit"),
+                    PulseFeatures.TYRE_UNIT_WORDS, NagService.tyreUnitPref(a), which -> {
+                        NagService.setTyreUnitPref(a, which);
+                        tpBtn.setText(PulseFeatures.TYRE_UNIT_WORDS[which] + "  \u25BE");
+                        toast("Tyre Pressure Unit → " + PulseFeatures.TYRE_UNIT_WORDS[which]);
+                    }));
+            tpRow.addView(tpBtn, new LinearLayout.LayoutParams(-2, -2));
+            prefCard.addView(tpRow, tplp);
 
-            // App Mode (Launcher + Nag Killer vs Launcher Only) + Re-run Setup Wizard
+            // App Mode dropdown
             LinearLayout modeRow = new LinearLayout(a);
             modeRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
-            mlp.topMargin = a.dp(12);
+            mlp.topMargin = a.dp(10);
             LinearLayout modeTxt = new LinearLayout(a);
             modeTxt.setOrientation(LinearLayout.VERTICAL);
-            modeTxt.addView(a.text(Words.t("pulse_sys_app_mode"), 16, MainActivity.TEXT, true));
-            modeTxt.addView(a.text(Words.t("pulse_sys_app_mode_sub"), 13, MainActivity.SUB, false));
+            modeTxt.addView(a.text(Words.t("pulse_sys_app_mode"), 15, MainActivity.TEXT, true));
+            modeTxt.addView(a.text(Words.t("pulse_sys_app_mode_sub"), 12, MainActivity.SUB, false));
             modeRow.addView(modeTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            appModeBtn = a.text(Onboarding.modeLabel(NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL),
-                    14, BrandConfig.ACCENT, true);
-            appModeBtn.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
-            appModeBtn.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
-            appModeBtn.setClickable(true);
-            appModeBtn.setOnClickListener(v -> {
-                boolean next = !NagService.isLauncherOnly(a);
-                NagService.setLauncherOnly(a, next);
-                a.applyAppModeUi();
-                onRender();
-                toast("App Mode → " + Onboarding.modeLabel(next ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL));
-            });
+            final String[] appModeWords = {
+                    Onboarding.modeLabel(Onboarding.MODE_FULL),
+                    Onboarding.modeLabel(Onboarding.MODE_LAUNCHER_ONLY)
+            };
+            appModeBtn = dropdownBtn(appModeWords[NagService.isLauncherOnly(a) ? 1 : 0]);
+            appModeBtn.setOnClickListener(v -> showDropdownPicker(Words.t("pulse_sys_app_mode"),
+                    appModeWords, NagService.isLauncherOnly(a) ? 1 : 0, which -> {
+                        boolean next = (which == 1);
+                        NagService.setLauncherOnly(a, next);
+                        a.applyAppModeUi();
+                        onRender();
+                        toast("App Mode → " + appModeWords[which]);
+                    }));
             modeRow.addView(appModeBtn, new LinearLayout.LayoutParams(-2, -2));
-            lnCard.addView(modeRow, mlp);
+            prefCard.addView(modeRow, mlp);
 
+            // Compact bottom action row: Setup Wizard + Dock Shortcut side by side
             LinearLayout wizRow = new LinearLayout(a);
             LinearLayout.LayoutParams wizLp = new LinearLayout.LayoutParams(-1, -2);
-            wizLp.topMargin = a.dp(10);
-            addActionBtn(wizRow, "Run First-Start Setup Wizard…", MainActivity.RAISED, MainActivity.TEXT, () -> {
+            wizLp.topMargin = a.dp(12);
+            addActionBtn(wizRow, "Setup Wizard…", MainActivity.RAISED, MainActivity.TEXT, () -> {
                 OnboardingSheet.show(a, () -> {
                     a.applyAppModeUi();
                     onRender();
                 });
             }, false);
-            lnCard.addView(wizRow, wizLp);
-
-            LinearLayout lnRow2 = new LinearLayout(a);
-            LinearLayout.LayoutParams lrp2 = new LinearLayout.LayoutParams(-1, -2);
-            lrp2.topMargin = a.dp(8);
-            addActionBtn(lnRow2,
-                    DriverShortcutInstaller.isInstalled(a)
-                            ? "Reinstall \"Who's Driving?\" Dock Shortcut (Installed ✓)"
-                            : "Install \"Who's Driving?\" Dock Shortcut",
+            addActionBtn(wizRow,
+                    DriverShortcutInstaller.isInstalled(a) ? "Dock Shortcut ✓" : "Install Dock Shortcut",
                     BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT,
-                    () -> DriverShortcutInstaller.install(a, () -> onRender()), false);
-            lnCard.addView(lnRow2, lrp2);
+                    () -> DriverShortcutInstaller.install(a, () -> onRender()), true);
+            prefCard.addView(wizRow, wizLp);
 
             // ---- Card 5b: Steering-Wheel Key Mapping (DiLink 5 — Multi-Button) ----
             LinearLayout keyCard = a.card();
@@ -630,14 +648,15 @@ final class PulseExtensions {
             LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
             gap.topMargin = a.dp(16);
 
-            // Controls inner tab bar: Cabin & Lights | HUD | Automations & Phone
+            // Controls inner tab bar: hidden in Cockpit Hub (Beta UI) because MainActivity's
+            // single top Controls bar exposes Start-up & Auto | Cabin & Lights | HUD | Automations & Phone.
             boolean isBeta = NagService.isBetaUi(a);
             LinearLayout controlsPane = new LinearLayout(a);
             controlsPane.setOrientation(LinearLayout.VERTICAL);
             LinearLayout ctrlBar = new LinearLayout(a);
             ctrlBar.setOrientation(LinearLayout.HORIZONTAL);
             ctrlBar.setPadding(0, 0, 0, a.dp(12));
-            if (isBeta) ctrlBar.setGravity(Gravity.CENTER_HORIZONTAL);
+            if (isBeta) ctrlBar.setVisibility(View.GONE);
             String[] ctrlLabels = {"Cabin & Lights", "HUD", "Automations & Phone"};
             for (int i = 0; i < ctrlLabels.length; i++) {
                 final int idx = i;
@@ -774,9 +793,13 @@ final class PulseExtensions {
             ambFxRow.addView(ambRhyBtn, rhyLp);
             extrasCard.addView(ambFxRow, fxLp);
 
+            // Split Cabin & Lights into 2 balanced side-by-side cards (fits without scrolling)
+            LinearLayout lightsRightCard = a.card();
+            lightsRightCard.setPadding(a.dp(20), a.dp(16), a.dp(20), a.dp(16));
+            lightsRightCard.addView(a.text("Headlights & Cabin Air", 19, MainActivity.TEXT, true));
             TextView ltLbl = a.eyebrow("HEADLIGHT HEIGHT & WELCOME LIGHTS");
-            ltLbl.setPadding(0, a.dp(14), 0, a.dp(6));
-            extrasCard.addView(ltLbl);
+            ltLbl.setPadding(0, a.dp(10), 0, a.dp(6));
+            lightsRightCard.addView(ltLbl);
             LinearLayout ltRow = new LinearLayout(a);
             addActionBtn(ltRow, "−", MainActivity.RAISED, MainActivity.TEXT, () -> {
                 PulseFeatures.Telemetry t = NagService.pulseTelemetry;
@@ -798,7 +821,9 @@ final class PulseExtensions {
                 NagService.pulseSetHeadlightLevel(a, next);
                 toast("Headlight height -> " + PulseExtras.headlightLabel(next));
             }, true);
-            welcomeBtn = a.text("Welcome: —", 14, MainActivity.TEXT, true);
+            lightsRightCard.addView(ltRow, new LinearLayout.LayoutParams(-1, -2));
+
+            welcomeBtn = a.text("Welcome Lights: —", 14, MainActivity.TEXT, true);
             welcomeBtn.setGravity(Gravity.CENTER);
             welcomeBtn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
             welcomeBtn.setClickable(true);
@@ -808,10 +833,9 @@ final class PulseExtensions {
                 NagService.pulseSetWelcomeLights(a, next);
                 toast("Smart Welcome Lights -> " + (next ? "ON" : "OFF"));
             });
-            LinearLayout.LayoutParams wlLp = new LinearLayout.LayoutParams(0, a.dp(46), 1.6f);
-            wlLp.leftMargin = a.dp(8);
-            ltRow.addView(welcomeBtn, wlLp);
-            extrasCard.addView(ltRow, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams wlLp = new LinearLayout.LayoutParams(-1, a.dp(46));
+            wlLp.topMargin = a.dp(10);
+            lightsRightCard.addView(welcomeBtn, wlLp);
 
             // Controls Tab 2: Card 1 — Average Speed Zones (NSW, ACT & VIC)
             LinearLayout avgSpeedCard = a.card();
@@ -1130,24 +1154,19 @@ final class PulseExtensions {
             }, true);
             hudCard.addView(hudRow4, hr4Lp);
 
-            LinearLayout ctrlLightsPane = new LinearLayout(a);
-            ctrlLightsPane.setOrientation(LinearLayout.VERTICAL);
-            ctrlLightsPane.addView(extrasCard, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout ctrlLightsPane = twoColPane(extrasCard, lightsRightCard, 1.15f, 0.85f);
 
+            // Split HUD into 2 balanced cards (Power/Mode/Height/Rotation left, Brightness/Auto right)
             LinearLayout ctrlHudPane = new LinearLayout(a);
             ctrlHudPane.setOrientation(LinearLayout.VERTICAL);
             ctrlHudPane.addView(hudCard, new LinearLayout.LayoutParams(-1, -2));
 
             // Per-Driver Bluetooth Favourite Contacts / Quick Call card (Controls -> Automations & Phone)
             LinearLayout favCard = a.card();
-            favCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-            favCard.addView(a.text(Words.t("pulse_ctrl_favs"), 21, MainActivity.TEXT, true));
-            TextView favSub = a.text("1-tap Bluetooth calling per driver profile. Pin \"Fav Contacts\" to your Launcher Dock or assign the \"Fav Call\" Home Tile.",
-                    14, MainActivity.SUB, false);
-            favSub.setPadding(0, a.dp(3), 0, a.dp(8));
-            favCard.addView(favSub);
-            favContactsStatus = a.text("", 13, BrandConfig.ACCENT, true);
-            favContactsStatus.setPadding(0, 0, 0, a.dp(10));
+            favCard.setPadding(a.dp(18), a.dp(14), a.dp(18), a.dp(14));
+            favCard.addView(a.text(Words.t("pulse_ctrl_favs"), 18, MainActivity.TEXT, true));
+            favContactsStatus = a.text("", 12, BrandConfig.ACCENT, true);
+            favContactsStatus.setPadding(0, a.dp(2), 0, a.dp(8));
             favCard.addView(favContactsStatus);
             LinearLayout favRow = new LinearLayout(a);
             addActionBtn(favRow, "📞 Quick Call…", BrandConfig.ACCENT, BrandConfig.BG,
@@ -1156,11 +1175,13 @@ final class PulseExtensions {
                     () -> FavContactsSheet.showManager(a, this::onRender), true);
             favCard.addView(favRow, new LinearLayout.LayoutParams(-1, -2));
 
-            LinearLayout ctrlPhonePane = new LinearLayout(a);
-            ctrlPhonePane.setOrientation(LinearLayout.VERTICAL);
-            ctrlPhonePane.addView(avgSpeedCard, new LinearLayout.LayoutParams(-1, -2));
-            ctrlPhonePane.addView(favCard, gap);
-            ctrlPhonePane.addView(phoneSmartCard, gap);
+            LinearLayout.LayoutParams smGap = new LinearLayout.LayoutParams(-1, -2);
+            smGap.topMargin = a.dp(10);
+            LinearLayout phoneLeftCol = new LinearLayout(a);
+            phoneLeftCol.setOrientation(LinearLayout.VERTICAL);
+            phoneLeftCol.addView(avgSpeedCard, new LinearLayout.LayoutParams(-1, -2));
+            phoneLeftCol.addView(favCard, smGap);
+            LinearLayout ctrlPhonePane = twoColPane(phoneLeftCol, phoneSmartCard, 1f, 1.1f);
 
             ctrlTabPanes[0] = ctrlLightsPane;
             ctrlTabPanes[1] = ctrlHudPane;
@@ -1179,21 +1200,28 @@ final class PulseExtensions {
             addActionBtn(testRow, "Run Check Settings Self-Test…", BrandConfig.ACCENT, BrandConfig.BG,
                     this::showSelfTestSheet, false);
             LinearLayout testCard = collapsibleCard(Words.t("pulse_ctrl_self_test"),
-                    "Park-only diagnostic: tests 8 non-safety settings one at a time, verifies read-back, and restores every original value automatically.",
+                    "Park-only diagnostic: tests 8 non-safety settings, verifies read-back, and restores originals.",
                     testRow);
 
-            LinearLayout sysPane = new LinearLayout(a);
-            sysPane.setOrientation(LinearLayout.VERTICAL);
-            sysPane.addView(lnCard, new LinearLayout.LayoutParams(-1, -2));
-            sysPane.addView(bkCard, gap);
-            sysPane.addView(adbCard, gap);
-            sysPane.addView(testCard, gap);
-            sysPane.addView(unCard, gap);
+            // System -> General: 2-column Nags-style layout with compact collapsible maintenance cards underneath
+            LinearLayout sysLeftCol = new LinearLayout(a);
+            sysLeftCol.setOrientation(LinearLayout.VERTICAL);
+            sysLeftCol.addView(lnCard, new LinearLayout.LayoutParams(-1, -2));
+            sysLeftCol.addView(bkCard, smGap);
+            sysLeftCol.addView(adbCard, smGap);
 
-            LinearLayout tilesPane = new LinearLayout(a);
-            tilesPane.setOrientation(LinearLayout.VERTICAL);
-            tilesPane.addView(buildHomeTilesCard(false, parkTileBtns), new LinearLayout.LayoutParams(-1, -2));
-            tilesPane.addView(buildHomeTilesCard(true, driveTileBtns), gap);
+            LinearLayout sysRightCol = new LinearLayout(a);
+            sysRightCol.setOrientation(LinearLayout.VERTICAL);
+            sysRightCol.addView(prefCard, new LinearLayout.LayoutParams(-1, -2));
+            sysRightCol.addView(testCard, smGap);
+            sysRightCol.addView(unCard, smGap);
+
+            LinearLayout sysPane = twoColPane(sysLeftCol, sysRightCol, 1f, 1f);
+
+            // System -> Home Tiles: 2-column side-by-side (In Park left, While Driving right — zero scrolling)
+            LinearLayout tilesPane = twoColPane(
+                    buildHomeTilesCard(false, parkTileBtns),
+                    buildHomeTilesCard(true, driveTileBtns), 1f, 1f);
             // Steering-Wheel Key Mapping card temporarily hidden from UI (code kept in SteeringKeys/KeyBindings for future work)
 
             subTabPanes[0] = controlsPane;
@@ -1212,7 +1240,8 @@ final class PulseExtensions {
             selectSubTab(0);
         }
 
-        private void selectControlsTab(int idx) {
+        @Override
+        public void selectControlsTab(int idx) {
             int clamped = Math.max(0, Math.min(ctrlTabBtns.length - 1, idx));
             activeCtrlTab = clamped;
             boolean isBeta = NagService.isBetaUi(a);
@@ -1223,23 +1252,67 @@ final class PulseExtensions {
             if (scroller != null) scroller.scrollTo(0, 0);
         }
 
+        @Override
+        public int activeControlsTab() {
+            return activeCtrlTab;
+        }
+
+        private LinearLayout twoColPane(View left, View right, float lw, float rw) {
+            LinearLayout row = new LinearLayout(a);
+            row.setOrientation(a.portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            if (a.portrait) {
+                row.addView(left, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                rp.topMargin = a.dp(12);
+                row.addView(right, rp);
+            } else {
+                row.addView(left, new LinearLayout.LayoutParams(0, -2, lw));
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, -2, rw);
+                rp.leftMargin = a.dp(14);
+                row.addView(right, rp);
+            }
+            return row;
+        }
+
+        private TextView dropdownBtn(String label) {
+            TextView b = a.text(label + "  \u25BE", 13, BrandConfig.ACCENT, true);
+            b.setSingleLine(true);
+            b.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
+            b.setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7));
+            b.setClickable(true);
+            return b;
+        }
+
+        private interface IntPick { void onPick(int which); }
+
+        private void showDropdownPicker(String title, String[] items, int selected, final IntPick cb) {
+            new android.app.AlertDialog.Builder(a)
+                    .setTitle(title)
+                    .setSingleChoiceItems(items, selected, (d, which) -> {
+                        d.dismiss();
+                        cb.onPick(which);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }
+
         private LinearLayout collapsibleCard(String title, String subtitle, final View content) {
             LinearLayout card = a.card();
-            card.setPadding(a.dp(22), a.dp(16), a.dp(22), a.dp(16));
+            card.setPadding(a.dp(18), a.dp(11), a.dp(18), a.dp(11));
             LinearLayout head = new LinearLayout(a);
             head.setGravity(Gravity.CENTER_VERTICAL);
             head.setClickable(true);
             LinearLayout titles = new LinearLayout(a);
             titles.setOrientation(LinearLayout.VERTICAL);
-            titles.addView(a.text(title, 20, MainActivity.TEXT, true));
-            titles.addView(a.text(subtitle, 13, MainActivity.SUB, false));
+            titles.addView(a.text(title, 16, MainActivity.TEXT, true));
+            titles.addView(a.text(subtitle, 12, MainActivity.SUB, false));
             head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
-            final TextView chev = a.text("\u25B8", 22, MainActivity.SUB, true);
-            chev.setPadding(a.dp(12), 0, 0, 0);
+            final TextView chev = a.text("\u25B8", 18, MainActivity.SUB, true);
+            chev.setPadding(a.dp(10), 0, 0, 0);
             head.addView(chev, new LinearLayout.LayoutParams(-2, -2));
             card.addView(head, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
-            clp.topMargin = a.dp(12);
+            clp.topMargin = a.dp(10);
             content.setVisibility(View.GONE);
             card.addView(content, clp);
             head.setOnClickListener(v -> {
@@ -1269,21 +1342,21 @@ final class PulseExtensions {
 
         private LinearLayout buildHomeTilesCard(final boolean driving, final TextView[] btns) {
             LinearLayout card = a.card();
-            card.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
+            card.setPadding(a.dp(16), a.dp(14), a.dp(16), a.dp(14));
             LinearLayout hdr = new LinearLayout(a);
             hdr.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout titles = new LinearLayout(a);
             titles.setOrientation(LinearLayout.VERTICAL);
-            titles.addView(a.text(driving ? "While Driving — Quick Tiles (2×3)" : "In Park — Quick Tiles (2×3)",
-                    21, MainActivity.TEXT, true));
+            titles.addView(a.text(driving ? "While Driving — Quick Tiles" : "In Park — Quick Tiles",
+                    18, MainActivity.TEXT, true));
             titles.addView(a.text(driving
-                            ? "Non-gated controls only (safe while moving). Tap any slot to change."
-                            : "Any hardware control, Mode, or non-gated toggle. Tap any slot to change.",
-                    14, MainActivity.SUB, false));
+                            ? "Safe while moving. Tap any slot to change."
+                            : "Hardware, Modes & toggles. Tap to change.",
+                    12, MainActivity.SUB, false));
             hdr.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView resetBtn = a.text("Reset Defaults", 13, BrandConfig.ACCENT, true);
-            resetBtn.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8));
-            resetBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(10)));
+            TextView resetBtn = a.text("Reset", 12, BrandConfig.ACCENT, true);
+            resetBtn.setPadding(a.dp(10), a.dp(6), a.dp(10), a.dp(6));
+            resetBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(8)));
             resetBtn.setClickable(true);
             resetBtn.setOnClickListener(v -> {
                 LauncherStore.resetHomeTiles(a, driving);
@@ -1293,21 +1366,21 @@ final class PulseExtensions {
             hdr.addView(resetBtn, new LinearLayout.LayoutParams(-2, -2));
             card.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
 
-            for (int r = 0; r < 2; r++) {
+            for (int r = 0; r < 3; r++) {
                 LinearLayout row = new LinearLayout(a);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-                rlp.topMargin = a.dp(r == 0 ? 14 : 8);
-                for (int c = 0; c < 3; c++) {
-                    final int slot = r * 3 + c;
-                    TextView b = a.text("", 14, MainActivity.TEXT, true);
+                rlp.topMargin = a.dp(r == 0 ? 10 : 8);
+                for (int c = 0; c < 2; c++) {
+                    final int slot = r * 2 + c;
+                    TextView b = a.text("", 13, MainActivity.TEXT, true);
                     b.setGravity(Gravity.CENTER);
-                    b.setPadding(a.dp(8), a.dp(12), a.dp(8), a.dp(12));
+                    b.setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(8));
                     b.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
                     b.setClickable(true);
                     b.setOnClickListener(v -> showHomeTileSlotMenu(slot, driving));
                     btns[slot] = b;
-                    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, a.dp(76), 1f);
+                    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, a.dp(64), 1f);
                     if (c > 0) blp.leftMargin = a.dp(8);
                     row.addView(b, blp);
                 }
@@ -1492,7 +1565,7 @@ final class PulseExtensions {
             if (welcomeBtn != null) welcomeBtn.setText("Welcome: " + (t.welcomeLights == 1 ? "ON" : t.welcomeLights == 0 ? "OFF" : "—"));
             if (appModeBtn != null) {
                 appModeBtn.setText(Onboarding.modeLabel(
-                        NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL));
+                        NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL) + "  \u25BE");
             }
             if (moveProjBtn != null) {
                 boolean on = NagService.isMoveProjection(a);

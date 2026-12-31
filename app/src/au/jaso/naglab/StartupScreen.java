@@ -26,7 +26,7 @@ final class StartupScreen {
     private TextView seatNow, autoValue, extrasTitle, extrasValue, sunshadeValue, hotValue;
     private Toggle occToggle;
     private View extrasRow, sunshadeRow;
-    private final TextView[][] seatSegs = new TextView[2][];
+    private final TextView[] seatDrop = new TextView[2];
     private LinearLayout openCard;
     private String openShown;
 
@@ -42,35 +42,42 @@ final class StartupScreen {
     private View build() {
         LinearLayout pg = new LinearLayout(a);
         pg.setOrientation(LinearLayout.VERTICAL);
+        boolean beta = NagService.isBetaUi(a);
         pg.addView(a.ownerEyebrow(Words.t("start_eyebrow")));
-        TextView h = a.text(Words.t("start_headline"), 36, MainActivity.TEXT, false);
+        TextView h = a.text(Words.t("start_headline"), beta ? 22 : 36, MainActivity.TEXT, false);
         h.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         h.setIncludeFontPadding(false);
-        h.setPadding(0, a.dp(4), 0, a.dp(18));
+        h.setPadding(0, a.dp(1), 0, a.dp(beta ? 6 : 18));
         pg.addView(h);
 
         LinearLayout seats = a.card();
-        seats.setPadding(a.dp(23), a.dp(20), a.dp(23), a.dp(12));
-        seats.addView(a.text(Words.t("start_seats"), 23, MainActivity.TEXT, true), new LinearLayout.LayoutParams(-1, -2));
-        seatNow = a.text("", 15, MainActivity.SUB, false);
-        seatNow.setPadding(0, a.dp(4), 0, 0);
-        seatNow.setMinLines(2);   // the Auto line runs to two: the rows under it don't jump
+        seats.setPadding(a.dp(18), a.dp(12), a.dp(18), a.dp(12));
+        seats.addView(a.text(Words.t("start_seats"), 19, MainActivity.TEXT, true), new LinearLayout.LayoutParams(-1, -2));
+        seatNow = a.text("", 13, MainActivity.SUB, false);
+        seatNow.setPadding(0, a.dp(2), 0, a.dp(6));
         seats.addView(seatNow);
+
+        // Row 1 (2 columns): Driver dropdown (left) | Passenger dropdown + Occupancy toggle (right)
+        LinearLayout seatTopRow = new LinearLayout(a);
+        seatTopRow.setOrientation(a.portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         for (int w = 0; w < 2; w++) {
             final boolean driver = w == 0;
-            TextView who = a.eyebrow(driver ? Words.t("start_driver") : (Drivers.two(a) ? Words.t("start_passenger_all") : Words.t("start_passenger")));
-            who.setPadding(0, a.dp(12), 0, a.dp(6));
-            if (driver) {
-                seats.addView(who);
-            } else {
-                // Issue #17: passenger (and rear) seats only when someone's sitting there. On the
-                // Passenger heading line so the card doesn't grow (it fills the screen already).
-                LinearLayout head = new LinearLayout(a);
-                head.setGravity(Gravity.BOTTOM);
-                head.addView(who, new LinearLayout.LayoutParams(0, -2, 1f));
-                TextView occWord = a.text(Words.t("start_occ_only"), 15, MainActivity.SUB, false);
-                occWord.setPadding(0, 0, a.dp(10), a.dp(6));
-                head.addView(occWord, new LinearLayout.LayoutParams(-2, -2));
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8));
+            box.setBackground(a.buttonBg(MainActivity.RAISED, MainActivity.LINE, MainActivity.RAISED, a.dp(10), 1));
+
+            LinearLayout hdr = new LinearLayout(a);
+            hdr.setGravity(Gravity.CENTER_VERTICAL);
+            TextView who = a.eyebrow(driver ? Words.t("start_driver")
+                    : (Drivers.two(a) ? Words.t("start_passenger_all") : Words.t("start_passenger")));
+            hdr.addView(who, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (!driver) {
+                TextView occWord = a.text(Words.t("start_occ_only"), 12, MainActivity.SUB, false);
+                occWord.setPadding(0, 0, a.dp(6), 0);
+                occWord.setClickable(true);
+                occWord.setOnClickListener(v -> occToggle.flip());
+                hdr.addView(occWord, new LinearLayout.LayoutParams(-2, -2));
                 occToggle = new Toggle(a);
                 occToggle.setLabel(Words.t("start_occ_only_spoken"));
                 occToggle.setOn(NagService.seatOccupancyOnly(a), false);
@@ -78,58 +85,73 @@ final class StartupScreen {
                     NagService.setSeatOccupancyOnly(a, on);
                     a.render();
                 });
-                LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(a.dp(56), a.dp(30));
-                tp.bottomMargin = a.dp(4);
-                head.addView(occToggle, tp);
-                head.setClickable(true);
-                head.setOnClickListener(v -> occToggle.flip());
-                seats.addView(head, new LinearLayout.LayoutParams(-1, -2));
+                hdr.addView(occToggle, new LinearLayout.LayoutParams(a.dp(48), a.dp(26)));
             }
-            LinearLayout row = new LinearLayout(a);
-            final TextView[] opts = new TextView[Seats.WORDS.length];
-            for (int i = 0; i < opts.length; i++) {
-                final int pick = i;
-                TextView o = a.text(Seats.word(i), 15, MainActivity.TEXT, true);
-                o.setGravity(Gravity.CENTER);
-                o.setSingleLine(true);
-                o.setClickable(true);
-                opts[i] = o;
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(48), 1f);
-                if (i > 0) lp.leftMargin = a.dp(5);
-                row.addView(o, lp);
-                o.setOnClickListener(v -> {
-                    NagService.setSeatPick(a, driver, pick);
-                    a.render();
-                });
+            box.addView(hdr, new LinearLayout.LayoutParams(-1, -2));
+
+            TextView drop = a.text("", 14, BrandConfig.ACCENT, true);
+            drop.setSingleLine(true);
+            drop.setGravity(Gravity.CENTER);
+            drop.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8));
+            drop.setBackground(a.buttonBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT_DEEP, a.dp(10), 1));
+            drop.setClickable(true);
+            drop.setOnClickListener(v -> {
+                String[] choices = new String[Seats.WORDS.length];
+                for (int i = 0; i < choices.length; i++) choices[i] = Seats.word(i);
+                int cur = NagService.seatPick(a, driver);
+                new android.app.AlertDialog.Builder(a)
+                        .setTitle(driver ? Words.t("start_driver") : Words.t("start_passenger"))
+                        .setSingleChoiceItems(choices, cur, (d, which) -> {
+                            d.dismiss();
+                            NagService.setSeatPick(a, driver, which);
+                            a.render();
+                        })
+                        .setNegativeButton(Words.t("btn_cancel"), null)
+                        .show();
+            });
+            seatDrop[w] = drop;
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+            dlp.topMargin = a.dp(6);
+            box.addView(drop, dlp);
+
+            if (a.portrait) {
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+                if (w > 0) blp.topMargin = a.dp(8);
+                seatTopRow.addView(box, blp);
+            } else {
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, -1, w == 0 ? 0.85f : 1.15f);
+                if (w > 0) blp.leftMargin = a.dp(10);
+                seatTopRow.addView(box, blp);
             }
-            seatSegs[w] = opts;
-            seats.addView(row);
         }
-        autoValue = a.text("", 15, MainActivity.SUB, false);
-        LinearLayout.LayoutParams ar = new LinearLayout.LayoutParams(-1, -2);
-        ar.topMargin = a.dp(12);
-        seats.addView(a.linkRow(Words.t("start_auto_temps"), autoValue, this::autoDialog), ar);
-        // Rear seat heat and the heated steering wheel: only on a car that has them.
-        extrasValue = a.text("", 15, MainActivity.SUB, false);
-        LinearLayout er = a.linkRow("", extrasValue, this::extrasDialog);
-        extrasTitle = (TextView) er.getChildAt(0);
+        seats.addView(seatTopRow, new LinearLayout.LayoutParams(-1, -2));
+
+        // Rows 2..4 (2-column grid of compact link tiles across the Seats card)
+        autoValue = a.text("", 13, MainActivity.SUB, false);
+        LinearLayout autoTile = gridTile(Words.t("start_auto_temps"), autoValue, this::autoDialog);
+
+        extrasValue = a.text("", 13, MainActivity.SUB, false);
+        LinearLayout er = gridTile("", extrasValue, this::extrasDialog);
+        extrasTitle = (TextView) ((LinearLayout) er.getChildAt(0)).getChildAt(0);
         er.setVisibility(View.GONE);
         extrasRow = er;
-        seats.addView(er);
-        if (Trips.CAR.seatMemory) {
-            seats.addView(a.linkRow(Words.t("start_move_seat"), a.text(Drivers.two(a)
-                    ? Words.f("start_two_seats", a.seatName(1), a.seatName(2)) : Words.t("start_positions_both"), 15, MainActivity.SUB, false),
-                    this::memoryDialog));
-        }
-        sunshadeValue = a.text("", 15, MainActivity.SUB, false);
-        sunshadeRow = a.linkRow(Words.t("start_sunshade"), sunshadeValue, this::sunshadeDialog);
-        seats.addView(sunshadeRow);
-        hotValue = a.text("", 15, MainActivity.SUB, false);
-        seats.addView(a.linkRow(Words.t("start_hot"), hotValue, this::hotDialog));
+        seats.addView(twoColRow(autoTile, er), topGap(8));
 
+        LinearLayout memTile = Trips.CAR.seatMemory
+                ? gridTile(Words.t("start_move_seat"), a.text(Drivers.two(a)
+                        ? Words.f("start_two_seats", a.seatName(1), a.seatName(2)) : Words.t("start_positions_both"), 13, MainActivity.SUB, false),
+                        this::memoryDialog)
+                : null;
+        sunshadeValue = a.text("", 13, MainActivity.SUB, false);
+        sunshadeRow = gridTile(Words.t("start_sunshade"), sunshadeValue, this::sunshadeDialog);
+        seats.addView(twoColRow(memTile != null ? memTile : new View(a), sunshadeRow), topGap(6));
+
+        hotValue = a.text("", 13, MainActivity.SUB, false);
+        LinearLayout hotTile = gridTile(Words.t("start_hot"), hotValue, this::hotDialog);
+        seats.addView(twoColRow(hotTile, new View(a)), topGap(6));
 
         openCard = a.card();
-        openCard.setPadding(a.dp(23), a.dp(20), a.dp(23), a.dp(16));
+        openCard.setPadding(a.dp(20), a.dp(14), a.dp(20), a.dp(14));
 
         LinearLayout cards = new LinearLayout(a);
         if (a.portrait) {
@@ -139,13 +161,59 @@ final class StartupScreen {
             op.topMargin = a.dp(16);
             cards.addView(openCard, op);
         } else {
-            cards.addView(seats, new LinearLayout.LayoutParams(0, -1, 1.2f));
-            LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(0, -1, 0.8f);
-            op.leftMargin = a.dp(19);
+            cards.addView(seats, new LinearLayout.LayoutParams(0, -1, 1.32f));
+            LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(0, -1, 0.68f);
+            op.leftMargin = a.dp(16);
             cards.addView(openCard, op);
         }
         pg.addView(cards, new LinearLayout.LayoutParams(-1, -2));
         return a.page(pg);
+    }
+
+    private LinearLayout.LayoutParams topGap(int dp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = a.dp(dp);
+        return lp;
+    }
+
+    private LinearLayout twoColRow(View left, View right) {
+        LinearLayout r = new LinearLayout(a);
+        r.setOrientation(a.portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        if (a.portrait) {
+            r.addView(left, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+            rp.topMargin = a.dp(8);
+            r.addView(right, rp);
+        } else {
+            r.addView(left, new LinearLayout.LayoutParams(0, -1, 1f));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, -1, 1f);
+            rp.leftMargin = a.dp(10);
+            r.addView(right, rp);
+        }
+        return r;
+    }
+
+    private LinearLayout gridTile(String title, TextView value, Runnable onTap) {
+        LinearLayout tile = new LinearLayout(a);
+        tile.setOrientation(LinearLayout.HORIZONTAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8));
+        tile.setBackground(a.buttonBg(MainActivity.RAISED, MainActivity.LINE, MainActivity.RAISED, a.dp(10), 1));
+        tile.setClickable(true);
+        tile.setOnClickListener(v -> onTap.run());
+        LinearLayout txt = new LinearLayout(a);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        TextView t = a.text(title, 14, MainActivity.TEXT, true);
+        t.setSingleLine(true);
+        txt.addView(t);
+        value.setPadding(0, a.dp(1), 0, 0);
+        value.setMaxLines(1);
+        txt.addView(value);
+        tile.addView(txt, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView chev = a.text("\u203A", 18, MainActivity.SUB, false);
+        chev.setPadding(a.dp(8), 0, 0, 0);
+        tile.addView(chev, new LinearLayout.LayoutParams(-2, -2));
+        return tile;
     }
 
     void render() {
@@ -154,13 +222,11 @@ final class StartupScreen {
         for (int w = 0; w < 2; w++) {
             int pick = NagService.seatPick(a, w == 0);
             anyAuto |= Seats.isAuto(pick);
-            for (int i = 0; i < seatSegs[w].length; i++) {
-                seatSegs[w][i].setContentDescription(null);
-                MainActivity.paintPick(seatSegs[w][i], i == pick);
-                seatSegs[w][i].setContentDescription(Words.f(w == 0
-                        ? (i == pick ? "start_driver_seat_picked_spoken" : "start_driver_seat_spoken")
-                        : (i == pick ? "start_passenger_seat_picked_spoken" : "start_passenger_seat_spoken"),
-                        Seats.word(i)));
+            if (seatDrop[w] != null) {
+                String label = Seats.word(pick);
+                seatDrop[w].setText(label + "  \u25BE");
+                seatDrop[w].setContentDescription(Words.f(w == 0
+                        ? "start_driver_seat_picked_spoken" : "start_passenger_seat_picked_spoken", label));
             }
         }
         // What Auto does right now, in words: the temperatures alone don't say it (owner, 28 Nov:
@@ -630,14 +696,80 @@ final class StartupScreen {
         }
     }
 
-    /** Open at start, on its card: one app, or two side by side, a few seconds after the car
-     *  comes on. Each tile picks its app. */
-    private void fillOpenCard(final String first, final String second, String last) {
+    /** Right-hand Start-up card: Open at Start opens in a clean modal so Wi-Fi options sit
+     *  right near the top and the entire Start-up page fits without scrolling. */
+    private void fillOpenCard(final String first, final String second, final String last) {
         openCard.removeAllViews();
-        openCard.addView(a.text(Words.t("start_open_at_start"), 23, MainActivity.TEXT, true));
-        TextView note = a.text(Words.t("start_open_note"), 15, MainActivity.SUB, false);
-        note.setPadding(0, a.dp(4), 0, 0);
-        openCard.addView(note);
+        openCard.setPadding(a.dp(20), a.dp(14), a.dp(20), a.dp(14));
+        openCard.addView(a.text("Apps & Wi-Fi", 20, MainActivity.TEXT, true));
+
+        final String media = NagService.openMediaPick(a);
+        final String media2 = NagService.openMedia2Pick(a);
+        String summary = openSummary(first, second, media, media2);
+        LinearLayout openRow = a.linkRow(Words.t("start_open_at_start"),
+                a.text(summary, 15, MainActivity.SUB, false),
+                () -> openAtStartDialog(first, second, last));
+        LinearLayout.LayoutParams orp = new LinearLayout.LayoutParams(-1, -2);
+        orp.topMargin = a.dp(8);
+        openCard.addView(openRow, orp);
+
+        // Issue #18: keep Wi-Fi on when wireless CarPlay / Android Auto turns it off (off by default).
+        View wSep = new View(a);
+        wSep.setBackgroundColor(MainActivity.LINE);
+        LinearLayout.LayoutParams wsp = new LinearLayout.LayoutParams(-1, Math.max(1, a.dp(1)));
+        wsp.topMargin = a.dp(10);
+        wsp.bottomMargin = a.dp(10);
+        openCard.addView(wSep, wsp);
+
+        LinearLayout wRow = new LinearLayout(a);
+        wRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout wTxt = new LinearLayout(a);
+        wTxt.setOrientation(LinearLayout.VERTICAL);
+        wTxt.addView(a.text(Words.t("start_keep_wifi"), 16, MainActivity.TEXT, true));
+        wTxt.addView(a.text(Words.t("start_keep_wifi_sub"), 13, MainActivity.SUB, false));
+        LinearLayout.LayoutParams wtp = new LinearLayout.LayoutParams(0, -2, 1f);
+        wtp.rightMargin = a.dp(10);
+        wRow.addView(wTxt, wtp);
+        Toggle wTog = new Toggle(a);
+        wTog.setLabel(Words.t("start_keep_wifi_spoken"));
+        wTog.setOn(NagService.keepWifiOn(a), false);
+        wTog.setOnChange(on -> NagService.setKeepWifiOn(a, on));
+        wRow.addView(wTog, new LinearLayout.LayoutParams(a.dp(MainActivity.SWITCH_W), a.dp(MainActivity.SWITCH_H)));
+        wRow.setClickable(true);
+        wRow.setOnClickListener(v -> wTog.flip());
+        openCard.addView(wRow, new LinearLayout.LayoutParams(-1, -2));
+
+        String preferred = NagService.startupWifiSsid(a);
+        LinearLayout wfRow = a.linkRow(Words.t("start_wifi_saved"),
+                a.text(preferred.isEmpty() ? Words.t("start_wifi_saved_off") : preferred, 15, MainActivity.SUB, false),
+                this::pickStartupWifi);
+        LinearLayout.LayoutParams wfp = new LinearLayout.LayoutParams(-1, -2);
+        wfp.topMargin = a.dp(6);
+        openCard.addView(wfRow, wfp);
+    }
+
+    private String openSummary(String first, String second, String media, String media2) {
+        List<String> parts = new ArrayList<>();
+        String n1 = first != null ? appName(first) : null;
+        String n2 = second != null ? appName(second) : null;
+        String m1 = media != null ? appName(media) : null;
+        String m2 = media2 != null ? appName(media2) : null;
+        if (n1 != null) parts.add(n2 != null ? (n1 + " + " + n2) : n1);
+        if (m1 != null) parts.add(m1);
+        if (m2 != null) parts.add(m2);
+        if (parts.isEmpty()) return Words.t("off");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) sb.append(" · ");
+            sb.append(parts.get(i));
+        }
+        return sb.toString();
+    }
+
+    private void openAtStartDialog(final String first, final String second, final String last) {
+        final Sheet sh = new Sheet(a, Words.t("start_open_at_start"));
+        sh.note(Words.t("start_open_note"));
+        LinearLayout box = sh.body();
 
         LinearLayout tiles = new LinearLayout(a);
         for (final boolean isFirst : new boolean[]{true, false}) {
@@ -655,62 +787,65 @@ final class StartupScreen {
             if (d != null) {
                 ImageView icon = new ImageView(a);
                 icon.setImageDrawable(d);
-                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(a.dp(48), a.dp(48));
-                ip.topMargin = a.dp(8);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(a.dp(44), a.dp(44));
+                ip.topMargin = a.dp(6);
                 tile.addView(icon, ip);
             }
             String name = appName(comp);
-            TextView nm = a.text(name != null ? name : isFirst ? Words.t("start_pick_an_app") : Words.t("start_none"), 16,
+            TextView nm = a.text(name != null ? name : isFirst ? Words.t("start_pick_an_app") : Words.t("start_none"), 15,
                     name != null ? MainActivity.TEXT : MainActivity.SUB, name != null);
             nm.setGravity(Gravity.CENTER);
             nm.setMaxLines(2);
-            nm.setPadding(0, a.dp(8), 0, 0);
+            nm.setPadding(0, a.dp(6), 0, 0);
             tile.addView(nm, new LinearLayout.LayoutParams(-1, -2));
             boolean can = isFirst || first != null;
             tile.setEnabled(can);
             tile.setAlpha(can ? 1f : 0.45f);
             tile.setClickable(can);
-            tile.setContentDescription(Words.f(isFirst ? "start_first_app_spoken" : "start_second_app_spoken",
-                    name != null ? name : Words.t("start_none_spoken")));
-            tile.setOnClickListener(v -> pickApp(isFirst, first, second));
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, a.dp(132), 1f);
+            tile.setOnClickListener(v -> {
+                sh.dismiss();
+                pickApp(isFirst, first, second);
+            });
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, a.dp(120), 1f);
             if (!isFirst) tp.leftMargin = a.dp(10);
             tiles.addView(tile, tp);
         }
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
-        tlp.topMargin = a.dp(14);
-        openCard.addView(tiles, tlp);
+        box.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
 
         final String media = NagService.openMediaPick(a);
         String mediaName = media != null ? appName(media) : null;
-        TextView mediaVal = a.text(mediaName != null ? mediaName : Words.t("off"), 15, MainActivity.SUB, false);
-        LinearLayout mediaRow = a.linkRow(Words.t("start_background_app"), mediaVal, () -> pickMediaApp(media, false, false));
+        LinearLayout mediaRow = a.linkRow(Words.t("start_background_app"),
+                a.text(mediaName != null ? mediaName : Words.t("off"), 15, MainActivity.SUB, false),
+                () -> { sh.dismiss(); pickMediaApp(media, false, false); });
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
         mlp.topMargin = a.dp(10);
-        openCard.addView(mediaRow, mlp);
+        box.addView(mediaRow, mlp);
 
         final String media2 = NagService.openMedia2Pick(a);
-        // The second one only once there's a first (or one is already set): an always-there row
-        // pushed Keep Wi-Fi on below the fold on the Start page (screen tests, 21 Dec).
         if (media != null || media2 != null) {
             String media2Name = media2 != null ? appName(media2) : null;
-            TextView media2Val = a.text(media2Name != null ? media2Name : Words.t("off"), 15, MainActivity.SUB, false);
-            LinearLayout media2Row = a.linkRow(Words.t("start_background_app_2"), media2Val, () -> pickMediaApp(media2, true, true));
+            LinearLayout media2Row = a.linkRow(Words.t("start_background_app_2"),
+                    a.text(media2Name != null ? media2Name : Words.t("off"), 15, MainActivity.SUB, false),
+                    () -> { sh.dismiss(); pickMediaApp(media2, true, true); });
             LinearLayout.LayoutParams m2lp = new LinearLayout.LayoutParams(-1, -2);
             m2lp.topMargin = a.dp(6);
-            openCard.addView(media2Row, m2lp);
+            box.addView(media2Row, m2lp);
         }
 
         if (first != null || media != null || media2 != null) {
             LinearLayout acts = new LinearLayout(a);
-            acts.addView(a.btn(Words.t("start_try_now"), () -> NagService.runOpen(a, false, words -> {
-                android.widget.Toast.makeText(a.getApplicationContext(), Words.f("start_open_toast", words),
-                        android.widget.Toast.LENGTH_LONG).show();
-                a.render();
-            })), new LinearLayout.LayoutParams(0, a.dp(50), 1f));
-            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(0, a.dp(50), 1f);
+            acts.addView(a.btn(Words.t("start_try_now"), () -> {
+                sh.dismiss();
+                NagService.runOpen(a, false, words -> {
+                    android.widget.Toast.makeText(a.getApplicationContext(), Words.f("start_open_toast", words),
+                            android.widget.Toast.LENGTH_LONG).show();
+                    a.render();
+                });
+            }), new LinearLayout.LayoutParams(0, a.dp(46), 1f));
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(0, a.dp(46), 1f);
             fp.leftMargin = a.dp(10);
             acts.addView(a.btn(Words.t("start_turn_off"), () -> {
+                sh.dismiss();
                 NagService.setOpenPick(a, null, null);
                 NagService.setOpenMediaPick(a, null);
                 NagService.setOpenMedia2Pick(a, null);
@@ -718,45 +853,16 @@ final class StartupScreen {
             }), fp);
             LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
             ap.topMargin = a.dp(12);
-            openCard.addView(acts, ap);
+            box.addView(acts, ap);
             String foot = (second != null ? Words.t("start_side_by_side_debug") : "")
                     + (last != null ? (second != null ? "\n" : "") + Words.f("start_last_time", last) : "");
             if (!foot.isEmpty()) {
-                TextView f = a.text(foot, 15, MainActivity.SUB, false);
-                f.setPadding(0, a.dp(10), 0, 0);
-                f.setLineSpacing(a.dp(3), 1f);
-                openCard.addView(f);
+                TextView f = a.text(foot, 14, MainActivity.SUB, false);
+                f.setPadding(0, a.dp(8), 0, 0);
+                box.addView(f);
             }
         }
-
-        // Issue #18: keep Wi-Fi on when wireless CarPlay / Android Auto turns it off (off by default).
-        View wSep = new View(a);
-        wSep.setBackgroundColor(MainActivity.LINE);
-        LinearLayout.LayoutParams wsp = new LinearLayout.LayoutParams(-1, Math.max(1, a.dp(1)));
-        wsp.topMargin = a.dp(14);
-        wsp.bottomMargin = a.dp(10);
-        openCard.addView(wSep, wsp);
-        LinearLayout wRow = new LinearLayout(a);
-        wRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout wTxt = new LinearLayout(a);
-        wTxt.setOrientation(LinearLayout.VERTICAL);
-        wTxt.addView(a.text(Words.t("start_keep_wifi"), 17, MainActivity.TEXT, true));
-        wTxt.addView(a.text(Words.t("start_keep_wifi_sub"), 15, MainActivity.SUB, false));
-        LinearLayout.LayoutParams wtp = new LinearLayout.LayoutParams(0, -2, 1f);
-        wtp.rightMargin = a.dp(10);
-        wRow.addView(wTxt, wtp);
-        Toggle wTog = new Toggle(a);
-        wTog.setLabel(Words.t("start_keep_wifi_spoken"));
-        wTog.setOn(NagService.keepWifiOn(a), false);
-        wTog.setOnChange(on -> NagService.setKeepWifiOn(a, on));
-        wRow.addView(wTog, new LinearLayout.LayoutParams(a.dp(MainActivity.SWITCH_W), a.dp(MainActivity.SWITCH_H)));
-        wRow.setClickable(true);
-        wRow.setOnClickListener(v -> wTog.flip());
-        openCard.addView(wRow, new LinearLayout.LayoutParams(-1, -2));
-        String preferred = NagService.startupWifiSsid(a);
-        openCard.addView(a.linkRow(Words.t("start_wifi_saved"),
-                a.text(preferred.isEmpty() ? Words.t("start_wifi_saved_off") : preferred, 15, MainActivity.SUB, false),
-                this::pickStartupWifi));
+        sh.button(Words.t("btn_done"), true, null).show();
     }
 
     /**

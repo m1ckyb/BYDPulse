@@ -331,7 +331,7 @@ public class MainActivity extends Activity {
     private CockpitHubView.TopBar betaTopBar;
     private CockpitHubView.BottomDock betaDock;
     private LinearLayout pulseMenuBox, sysSubBar, tripsSubBar, controlsSubBar;
-    private TextView ctrlTabPulseBtn, ctrlTabStartBtn;
+    private TextView ctrlTabStartBtn, ctrlTabLightsBtn, ctrlTabHudBtn, ctrlTabPhoneBtn;
     private TextView sysTabSystemBtn, sysTabTilesBtn, sysTabTeleBtn, sysTabHealthBtn;
     private TextView tripsTabSummaryBtn, tripsTabLogBtn, tripsTabChargingBtn;
     private ScrollView menuScroll;
@@ -404,27 +404,44 @@ public class MainActivity extends Activity {
         if (betaUi) bar.setGravity(Gravity.CENTER_HORIZONTAL);
         bar.setVisibility(View.GONE);
 
-        ctrlTabPulseBtn = text(Words.t("pulse_dock_controls"), 15, TEXT, true);
-        ctrlTabPulseBtn.setGravity(Gravity.CENTER);
-        ctrlTabPulseBtn.setSingleLine(true);
-        ctrlTabPulseBtn.setClickable(true);
-        ctrlTabPulseBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE));
-
         ctrlTabStartBtn = text(Words.t("pulse_sub_start_auto"), 15, TEXT, true);
         ctrlTabStartBtn.setGravity(Gravity.CENTER);
         ctrlTabStartBtn.setSingleLine(true);
         ctrlTabStartBtn.setClickable(true);
         ctrlTabStartBtn.setOnClickListener(v -> showTab(TAB_START));
 
-        TextView[] btns = {ctrlTabPulseBtn, ctrlTabStartBtn};
+        ctrlTabLightsBtn = text("Cabin & Lights", 15, TEXT, true);
+        ctrlTabLightsBtn.setGravity(Gravity.CENTER);
+        ctrlTabLightsBtn.setSingleLine(true);
+        ctrlTabLightsBtn.setClickable(true);
+        ctrlTabLightsBtn.setOnClickListener(v -> openPulseControlsTab(0));
+
+        ctrlTabHudBtn = text("HUD", 15, TEXT, true);
+        ctrlTabHudBtn.setGravity(Gravity.CENTER);
+        ctrlTabHudBtn.setSingleLine(true);
+        ctrlTabHudBtn.setClickable(true);
+        ctrlTabHudBtn.setOnClickListener(v -> openPulseControlsTab(1));
+
+        ctrlTabPhoneBtn = text("Automations & Phone", 15, TEXT, true);
+        ctrlTabPhoneBtn.setGravity(Gravity.CENTER);
+        ctrlTabPhoneBtn.setSingleLine(true);
+        ctrlTabPhoneBtn.setClickable(true);
+        ctrlTabPhoneBtn.setOnClickListener(v -> openPulseControlsTab(2));
+
+        TextView[] btns = {ctrlTabStartBtn, ctrlTabLightsBtn, ctrlTabHudBtn, ctrlTabPhoneBtn};
         for (int i = 0; i < btns.length; i++) {
-            btns[i].setMinWidth(dp(148));
-            btns[i].setPadding(dp(22), 0, dp(22), 0);
+            btns[i].setMinWidth(dp(116));
+            btns[i].setPadding(dp(18), 0, dp(18), 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
             if (i > 0) lp.leftMargin = dp(10);
             bar.addView(btns[i], lp);
         }
         return bar;
+    }
+
+    private void openPulseControlsTab(int idx) {
+        for (PulseExtensions.Tab pt : extraTabs) pt.selectControlsTab(idx);
+        showTab(PulseExtensions.TAB_PULSE);
     }
 
     private LinearLayout buildSystemSubBar() {
@@ -1251,8 +1268,11 @@ public class MainActivity extends Activity {
             boolean inCtrlGroup = betaUi && !launcherOnly && (tab == PulseExtensions.TAB_PULSE || tab == TAB_START);
             controlsSubBar.setVisibility(inCtrlGroup ? View.VISIBLE : View.GONE);
             if (inCtrlGroup) {
-                paintSubTab(ctrlTabPulseBtn, tab == PulseExtensions.TAB_PULSE, betaUi);
+                int cIdx = extraTabs.isEmpty() ? 0 : extraTabs.get(0).activeControlsTab();
                 paintSubTab(ctrlTabStartBtn, tab == TAB_START, betaUi);
+                paintSubTab(ctrlTabLightsBtn, tab == PulseExtensions.TAB_PULSE && cIdx == 0, betaUi);
+                paintSubTab(ctrlTabHudBtn, tab == PulseExtensions.TAB_PULSE && cIdx == 1, betaUi);
+                paintSubTab(ctrlTabPhoneBtn, tab == PulseExtensions.TAB_PULSE && cIdx == 2, betaUi);
             }
         }
     }

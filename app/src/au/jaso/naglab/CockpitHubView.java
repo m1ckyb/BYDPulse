@@ -440,7 +440,7 @@ final class CockpitHubView {
             driverPill.setBackground(pillBg(BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, a.dp(10)));
             driverPill.setPadding(a.dp(14), a.dp(6), a.dp(14), a.dp(6));
             driverPill.setClickable(true);
-            driverPill.setOnClickListener(v -> host.openTab(MainActivity.TAB_START));
+            driverPill.setOnClickListener(v -> a.driverSheet());
             LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-2, -2);
             dLp.leftMargin = a.dp(10);
             view.addView(driverPill, dLp);
