@@ -51,6 +51,7 @@ final class MediaWidgetHelper {
     private static final String AA_PKG = "com.ts.androidauto.projectionservice";
     private static final String AA_ACTION = "com.ts.androidauto.action.AndroidAutoService";
     private static final String AA_DESC = "com.ts.androidauto.sdk.aidl.IAndroidAutoService";
+    private static final String AA_STUB = "Lcom/ts/androidauto/sdk/aidl/IAndroidAutoService$Stub;";
     private static final String SOURCE_AA = "__android_auto__";
     private static final String SOURCE_CARPLAY = "__carplay__";
     private static final String CP_APP_PKG = "com.ts.carplay.app";
@@ -59,6 +60,7 @@ final class MediaWidgetHelper {
     // CarPlay Now Playing bridge (via ts-platform-library ServiceProvider -> ICarPlayAppManager)
     private static final int CP_KEY_PLAY = 1, CP_KEY_PAUSE = 2, CP_KEY_NEXT = 4, CP_KEY_PREV = 8, CP_KEY_PLAY_PAUSE = 64;
     private static final int CP_ACTION_DOWN = 0, CP_ACTION_UP = 1;
+    private static final int CP_REBINDS = 5, CP_UP = 2;
     private static volatile Object cpManager;
     private static volatile boolean cpInitAttempted;
     private static volatile boolean cpConnected;
@@ -67,7 +69,7 @@ final class MediaWidgetHelper {
     private static volatile String cpArtist = "";
     private static volatile String cpAlbum = "";
     private static volatile Bitmap cpArt;
-    private static volatile long cpDurationMs, cpElapsedMs;
+    private static volatile long cpDurationMs, cpElapsedMs, cpElapsedAt;
     private static volatile String cpDiag = "not bound yet";
     private static volatile int cpNpCount;
     private static volatile String cpReflectHint = "";
@@ -77,6 +79,7 @@ final class MediaWidgetHelper {
     private static volatile java.lang.reflect.Method cpUnregNpMethod;
     private static volatile int cpLastStatus = -1;
     private static volatile int cpRegAttempts;
+    private static volatile int cpRebinds;
     private static volatile long cpLastRegMs;
     private static volatile long cpLastRebindMs;
     private static final String BYD_MEDIA_PKG = "com.byd.localmusic";
@@ -142,13 +145,18 @@ final class MediaWidgetHelper {
         }
     };
 
-    private static final int TX_GET_MUSIC_STATUS = 21;
-    private static final int TX_PLAY = 22;
-    private static final int TX_PAUSE = 23;
-    private static final int TX_NEXT = 24;
-    private static final int TX_PREVIOUS = 25;
-    private static final int TX_GET_SESSION_STATUS = 26;
-    private static final int TX_GET_MEDIA_METADATA = 35;
+    // Dynamically resolved from IAndroidAutoService$Stub via Codes.inPackage (falling back to
+    // verified DiLink 5 Sealion 7 defaults when the projection APK isn't readable).
+    private static volatile int TX_GET_MUSIC_STATUS = 21;
+    private static volatile int TX_PLAY = 22;
+    private static volatile int TX_PAUSE = 23;
+    private static volatile int TX_NEXT = 24;
+    private static volatile int TX_PREVIOUS = 25;
+    private static volatile int TX_GET_SESSION_STATUS = 26;
+    private static volatile int TX_GET_MEDIA_METADATA = 35;
+    private static volatile int TX_GET_MEDIA_PROGRESS = -1;
+    private static volatile boolean aaCodesLoaded;
+    private static volatile int aaDurationSec, aaProgressSec;
 
     private static volatile IBinder aaBinder;
     private static boolean aaBound;
@@ -179,6 +187,26 @@ final class MediaWidgetHelper {
 
     static void bind(Context ctx) {
         bydPkgName = ctx.getPackageName();
+        if (!aaCodesLoaded) {
+            aaCodesLoaded = true;
+            final Context app = ctx.getApplicationContext();
+            new Thread(() -> {
+                try {
+                    java.util.Map<String, Integer> m = Codes.inPackage(app, AA_PKG, AA_STUB);
+                    if (m.containsKey("getMusicStatus")) TX_GET_MUSIC_STATUS = m.get("getMusicStatus");
+                    if (m.containsKey("play")) TX_PLAY = m.get("play");
+                    if (m.containsKey("pause")) TX_PAUSE = m.get("pause");
+                    if (m.containsKey("next")) TX_NEXT = m.get("next");
+                    if (m.containsKey("previous")) TX_PREVIOUS = m.get("previous");
+                    if (m.containsKey("getAndroidAutoSessionStatus")) TX_GET_SESSION_STATUS = m.get("getAndroidAutoSessionStatus");
+                    if (m.containsKey("getMediaMetadata")) TX_GET_MEDIA_METADATA = m.get("getMediaMetadata");
+                    if (m.containsKey("getMediaProgress")) TX_GET_MEDIA_PROGRESS = m.get("getMediaProgress");
+                    if (!m.isEmpty()) Log.w(DmsClient.TAG, "media: resolved " + m.size() + " dynamic AA Binder codes");
+                } catch (Throwable t) {
+                    Log.w(DmsClient.TAG, "media: dynamic AA code lookup skipped: " + t.getClass().getSimpleName());
+                }
+            }, "bydpulse-aa-codes").start();
+        }
         if (!aaBound) {
             try {
                 Intent i = new Intent(AA_ACTION);
@@ -288,7 +316,7 @@ final class MediaWidgetHelper {
                                 if (arg != null) onCarPlayNowPlaying(arg);
                             }
                         }
-                        return null;
+                        return ownProxy(proxy, mn, args);
                     });
             final java.lang.reflect.Method regNp = mgrCls.getMethod("registerNowPlayingListener", npCls);
             java.lang.reflect.Method unregNp = null;
@@ -309,8 +337,15 @@ final class MediaWidgetHelper {
                             cpConnected = false;
                             cpPlaying = false;
                             cpLastStatus = 0;
+                            cpTitle = "";
+                            cpArtist = "";
+                            cpAlbum = "";
+                            cpArt = null;
+                            cpNpCount = 0;
+                            cpDurationMs = 0;
+                            cpElapsedMs = 0;
                         }
-                        return null;
+                        return ownProxy(proxy, mn, args);
                     });
             mgrCls.getMethod("registerConnectionListener", connCls).invoke(mgr, connProxy);
             reregisterCarPlayNowPlaying("bind");
@@ -352,12 +387,16 @@ final class MediaWidgetHelper {
             int status = reflectIntField(info, "mPlaybackStatus", -1);
             long dur = reflectLongField(info, "mMediaItemPlaybackDurationMs", 0L);
             long el = reflectLongField(info, "mPlaybackElapsedTimeMs", 0L);
+            if (!title.isEmpty() && !title.equals(cpTitle)) cpDurationMs = 0;
             if (!title.isEmpty()) cpTitle = title;
             if (!artist.isEmpty() || !title.isEmpty()) cpArtist = artist;
             if (!album.isEmpty() || !title.isEmpty()) cpAlbum = album;
             if (status >= 0) cpPlaying = (status == 1);
             if (dur > 0) cpDurationMs = dur;
-            if (el >= 0) cpElapsedMs = el;
+            if (el >= 0) {
+                cpElapsedMs = el;
+                cpElapsedAt = SystemClock.elapsedRealtime();
+            }
             cpConnected = true;
 
             // Scan all artwork/image/bitmap/byte[] fields & getters on NowPlayingInfo
@@ -518,6 +557,16 @@ final class MediaWidgetHelper {
         }
     }
 
+    /** Standard Object methods for dynamic listener proxies (prevents NPE inside BYD's List.remove). */
+    private static Object ownProxy(Object proxy, String method, Object[] args) {
+        switch (method) {
+            case "equals": return args != null && args.length == 1 && proxy == args[0];
+            case "hashCode": return System.identityHashCode(proxy);
+            case "toString": return "bydpulse listener";
+            default: return null;
+        }
+    }
+
     private static boolean isCarPlaySessionActive() {
         Object mgr = cpManager;
         if (mgr == null) return cpConnected;
@@ -527,16 +576,18 @@ final class MediaWidgetHelper {
                 int st = (Integer) r;
                 if (st > 0) {
                     long now = SystemClock.elapsedRealtime();
-                    if (cpLastStatus == 0) {
+                    if (cpLastStatus == 0 || (st == CP_UP && cpLastStatus != CP_UP)) {
                         // Session just came back after car sleep/wake or CarPlay reconnect:
                         // re-register INowPlayingListener so the new session pushes callbacks.
+                        cpRebinds = 0;
                         cpRegAttempts = 0;
                         reregisterCarPlayNowPlaying("session-up");
                     } else if (cpNpCount == 0 && (now - cpLastRegMs) >= 10_000L) {
                         if (cpRegAttempts < 2) {
                             reregisterCarPlayNowPlaying("np0-retry");
-                        } else if (cpAppCtx != null && (now - cpLastRebindMs) >= 30_000L) {
+                        } else if (cpAppCtx != null && cpRebinds < CP_REBINDS && (now - cpLastRebindMs) >= 30_000L) {
                             cpLastRebindMs = now;
+                            cpRebinds++;
                             cpRegAttempts = 0;
                             cpInitAttempted = false;
                             bindCarPlay(cpAppCtx);
@@ -554,6 +605,9 @@ final class MediaWidgetHelper {
                         cpArt = null;
                         cpNpCount = 0;
                         cpRegAttempts = 0;
+                        cpRebinds = 0;
+                        cpDurationMs = 0;
+                        cpElapsedMs = 0;
                     }
                     cpLastStatus = 0;
                     cpConnected = false;
@@ -591,7 +645,11 @@ final class MediaWidgetHelper {
     /** Normalized 0..1 playback progress for the active track (or -1 when unknown). */
     static float progressFraction() {
         if (SOURCE_CARPLAY.equals(activeSourceId) && cpDurationMs > 0 && cpElapsedMs >= 0) {
-            return Math.max(0f, Math.min(1f, (float) cpElapsedMs / (float) cpDurationMs));
+            long at = cpElapsedMs + (cpPlaying && cpElapsedAt > 0 ? (SystemClock.elapsedRealtime() - cpElapsedAt) : 0L);
+            return Math.max(0f, Math.min(1f, (float) at / (float) cpDurationMs));
+        }
+        if (SOURCE_AA.equals(activeSourceId) && aaDurationSec > 0 && aaProgressSec >= 0) {
+            return Math.max(0f, Math.min(1f, (float) aaProgressSec / (float) aaDurationSec));
         }
         return -1f;
     }
@@ -726,7 +784,9 @@ final class MediaWidgetHelper {
             String album = str(r.readString());
             String artist = str(r.readString());
             String artPath = str(r.readString());
-            r.readInt(); // durationSeconds
+            int durSec = r.readInt(); // durationSeconds
+            aaDurationSec = durSec;
+            aaProgressSec = (durSec > 0 && TX_GET_MEDIA_PROGRESS > 0) ? aaCallInt(TX_GET_MEDIA_PROGRESS) : -1;
             int artLen = r.readInt();
             Bitmap art = null;
             String key = "aa|" + song + "|" + artist + "|" + artLen + "|" + artPath;
