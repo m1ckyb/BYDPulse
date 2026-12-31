@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="255"
-    android:versionName="2026.12.15">
+    android:versionCode="257"
+    android:versionName="2027.1.0-exp2">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -80,11 +80,13 @@
             </intent-filter>
         </activity>
 
-        <!-- Dedicated HOME alias targeting LauncherActivity so CATEGORY_HOME is isolated
-             from the stock-dock LAUNCHER component. -->
+        <!-- Dedicated HOME alias targeting LauncherActivity. Disabled by default so BYD's
+             stock bottom dock treats BYD Pulse as a regular dock app (like Nag Killer) and
+             doesn't unpin it on APK updates; enabled dynamically when Default Home is turned on. -->
         <activity-alias
             android:name=".PulseHomeAlias"
             android:targetActivity="au.jaso.naglab.LauncherActivity"
+            android:enabled="false"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

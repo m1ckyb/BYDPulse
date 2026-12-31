@@ -600,6 +600,9 @@ public class NagService extends Service implements DmsClient.Listener {
     }
     /** A driver switch's light is read back after this: the car reads a write about a second late. */
     private static final long LIGHT_SWITCH_READ_MS = 1500L;
+    /** At a driver switch the colour goes this long after the brightness, on its own like a tap on
+     *  the page. Both in one go: the brightness went in and the colour didn't (#113). */
+    private static final long LIGHT_COLOUR_AFTER_MS = 500L;
 
     /** The cabin's light goes from driver `from` to driver n. Handler thread, the car answering. */
     private void lightSwitch(int from, int n) {
@@ -637,26 +640,44 @@ public class NagService extends Service implements DmsClient.Listener {
         if (still) adas.lightEffectsOff(fx);
         if (col > 0) lightGiven();
         lightAsk++;
-        final Runnable send = () -> {
-            if (col > 0) adas.setAmbientRawIal(col);
-            if (b > 0) adas.setAmbientBrightness(b);
-        };
-        send.run();
         lightHand.sent(col, cabinBefore);
         brightHand.sent(b, brightBefore);
         final int ask = lightAsk;
-        if (still) h.postDelayed(() -> {
-            if (ask == lightAsk && adas.isReady()) send.run();
-        }, LIGHT_AGAIN_MS);
+        if (b > 0) {
+            adas.setAmbientBrightness(b);
+            if (still) h.postDelayed(() -> {
+                if (ask == lightAsk && adas.isReady()) adas.setAmbientBrightness(b);
+            }, LIGHT_AGAIN_MS);
+        }
+        final long colourAt = col > 0 && b > 0 ? LIGHT_COLOUR_AFTER_MS + (still ? LIGHT_AGAIN_MS : 0) : 0;
+        if (col > 0) {
+            if (colourAt == 0) adas.setAmbientRawIal(col);
+            else h.postDelayed(() -> {
+                if (ask == lightAsk && adas.isReady()) adas.setAmbientRawIal(col);
+            }, colourAt);
+            if (still) h.postDelayed(() -> {
+                if (ask == lightAsk && adas.isReady()) adas.setAmbientRawIal(col);
+            }, colourAt + LIGHT_AGAIN_MS);
+        }
         if (col <= 0 && b <= 0 && !still) return;
+        lightCheck(n, col, b, fx, still, ask, false, colourAt + LIGHT_SWITCH_READ_MS);
+    }
+
+    /** Reads driver n's light back after a switch and writes the event line. A colour that didn't
+     *  take goes once more on its own (again = that was this one). Handler thread. */
+    private void lightCheck(final int n, final int col, final int b, final int[] fx,
+                            final boolean still, final int ask, final boolean again, long inMs) {
         h.postDelayed(() -> {
             // something newer went to the light meanwhile: this read-back would judge that one
             if (ask != lightAsk || !adas.isReady()) return;
-            StringBuilder line = new StringBuilder("cabin light for driver " + n + " (driver switch)");
+            StringBuilder line = new StringBuilder("cabin light for driver " + n + " (driver switch"
+                    + (again ? ", colour sent again)" : ")"));
+            boolean retry = false;
             if (col > 0) {
                 int read = lightColour();
                 lightHand.read(read);
                 int r = DriverPage.colourVerdict(col, read);
+                retry = !again && r == DriverPage.DIDNT_TAKE && lightHand.waiting();
                 line.append(": colour ").append(col).append(", car reads ").append(read).append(" (")
                         .append(r == DriverPage.TOOK ? "took" : r == DriverPage.DIDNT_TAKE ? "didn't take" : "no reading").append(")");
             }
@@ -674,7 +695,11 @@ public class NagService extends Service implements DmsClient.Listener {
             }
             Log.w(TAG, line.toString());
             event(this, line.toString());
-        }, LIGHT_SWITCH_READ_MS);
+            if (retry) {
+                adas.setAmbientRawIal(col);
+                lightCheck(n, col, b, fx, still, ask, true, LIGHT_SWITCH_READ_MS);
+            }
+        }, inMs);
     }
 
     /** The cabin's colour at a switch isn't the last driver's (the one sent for them never
@@ -2982,6 +3007,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 d.mediaArtist = mt.artist;
                 d.mediaPlaying = mt.playing;
                 d.mediaProgress = MediaWidgetHelper.progressFraction();
+                d.mediaLengthMs = MediaWidgetHelper.durationMs();
                 d.mediaArt = mt.art;
             }
             final boolean over = dashOverOn(NagService.this);
@@ -6313,6 +6339,79 @@ public class NagService extends Service implements DmsClient.Listener {
         int next = PulseFeatures.nextDriveMode(cur);
         pulseSetDriveMode(c, next);
         return next;
+    }
+
+    private static volatile int savedDrlBeforeAway = -1;
+    private static volatile int savedMirrorsBeforeCamp = -1;
+
+    /** Turn Daytime Running Lights (DRLs) off while Pet / Away / Camp Mode is active (Park-only),
+     *  and restore the saved state on exit, reading back every write. */
+    static void pulseSetDrlOffForAway(Context c, final boolean awayOn) {
+        final NagService s = self;
+        if (s == null) return;
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            if (awayOn) {
+                Trips.Reading r = live;
+                float spd = r != null ? r.speed : Float.NaN;
+                if (!Seats.mayMove(pulseGear, spd)) {
+                    Log.w(TAG, "away mode: skip DRL off (not in Park)");
+                    return;
+                }
+                int cur = s.adas.dayTimeLightState();
+                // Sealion 7 exposes setDayTimeLightState (369) without a body getter; default restore to 1 (ON)
+                if (savedDrlBeforeAway < 0) savedDrlBeforeAway = cur > 0 ? cur : 1;
+                // Verified: 1 = ON, 2 = OFF
+                int offVal = 2;
+                int res = s.adas.setDayTimeLightState(offVal);
+                Log.w(TAG, "away mode: DRL off (" + cur + " -> " + offVal + ") call=" + res);
+                s.h.postDelayed(() -> {
+                    if (!s.adas.isReady()) return;
+                    int after = s.adas.dayTimeLightState();
+                    boolean lamps = s.adas.lampsOn();
+                    Log.w(TAG, "away mode: DRL off read-back=" + after + " lampsOn=" + lamps);
+                }, 600L);
+            } else {
+                int restore = savedDrlBeforeAway;
+                savedDrlBeforeAway = -1;
+                if (restore < 0) return;
+                int res = s.adas.setDayTimeLightState(restore);
+                Log.w(TAG, "away mode: DRL restore -> " + restore + " call=" + res);
+                s.h.postDelayed(() -> {
+                    if (!s.adas.isReady()) return;
+                    int after = s.adas.dayTimeLightState();
+                    Log.w(TAG, "away mode: DRL restore read-back=" + after);
+                }, 600L);
+            }
+        });
+    }
+
+    /** Fold side mirrors in Park-only Camp Mode and restore previous state on exit (read-back included). */
+    static void pulseSetCampMirrors(Context c, final boolean campOn) {
+        final NagService s = self;
+        if (s == null) return;
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            Trips.Reading r = live;
+            float spd = r != null ? r.speed : Float.NaN;
+            if (!Seats.mayMove(pulseGear, spd)) {
+                Log.w(TAG, "camp mode: skip mirror fold (not in Park)");
+                return;
+            }
+            if (campOn) {
+                int cur = s.adas.mirrorsFolded();
+                if (savedMirrorsBeforeCamp < 0) savedMirrorsBeforeCamp = cur;
+                if (cur != 1) {
+                    s.adas.setMirrorsFolded(true);
+                }
+            } else {
+                int prev = savedMirrorsBeforeCamp;
+                savedMirrorsBeforeCamp = -1;
+                if (prev == 0) {
+                    s.adas.setMirrorsFolded(false);
+                }
+            }
+        });
     }
 
     static void pulseScene(Context c, final String scene) {

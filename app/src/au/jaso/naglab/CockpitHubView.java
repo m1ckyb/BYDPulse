@@ -51,8 +51,6 @@ final class CockpitHubView {
     private final TextView[] driveBtns = new TextView[3]; // 0 Normal, 1 Eco, 2 Sport
     private final TextView regenBtn, hudBtn;
     private final TextView nagsPill, avgSpeedPill;
-    private final ImageView mediaArt;
-    private final TextView mediaTitle, mediaArtist, mediaPlayBtn;
 
     CockpitHubView(MainActivity activity, Host host) {
         this.a = activity;
@@ -154,48 +152,6 @@ final class CockpitHubView {
         aCard.addView(startAutoPill, sap);
         rightCol.addView(aCard, acp);
 
-        // Card 3: NOW PLAYING
-        LinearLayout mCard = styledCard();
-        LinearLayout.LayoutParams mcp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        mcp.topMargin = a.dp(12);
-        mCard.addView(sectionHeader(Words.t("pulse_ui_now_playing")));
-
-        LinearLayout mBody = new LinearLayout(a);
-        mBody.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams mbp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        mbp.topMargin = a.dp(10);
-
-        mediaArt = new ImageView(a);
-        mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        mediaArt.setBackground(pillBg(BrandConfig.RAISED, BrandConfig.LINE, a.dp(10)));
-        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(a.dp(54), a.dp(54));
-        artLp.rightMargin = a.dp(12);
-        mBody.addView(mediaArt, artLp);
-
-        LinearLayout mTxt = new LinearLayout(a);
-        mTxt.setOrientation(LinearLayout.VERTICAL);
-        mediaTitle = a.text(Words.t("pulse_ui_nothing_playing"), 16, BrandConfig.TEXT, true);
-        mediaTitle.setSingleLine(true);
-        mediaTitle.setEllipsize(TextUtils.TruncateAt.END);
-        mediaArtist = a.text(Words.t("pulse_ui_media_hint"), 13, BrandConfig.SUB, false);
-        mediaArtist.setSingleLine(true);
-        mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
-        mTxt.addView(mediaTitle);
-        mTxt.addView(mediaArtist);
-        mBody.addView(mTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView prevBtn = mediaBtn("⏮", false, () -> { MediaWidgetHelper.prev(a); refreshMedia(); });
-        mediaPlayBtn = mediaBtn("▶", true, () -> { MediaWidgetHelper.playPause(a); refreshMedia(); });
-        TextView nextBtn = mediaBtn("⏭", false, () -> { MediaWidgetHelper.next(a); refreshMedia(); });
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(a.dp(42), a.dp(42));
-        btnLp.leftMargin = a.dp(6);
-        mBody.addView(prevBtn, btnLp);
-        mBody.addView(mediaPlayBtn, btnLp);
-        mBody.addView(nextBtn, btnLp);
-
-        mCard.addView(mBody, mbp);
-        rightCol.addView(mCard, mcp);
-
         root.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 1f));
     }
 
@@ -278,35 +234,23 @@ final class CockpitHubView {
         boolean avgOn = NagService.isAvgSpeedEnabled(a);
         if (avgOn) {
             String st = NagService.avgSpeedStatusLine(a);
-            avgSpeedPill.setText(Words.f("pulse_hub_avg_speed_armed", st != null && !st.isEmpty() ? st : "Armed"));
-        } else {
-            avgSpeedPill.setText(Words.t("pulse_hub_avg_speed_off"));
-        }
-
-        refreshMedia();
-    }
-
-    private void refreshMedia() {
-        try {
-            MediaWidgetHelper.TrackInfo info = MediaWidgetHelper.read(a);
-            if (info != null && info.title != null && !info.title.trim().isEmpty()) {
-                mediaTitle.setText(info.title);
-                String sub = (info.artist != null && !info.artist.trim().isEmpty())
-                        ? info.artist : (info.appName != null ? info.appName : "");
-                mediaArtist.setText(sub);
-                mediaPlayBtn.setText(info.playing ? "⏸" : "▶");
-                if (info.art != null) {
-                    mediaArt.setImageBitmap(info.art);
-                } else {
-                    mediaArt.setImageDrawable(null);
+            // Hide AU-only average speed banner when far outside Australia (e.g. EU cars)
+            boolean farOutsideAu = false;
+            if (st != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\((\\d+(?:\\.\\d+)?)\\s*km\\)").matcher(st);
+                if (m.find()) {
+                    try { farOutsideAu = Double.parseDouble(m.group(1)) > 500.0; } catch (Throwable ignored) {}
                 }
-            } else {
-                mediaTitle.setText(Words.t("pulse_ui_nothing_playing"));
-                mediaArtist.setText(Words.t("pulse_ui_media_hint"));
-                mediaPlayBtn.setText("▶");
-                mediaArt.setImageDrawable(null);
             }
-        } catch (Throwable ignored) {}
+            if (farOutsideAu) {
+                avgSpeedPill.setVisibility(View.GONE);
+            } else {
+                avgSpeedPill.setVisibility(View.VISIBLE);
+                avgSpeedPill.setText(Words.f("pulse_hub_avg_speed_armed", st != null && !st.isEmpty() ? st : "Armed"));
+            }
+        } else {
+            avgSpeedPill.setVisibility(View.GONE);
+        }
     }
 
     private LinearLayout styledCard() {

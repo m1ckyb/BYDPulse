@@ -249,12 +249,28 @@ final class LauncherStore {
 
     static final String HOME_ALIAS = "au.jaso.naglab.PulseHomeAlias";
 
+    /** Enable or disable the CATEGORY_HOME alias dynamically. Keeping it disabled when not
+     *  used as Default Home prevents BYD's stock dock from unpinning BYD Pulse on APK updates. */
+    static void setHomeAliasEnabled(Context ctx, boolean enabled) {
+        try {
+            PackageManager pm = ctx.getApplicationContext().getPackageManager();
+            ComponentName cn = new ComponentName(ctx.getPackageName(), HOME_ALIAS);
+            int state = enabled
+                    ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            if (pm.getComponentEnabledSetting(cn) != state) {
+                pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP);
+                Log.w(DmsClient.TAG, "launcher: PulseHomeAlias enabled=" + enabled);
+            }
+        } catch (Throwable t) {
+            Log.w(DmsClient.TAG, "launcher: setHomeAliasEnabled(" + enabled + ") failed: " + t.getMessage());
+        }
+    }
+
     /** Bring BYD Pulse's LauncherActivity directly to the foreground (works even when ADB is off). */
     static boolean launchPulseHome(Context ctx, String why) {
         try {
-            Intent i = new Intent(Intent.ACTION_MAIN);
-            i.addCategory(Intent.CATEGORY_HOME);
-            i.setComponent(new ComponentName(ctx.getPackageName(), HOME_ALIAS));
+            Intent i = new Intent(ctx.getApplicationContext(), LauncherActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
                     | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
@@ -321,6 +337,7 @@ final class LauncherStore {
 
     static void setKeepDefaultHome(Context ctx, boolean keep) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_KEEP_HOME, keep).apply();
+        setHomeAliasEnabled(ctx, keep);
     }
 
     /** Re-assert BYD Pulse as the system default Home launcher via local ADB (interactive toggle). */
@@ -349,6 +366,7 @@ final class LauncherStore {
     }
 
     private static boolean setDefaultHomeSync(Context app, boolean openHome, boolean offerKey) {
+        setHomeAliasEnabled(app, true);
         AdbLocal adb = null;
         try {
             adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app), "naglab@sealion7",
@@ -418,6 +436,7 @@ final class LauncherStore {
     }
 
     static void openDefaultLauncherSettings(Context ctx) {
+        setHomeAliasEnabled(ctx, true);
         for (String action : Arrays.asList(Settings.ACTION_HOME_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, Settings.ACTION_SETTINGS)) {
             try {
                 Intent i = new Intent(action);

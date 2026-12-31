@@ -47,9 +47,13 @@ public class PetModeActivity extends Activity {
     private static volatile PetModeActivity currentInst;
 
     private final Handler h = new Handler(Looper.getMainLooper());
+    private LinearLayout rootView;
+    private TextView badgeTv;
     private TextView tempTv;
     private TextView statusTv;
     private TextView msgTv;
+    private TextView campBtn;
+    private boolean campModeOn;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
     private boolean audioSilenced;
@@ -134,6 +138,8 @@ public class PetModeActivity extends Activity {
         if (currentInst == this) currentInst = null;
         h.removeCallbacks(refresh);
         restoreAudio();
+        setCampMode(false);
+        NagService.pulseSetDrlOffForAway(this, false);
         super.onDestroy();
     }
 
@@ -282,22 +288,56 @@ public class PetModeActivity extends Activity {
 
     private void exitPetMode() {
         restoreAudio();
-        Toast.makeText(this, "Away Mode off — audio & Android Auto resumed", Toast.LENGTH_SHORT).show();
+        setCampMode(false);
+        NagService.pulseSetDrlOffForAway(this, false);
+        Toast.makeText(this, "Away Mode off — audio, DRLs & Android Auto resumed", Toast.LENGTH_SHORT).show();
         finish();
+    }
+
+    /** Park-only Camp Mode: dims screen to overnight minimum, lowers overlay contrast,
+     *  ensures DRLs are off, and folds side mirrors; restores everything cleanly on exit. */
+    private void setCampMode(boolean on) {
+        if (on) {
+            Trips.Reading r = NagService.live;
+            int gear = NagService.pulseGear > 0 ? NagService.pulseGear : (r != null ? r.gear : -1);
+            float spd = r != null ? r.speed : Float.NaN;
+            if (!Seats.mayMove(gear, spd)) {
+                Toast.makeText(this, "Camp Mode is only available in Park", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+        if (campModeOn == on) return;
+        campModeOn = on;
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = on ? 0.02f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignored) {
+        }
+        if (rootView != null) rootView.setAlpha(on ? 0.25f : 1f);
+        if (badgeTv != null) {
+            badgeTv.setText(on ? "CAMP MODE  ·  SCREEN DIMMED  ·  DRLs OFF" : "AWAY MODE  ·  AUDIO PAUSED");
+        }
+        if (campBtn != null) {
+            campBtn.setText(on ? "Camp Mode: ON" : "Camp Mode (Dim)");
+        }
+        NagService.pulseSetCampMirrors(this, on);
+        if (on) NagService.pulseSetDrlOffForAway(this, true);
     }
 
     private View buildUi() {
         LinearLayout root = new LinearLayout(this);
+        rootView = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(BrandConfig.BG);
         root.setPadding(dp(40), dp(28), dp(40), dp(28));
 
         // Top badge
-        TextView badge = makeText("AWAY MODE  ·  AUDIO PAUSED", 16, BrandConfig.ACCENT, true);
-        badge.setBackground(pill(BrandConfig.ACCENT_DEEP, dp(99), BrandConfig.ACCENT, dp(1)));
-        badge.setPadding(dp(20), dp(8), dp(20), dp(8));
-        root.addView(badge, new LinearLayout.LayoutParams(-2, -2));
+        badgeTv = makeText("AWAY MODE  ·  AUDIO PAUSED", 16, BrandConfig.ACCENT, true);
+        badgeTv.setBackground(pill(BrandConfig.ACCENT_DEEP, dp(99), BrandConfig.ACCENT, dp(1)));
+        badgeTv.setPadding(dp(20), dp(8), dp(20), dp(8));
+        root.addView(badgeTv, new LinearLayout.LayoutParams(-2, -2));
 
         // Giant temperature readout
         tempTv = makeText("21°C", 92, BrandConfig.TEXT, true);
@@ -337,10 +377,16 @@ public class PetModeActivity extends Activity {
                 this::showEditMessageDialog);
         actions.addView(editBtn, new LinearLayout.LayoutParams(-2, -2));
 
+        campBtn = makeButton("Camp Mode (Dim)", BrandConfig.RAISED, BrandConfig.TEXT, BrandConfig.LINE,
+                () -> setCampMode(!campModeOn));
+        LinearLayout.LayoutParams cmLp = new LinearLayout.LayoutParams(-2, -2);
+        cmLp.leftMargin = dp(14);
+        actions.addView(campBtn, cmLp);
+
         TextView exitBtn = makeButton("Exit Away Mode (Resume Audio)",
                 BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT, BrandConfig.ACCENT, this::exitPetMode);
         LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(-2, -2);
-        eLp.leftMargin = dp(18);
+        eLp.leftMargin = dp(14);
         actions.addView(exitBtn, eLp);
 
         root.addView(actions, aLp);

@@ -1922,6 +1922,51 @@ final class AdasClient {
         return low == 1 || high == 1 || side == 1;
     }
 
+    /** Daytime Running Lights (DRL) switch state (read-only): tries ICarBodyService,
+     *  then ISettingService.getNightDRLightOnInd, then legacy BYDAutoLightDevice if present. */
+    int dayTimeLightState() {
+        Codes c = Codes.get();
+        int v = orMinus(call(body, BODY_DESC, c.code(c.body, "getDayTimeLightState"), "getDayTimeLightState", null));
+        if (v >= 0) return v;
+        v = orMinus(call(setting, SETTING_DESC, c.code(c.setting, "getNightDRLightOnInd"), "getNightDRLightOnInd", null));
+        if (v >= 0) return v;
+        try {
+            Class<?> cls = Class.forName("android.hardware.bydauto.light.BYDAutoLightDevice");
+            Object dev = cls.getMethod("getInstance", android.content.Context.class).invoke(null, ctx);
+            if (dev != null) {
+                Object r = cls.getMethod("getDayTimeLightState").invoke(dev);
+                if (r instanceof Integer) return (Integer) r;
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
+    /** Set Daytime Running Lights (DRL) state (1 = ON, 2 = OFF, Park-only Away/Camp Mode).
+     *  Tries ICarBodyService.setDayTimeLightState first, then ISettingService.setNightDRLightOnInd,
+     *  then legacy BYDAutoLightDevice if present. */
+    int setDayTimeLightState(int state) {
+        Codes c = Codes.get();
+        int code = c.code(c.body, "setDayTimeLightState");
+        int res = code > 0 ? call(body, BODY_DESC, code, "setDayTimeLightState", state) : Integer.MIN_VALUE;
+        int setCode = c.code(c.setting, "setNightDRLightOnInd");
+        if (setCode > 0) {
+            call(setting, SETTING_DESC, setCode, "setNightDRLightOnInd", state);
+        }
+        if (res == Integer.MIN_VALUE) {
+            try {
+                Class<?> cls = Class.forName("android.hardware.bydauto.light.BYDAutoLightDevice");
+                Object dev = cls.getMethod("getInstance", android.content.Context.class).invoke(null, ctx);
+                if (dev != null) {
+                    Object r = cls.getMethod("setDayTimeLightState", int.class).invoke(dev, state);
+                    if (r instanceof Integer) res = (Integer) r;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return res;
+    }
+
     /** Live traction / regen power in kW (negative = regen, positive = usage, NaN = unavailable). */
     float livePowerKw() {
         Codes c = Codes.get();

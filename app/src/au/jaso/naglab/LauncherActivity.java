@@ -69,6 +69,8 @@ public class LauncherActivity extends Activity {
     // Media card
     private ImageView mediaArt;
     private TextView mediaTitle, mediaArtist, mediaApp, mediaPlayBtn;
+    private LinearLayout mediaProgTrack;
+    private View mediaProgFill, mediaProgRest;
     private FrameLayout radioWidgetHostBox;
     private BydRadioWidgetBridge radioWidgetBridge;
 
@@ -901,6 +903,20 @@ public class LauncherActivity extends Activity {
             row.addView(ctrls, new LinearLayout.LayoutParams(-2, -2));
 
             c.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+            // Thin playback progress bar (driven by MediaWidgetHelper.progressFraction(), hidden when unknown)
+            mediaProgTrack = new LinearLayout(this);
+            mediaProgTrack.setOrientation(LinearLayout.HORIZONTAL);
+            mediaProgTrack.setBackground(pillBg(BrandConfig.PILL_BG, dp(2), 0, 0));
+            mediaProgFill = new View(this);
+            mediaProgFill.setBackground(pillBg(BrandConfig.ACCENT, dp(2), 0, 0));
+            mediaProgRest = new View(this);
+            mediaProgTrack.addView(mediaProgFill, new LinearLayout.LayoutParams(0, -1, 0f));
+            mediaProgTrack.addView(mediaProgRest, new LinearLayout.LayoutParams(0, -1, 1f));
+            mediaProgTrack.setVisibility(View.GONE);
+            LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(-1, dp(3));
+            progLp.topMargin = dp(8);
+            c.addView(mediaProgTrack, progLp);
             return c;
         }
         c.setOrientation(LinearLayout.HORIZONTAL);
@@ -2096,10 +2112,12 @@ public class LauncherActivity extends Activity {
             String setPass = PulseFeatures.acTempLabel(t.deputyTemp);
             String setDrv = PulseFeatures.acTempLabel(t.mainTemp);
             heroCabin.setText(setPass + " / " + setDrv);
-            if (t.pm25In >= 0 || t.pm25Out >= 0) {
+            if (t.pm25In >= 0 && t.pm25Out >= 0) {
+                heroShade.setText(Words.f("pulse_ln_pm25", t.pm25In, t.pm25Out));
+            } else if (t.pm25In >= 0 || t.pm25Out >= 0) {
                 String pIn = t.pm25In >= 0 ? String.valueOf(t.pm25In) : "—";
                 String pOut = t.pm25Out >= 0 ? String.valueOf(t.pm25Out) : "—";
-                heroShade.setText(Words.f("pulse_ln_pm25", pIn, pOut));
+                heroShade.setText("PM2.5 " + pIn + " · " + pOut);
             } else {
                 heroShade.setText(Words.f("pulse_ln_shade", t.sunshadePct >= 0 ? t.sunshadePct + "%" : "—"));
             }
@@ -2568,6 +2586,18 @@ public class LauncherActivity extends Activity {
         if (info.sourceCount > 1) srcLabel += " ↻";
         mediaApp.setText(srcLabel);
         mediaPlayBtn.setText(info.playing ? "⏸" : "▶");
+        if (mediaProgTrack != null && mediaProgFill != null && mediaProgRest != null) {
+            float frac = info.hasSession ? MediaWidgetHelper.progressFraction() : -1f;
+            if (frac >= 0f) {
+                float clamped = Math.max(0f, Math.min(1f, frac));
+                mediaProgTrack.setVisibility(View.VISIBLE);
+                ((LinearLayout.LayoutParams) mediaProgFill.getLayoutParams()).weight = clamped;
+                ((LinearLayout.LayoutParams) mediaProgRest.getLayoutParams()).weight = Math.max(0.0001f, 1f - clamped);
+                mediaProgTrack.requestLayout();
+            } else {
+                mediaProgTrack.setVisibility(View.GONE);
+            }
+        }
         if (info.art != null) {
             mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
             mediaArt.setPadding(0, 0, 0, 0);
@@ -2860,10 +2890,12 @@ public class LauncherActivity extends Activity {
 
         final Runnable syncDlg = () -> {
             PulseFeatures.Telemetry t = NagService.pulseTelemetry;
-            if (t != null && (t.pm25In >= 0 || t.pm25Out >= 0)) {
+            if (t != null && t.pm25In >= 0 && t.pm25Out >= 0) {
+                pmTv.setText(Words.f("pulse_ln_pm25", t.pm25In, t.pm25Out));
+            } else if (t != null && (t.pm25In >= 0 || t.pm25Out >= 0)) {
                 String pIn = t.pm25In >= 0 ? String.valueOf(t.pm25In) : "—";
                 String pOut = t.pm25Out >= 0 ? String.valueOf(t.pm25Out) : "—";
-                pmTv.setText(Words.f("pulse_ln_pm25", pIn, pOut));
+                pmTv.setText("PM2.5 " + pIn + " · " + pOut);
             } else {
                 pmTv.setText("PM2.5 —");
             }

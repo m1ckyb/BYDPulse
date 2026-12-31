@@ -654,6 +654,13 @@ final class MediaWidgetHelper {
         return -1f;
     }
 
+    /** Total length in milliseconds of the active track (or -1 when unknown), for dash running time. */
+    static long durationMs() {
+        if (SOURCE_CARPLAY.equals(activeSourceId) && cpDurationMs > 0) return cpDurationMs;
+        if (SOURCE_AA.equals(activeSourceId) && aaDurationSec > 0) return aaDurationSec * 1000L;
+        return -1L;
+    }
+
     static void unbind(Context ctx) {
         if (aaBound) {
             try {
