@@ -1715,6 +1715,17 @@ public class NagService extends Service implements DmsClient.Listener {
             if (chargingNow != wasCharging) Log.w(TAG, "charging " + (chargingNow ? "began" : "ended") + " (seen)");
         }
         chargeStops(r.wall, chargingNow, plugged ? (int) ch[3] : -1);
+        if (AbrpClient.isEnabled(this)) {
+            int g = adas.gear();
+            boolean parkedNow = (g == Seats.GEAR_PARK);
+            float bTemp = Float.NaN;
+            int[] btRaw = adas.batteryTempRaw();
+            if (btRaw != null && btRaw.length >= 2 && btRaw[0] > -60 && btRaw[0] < 95) {
+                bTemp = (btRaw[0] + btRaw[1]) / 2f;
+            }
+            AbrpClient.tick(this, r, adas.power(), adas.speed(), parkedNow, chargingNow, fast,
+                    chargeKw, outsideTemp, bTemp);
+        }
         if (fast && !dcStamped) {
             // Seen with our own eyes: the DC plug, or more than the car can take on AC. Once
             // per plug-in is enough to mark the charge.

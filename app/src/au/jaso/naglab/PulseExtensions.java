@@ -69,6 +69,8 @@ final class PulseExtensions {
         private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn, avgSpeedBtn, avgSpeedDemoBtn, avgSpeedGrantBtn, avgSpeedStatusView;
         private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
         private TextView hudAutoBtn, hudAutoRangeVal, favContactsStatus;
+        private Toggle abrpToggle;
+        private TextView abrpStatusVal;
         private final TextView[] ambAreaBtns = new TextView[3];
         private final TextView[] ambBrightBtns = new TextView[6];
         private List<Trips.Trip> cachedTrips;
@@ -1195,6 +1197,44 @@ final class PulseExtensions {
             telePane.setOrientation(LinearLayout.VERTICAL);
             telePane.addView(tele, new LinearLayout.LayoutParams(-1, -2));
 
+            // ---- Optional ABRP Live Telemetry Card (opt-in, works on Private & Public builds) ----
+            LinearLayout abrpCard = a.card();
+            abrpCard.setPadding(a.dp(20), a.dp(14), a.dp(20), a.dp(14));
+            LinearLayout abrpRow = new LinearLayout(a);
+            abrpRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout abrpInfo = new LinearLayout(a);
+            abrpInfo.setOrientation(LinearLayout.VERTICAL);
+            abrpInfo.addView(a.text("ABRP Live Telemetry", 17, MainActivity.TEXT, true));
+            abrpStatusVal = a.text(AbrpClient.statusSummary(a), 13, MainActivity.SUB, false);
+            abrpInfo.addView(abrpStatusVal);
+            abrpRow.addView(abrpInfo, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            TextView abrpCfgBtn = a.text("Configure / QR…", 14, BrandConfig.ACCENT, true);
+            abrpCfgBtn.setPadding(a.dp(14), a.dp(9), a.dp(14), a.dp(9));
+            abrpCfgBtn.setBackground(MainActivity.round(BrandConfig.ACCENT_DEEP, a.dp(12)));
+            abrpCfgBtn.setOnClickListener(v -> showAbrpSheet());
+            LinearLayout.LayoutParams acp = new LinearLayout.LayoutParams(-2, -2);
+            acp.rightMargin = a.dp(12);
+            abrpRow.addView(abrpCfgBtn, acp);
+
+            abrpToggle = new Toggle(a);
+            abrpToggle.setLabel("ABRP Live Telemetry");
+            abrpToggle.setOn(AbrpClient.isEnabled(a), false);
+            abrpToggle.setOnChange(on -> {
+                if (on && AbrpClient.token(a).isEmpty()) {
+                    abrpToggle.setOn(false, false);
+                    showAbrpSheet();
+                    return;
+                }
+                AbrpClient.setEnabled(a, on);
+                if (abrpStatusVal != null) abrpStatusVal.setText(AbrpClient.statusSummary(a));
+            });
+            abrpRow.addView(abrpToggle, new LinearLayout.LayoutParams(a.dp(72), a.dp(38)));
+            abrpCard.addView(abrpRow, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams abrpLp = new LinearLayout.LayoutParams(-1, -2);
+            abrpLp.topMargin = a.dp(10);
+            telePane.addView(abrpCard, abrpLp);
+
             // ---- Safe "Check Settings" Self-Test Card (collapsible maintenance card) ----
             LinearLayout testRow = new LinearLayout(a);
             addActionBtn(testRow, "Run Check Settings Self-Test…", BrandConfig.ACCENT, BrandConfig.BG,
@@ -1666,6 +1706,186 @@ final class PulseExtensions {
                     ? ("~" + rr.cityKm + " km\n" + PulseFeatures.effText(rr.cityEff)) : "—");
             hwyRangeVal.setText(rr.hwyKm >= 0
                     ? ("~" + rr.hwyKm + " km\n" + PulseFeatures.effText(rr.hwyEff)) : "—");
+            if (abrpToggle != null) abrpToggle.setOn(AbrpClient.isEnabled(a), false);
+            if (abrpStatusVal != null) abrpStatusVal.setText(AbrpClient.statusSummary(a));
+        }
+
+        private void showAbrpSheet() {
+            LinearLayout content = new LinearLayout(a);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(a.dp(20), a.dp(16), a.dp(20), a.dp(16));
+
+            content.addView(a.text("ABRP Live Telemetry Setup", 20, MainActivity.TEXT, true));
+            TextView hint = a.text("Pushes live SoC, power, speed, charging & temps directly to A Better Routeplanner. "
+                    + "Find your Generic Token in ABRP → Settings → Car → Live Data → Generic.", 13, MainActivity.SUB, false);
+            hint.setPadding(0, a.dp(4), 0, a.dp(12));
+            content.addView(hint);
+
+            final android.widget.EditText tokInput = new android.widget.EditText(a);
+            tokInput.setHint("ABRP Generic User Token");
+            tokInput.setText(AbrpClient.token(a));
+            tokInput.setSingleLine(true);
+            tokInput.setTextColor(MainActivity.TEXT);
+            tokInput.setHintTextColor(MainActivity.SUB);
+            tokInput.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            tokInput.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(10));
+
+            final android.widget.EditText keyInput = new android.widget.EditText(a);
+            keyInput.setHint("Custom API Key (optional — leave blank for default)");
+            keyInput.setText(AbrpClient.apiKey(a));
+            keyInput.setSingleLine(true);
+            keyInput.setTextColor(MainActivity.TEXT);
+            keyInput.setHintTextColor(MainActivity.SUB);
+            keyInput.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            keyInput.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(10));
+
+            final TextView statusMsg = a.text(AbrpClient.statusSummary(a), 13, BrandConfig.ACCENT_TEXT, false);
+            statusMsg.setPadding(0, a.dp(8), 0, a.dp(8));
+
+            // Start temporary local Wi-Fi QR setup server (port 8766) so driver can paste token from phone
+            final AbrpClient.SetupServer setupSrv = new AbrpClient.SetupServer(a, () -> {
+                tokInput.setText(AbrpClient.token(a));
+                keyInput.setText(AbrpClient.apiKey(a));
+                statusMsg.setTextColor(BrandConfig.GREEN);
+                statusMsg.setText("Token received from phone (" + AbrpTelemetry.maskToken(AbrpClient.token(a)) + ")!");
+                if (abrpToggle != null) abrpToggle.setOn(AbrpClient.isEnabled(a), false);
+                if (abrpStatusVal != null) abrpStatusVal.setText(AbrpClient.statusSummary(a));
+            });
+            boolean srvOk = setupSrv.start();
+            java.util.List<String> ips = ReportServer.addresses();
+            String setupUrl = (srvOk && !ips.isEmpty())
+                    ? ("http://" + ips.get(0) + ":" + AbrpTelemetry.SETUP_PORT + "/abrp") : null;
+
+            LinearLayout cols = new LinearLayout(a);
+            cols.setOrientation(a.portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+
+            // Left column: Token + API Key + GPS toggle + Test/Save buttons
+            LinearLayout formCol = new LinearLayout(a);
+            formCol.setOrientation(LinearLayout.VERTICAL);
+            formCol.addView(a.text("ABRP Generic User Token", 13, MainActivity.SUB, true));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+            tlp.topMargin = a.dp(4);
+            formCol.addView(tokInput, tlp);
+
+            TextView kLbl = a.text("Custom API Key (optional)", 13, MainActivity.SUB, true);
+            kLbl.setPadding(0, a.dp(10), 0, 0);
+            formCol.addView(kLbl);
+            LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(-1, -2);
+            klp.topMargin = a.dp(4);
+            formCol.addView(keyInput, klp);
+
+            LinearLayout gpsRow = new LinearLayout(a);
+            gpsRow.setGravity(Gravity.CENTER_VERTICAL);
+            gpsRow.setPadding(0, a.dp(12), 0, a.dp(4));
+            gpsRow.addView(a.text("Include GPS coordinates (when allowed)", 14, MainActivity.TEXT, false),
+                    new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle gpsToggle = new Toggle(a);
+            gpsToggle.setLabel("Include GPS");
+            gpsToggle.setOn(AbrpClient.isSendGps(a), false);
+            gpsToggle.setOnChange(on -> AbrpClient.setSendGps(a, on));
+            gpsRow.addView(gpsToggle, new LinearLayout.LayoutParams(a.dp(68), a.dp(36)));
+            formCol.addView(gpsRow, new LinearLayout.LayoutParams(-1, -2));
+            formCol.addView(statusMsg);
+
+            final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(a)
+                    .setView(content)
+                    .create();
+            dlg.setOnDismissListener(d -> setupSrv.stop());
+
+            LinearLayout btns = new LinearLayout(a);
+            addActionBtn(btns, "Test Connection", MainActivity.RAISED, MainActivity.TEXT, () -> {
+                String t = tokInput.getText().toString().trim();
+                String k = keyInput.getText().toString().trim();
+                statusMsg.setTextColor(BrandConfig.ACCENT_TEXT);
+                statusMsg.setText("Sending test telemetry to ABRP…");
+                AbrpClient.testConnection(a, t, k, (ok, msg) -> {
+                    statusMsg.setTextColor(ok ? BrandConfig.GREEN : BrandConfig.WARN);
+                    statusMsg.setText(msg);
+                    if (abrpStatusVal != null) abrpStatusVal.setText(AbrpClient.statusSummary(a));
+                });
+            }, false);
+            addActionBtn(btns, "Save", BrandConfig.ACCENT, BrandConfig.BG, () -> {
+                String t = tokInput.getText().toString().trim();
+                String k = keyInput.getText().toString().trim();
+                AbrpClient.setToken(a, t);
+                AbrpClient.setApiKey(a, k);
+                if (!t.isEmpty()) AbrpClient.setEnabled(a, true);
+                else AbrpClient.setEnabled(a, false);
+                if (abrpToggle != null) abrpToggle.setOn(AbrpClient.isEnabled(a), false);
+                if (abrpStatusVal != null) abrpStatusVal.setText(AbrpClient.statusSummary(a));
+                dlg.dismiss();
+                toast(t.isEmpty() ? "ABRP token cleared" : "ABRP Live Telemetry saved");
+            }, true);
+            formCol.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+
+            // Right column: QR code for phone paste over car Wi-Fi / hotspot
+            LinearLayout qrCol = new LinearLayout(a);
+            qrCol.setOrientation(LinearLayout.VERTICAL);
+            qrCol.setGravity(Gravity.CENTER_HORIZONTAL);
+            qrCol.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(14)));
+            qrCol.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12));
+            qrCol.addView(a.text("Paste from Phone", 14, MainActivity.TEXT, true));
+            if (setupUrl != null) {
+                android.view.View qrView = makeAbrpQrView(setupUrl);
+                if (qrView != null) qrCol.addView(qrView);
+                TextView urlTv = a.text(setupUrl, 12, BrandConfig.ACCENT_TEXT, true);
+                urlTv.setGravity(Gravity.CENTER_HORIZONTAL);
+                qrCol.addView(urlTv);
+                TextView sub = a.text("Scan on same Wi-Fi / hotspot", 11, MainActivity.SUB, false);
+                sub.setGravity(Gravity.CENTER_HORIZONTAL);
+                qrCol.addView(sub);
+            } else {
+                TextView noWifi = a.text("Connect car to Wi-Fi or turn on car hotspot to paste via QR.",
+                        12, MainActivity.SUB, false);
+                noWifi.setGravity(Gravity.CENTER_HORIZONTAL);
+                noWifi.setPadding(0, a.dp(18), 0, a.dp(18));
+                qrCol.addView(noWifi);
+            }
+
+            if (a.portrait) {
+                cols.addView(formCol, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
+                qlp.topMargin = a.dp(12);
+                cols.addView(qrCol, qlp);
+            } else {
+                cols.addView(formCol, new LinearLayout.LayoutParams(0, -2, 1.45f));
+                LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, -2, 1f);
+                qlp.leftMargin = a.dp(14);
+                cols.addView(qrCol, qlp);
+            }
+            content.addView(cols, new LinearLayout.LayoutParams(-1, -2));
+
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setBackgroundDrawable(MainActivity.round(BrandConfig.SHEET, a.dp(18)));
+            }
+            dlg.show();
+        }
+
+        private android.view.View makeAbrpQrView(String url) {
+            final QrCode qr = QrCode.encode(url);
+            if (qr == null) return null;
+            int quiet = 3, total = qr.size + quiet * 2, scale = 7, px = total * scale;
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
+            cv.drawColor(0xFFFFFFFF);
+            android.graphics.Paint p = new android.graphics.Paint();
+            p.setColor(0xFF000000);
+            for (int y = 0; y < qr.size; y++) {
+                for (int x = 0; x < qr.size; x++) {
+                    if (qr.dark[y][x]) cv.drawRect((x + quiet) * scale, (y + quiet) * scale,
+                            (x + quiet + 1) * scale, (y + quiet + 1) * scale, p);
+                }
+            }
+            android.widget.ImageView iv = new android.widget.ImageView(a);
+            iv.setImageBitmap(bmp);
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            iv.setBackground(MainActivity.round(0xFFFFFFFF, a.dp(10)));
+            iv.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(a.dp(156), a.dp(156));
+            lp.topMargin = a.dp(8);
+            lp.bottomMargin = a.dp(8);
+            iv.setLayoutParams(lp);
+            return iv;
         }
 
         private void renderKeyBindingsList() {
