@@ -26,7 +26,7 @@ final class DmsClient {
         void onSwitch(String which, int value);
     }
 
-    static final String TAG = "NagLab";
+    static final String TAG = "BYDPulse";
 
     private static final String ADAPTER_DESC = "com.ts.lib.settings.ISettingsAdapterService";
     private static final int ADAPTER_GET_SERVICE = 2;
@@ -94,7 +94,7 @@ final class DmsClient {
                 public void run() {
                     attach(adapter);
                 }
-            }, "naglab-attach").start();
+            }, "bydpulse-attach").start();
         }
 
         @Override

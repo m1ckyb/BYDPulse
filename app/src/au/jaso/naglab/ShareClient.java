@@ -250,7 +250,7 @@ final class ShareClient {
             } finally {
                 busy = false;
             }
-        }, "naglab-share").start();
+        }, "bydpulse-share").start();
     }
 
     /** About > Car report > Send: the report the owner has just been shown goes to the
@@ -286,7 +286,14 @@ final class ShareClient {
         String clean = baseUrl.trim();
         while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
         String fullUrl = clean.endsWith("/report") ? clean : (clean + "/v1/report");
-        String reply = postUrl(fullUrl, Share.reportJson(report, app, CarModel.firmware(), Trips.CAR.name));
+        String body = Share.reportJson(report, app, CarModel.firmware(), Trips.CAR.name);
+        // some cars keep the app off their SIM, and put that back minutes after it's lifted (#103)
+        String lift = LIFT.ask(c);
+        String reply = postUrl(fullUrl, body);
+        if (reply == null && "lifted".equals(lift)) {   // only just let through: once more
+            android.os.SystemClock.sleep(3_000);
+            reply = postUrl(fullUrl, body);
+        }
         if (reply == null) return null;
         String code = Share.reportCode(reply);
         if (code == null && reply.contains("\"ok\":true")) code = "OK";
@@ -380,8 +387,15 @@ final class ShareClient {
                 }
                 dailyBusy = false;
             }
-        }, "naglab-daily").start();
+        }, "bydpulse-daily").start();
     }
+
+    /** Asks the car to let the app onto its mobile data; a test's own stand-in. Blocking. */
+    interface Lift {
+        String ask(Context c);
+    }
+
+    static volatile Lift LIFT = c -> NagService.liftDataBlockFor(c, "car report");
 
     /** Where the collector is: Share.URL, or a test's own server. */
     static volatile String base = Share.URL;

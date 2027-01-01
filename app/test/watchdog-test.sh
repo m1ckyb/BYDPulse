@@ -176,9 +176,9 @@ check '[ "$(grep -c "start-foreground-service failed" "$T/bydpulse_watchdog.log"
 check 'grep -q "Not allowed to start service" "$T/bydpulse_watchdog.log"' "fgs fails: the car's own error text is in the log"
 wait_for 'grep -q "NagService started" "$T/bydpulse_watchdog.log"' 10
 check 'grep -q "NagService started" "$T/bydpulse_watchdog.log"' "fgs fails: broadcast route counts as a start"
-wait_for '[ -s "$T/naglab_watchdog_why.log" ]' 20
-check 'grep -q "start refused: Error: Not allowed" "$T/naglab_watchdog_why.log"' "fgs fails: what the car said is saved for the report"
-check 'grep -q "broadcast said: Broadcast completed" "$T/naglab_watchdog_why.log"' "fgs fails: broadcast answer saved too"
+wait_for '[ -s "$T/bydpulse_watchdog_why.log" ]' 20
+check 'grep -q "start refused: Error: Not allowed" "$T/bydpulse_watchdog_why.log"' "fgs fails: what the car said is saved for the report"
+check 'grep -q "broadcast said: Broadcast completed" "$T/bydpulse_watchdog_why.log"' "fgs fails: broadcast answer saved too"
 stop_wd
 rm -rf "$T"
 
@@ -235,7 +235,7 @@ rm -rf "$T"
 export OURS=au.m1ckyb.bydpulse/au.jaso.naglab.NagAccess   # read inside check's eval'd strings
 a11y() { cat "$T/state/set_enabled_accessibility_services" 2>/dev/null; }
 setup
-touch "$T/naglab_a11y.want"
+touch "$T/bydpulse_a11y.want"
 run_wd
 wait_for '[ -n "$(a11y)" ] && [ -f "$T/state/set_accessibility_enabled" ]' 20   # list first, then the switch
 check '[ "$(a11y)" = "$OURS" ]' "a11y: empty list -> ours (got '$(a11y)')"
@@ -246,7 +246,7 @@ rm -rf "$T"
 # 12. Someone else's accessibility service is in the list already (BYD's own, Overdrive): ours
 # goes on the end, theirs stays.
 setup
-touch "$T/naglab_a11y.want"
+touch "$T/bydpulse_a11y.want"
 echo "com.byd.voice/com.byd.voice.VoiceAccess" > "$T/state/set_enabled_accessibility_services"
 run_wd
 wait_for 'grep -q enabled_accessibility_services "$T/state/settings.log" 2>/dev/null' 20
@@ -256,7 +256,7 @@ rm -rf "$T"
 
 # 13. Already there (Android may keep the short form): the list is never written again.
 setup
-touch "$T/naglab_a11y.want" "$T/state/running" "$T/state/svc"
+touch "$T/bydpulse_a11y.want" "$T/state/running" "$T/state/svc"
 echo "x.y/.Z:au.m1ckyb.bydpulse/.NagAccess" > "$T/state/set_enabled_accessibility_services"
 echo 1 > "$T/state/set_accessibility_enabled"
 run_wd
@@ -268,7 +268,7 @@ rm -rf "$T"
 # 14. App already up when the watchdog starts (after a reboot the owner opened it, or the
 # notification listener brought it back): no revive happens, so the hook still goes back on.
 setup
-touch "$T/naglab_a11y.want" "$T/state/running" "$T/state/svc"
+touch "$T/bydpulse_a11y.want" "$T/state/running" "$T/state/svc"
 run_wd
 wait_for '[ -n "$(a11y)" ]' 20
 check '[ "$(a11y)" = "$OURS" ]' "a11y: app already up -> ours added anyway (got '$(a11y)')"
@@ -288,7 +288,7 @@ rm -rf "$T"
 # is not an empty list. Others' accessibility services (BYD's voice, Overdrive) must not be
 # written over with only ours; nothing is written at all, the next pass tries again.
 setup
-touch "$T/naglab_a11y.want" "$T/state/running" "$T/state/svc" "$T/state/get_fails"
+touch "$T/bydpulse_a11y.want" "$T/state/running" "$T/state/svc" "$T/state/get_fails"
 echo "com.byd.voice/com.byd.voice.VoiceAccess" > "$T/state/set_enabled_accessibility_services"
 run_wd
 wait_for 'grep -q enabled_accessibility_services "$T/state/settings-get.log" 2>/dev/null' 20

@@ -128,15 +128,16 @@ final class HomeGuard {
     }
 
     /** Pure-Java visibility rule for the minimal Stock Home Shortcut Button:
-     *  only show when enabled, Keep-as-Default-Home is OFF, and BYD's stock launcher is in front. */
-    static boolean stockHomeButtonShouldShow(boolean enabled, boolean keepDefaultHome,
-                                             String frontPkg, String homePkg, String myPkg) {
-        if (!enabled || keepDefaultHome) return false;
+     *  show whenever enabled and BYD's stock launcher is in the foreground (never in Pulse
+     *  or other apps), regardless of whether Keep-as-Default-Home is toggled on. */
+    static boolean stockHomeButtonShouldShow(boolean enabled, String frontPkg,
+                                             Set<String> oemHomePkgs, String myPkg) {
+        if (!enabled) return false;
         if (frontPkg == null || frontPkg.isEmpty()) return false;
         if (myPkg != null && myPkg.equals(frontPkg)) return false;
-        if (homePkg != null && !homePkg.isEmpty() && !homePkg.equals(myPkg) && homePkg.equals(frontPkg)) {
-            return true;
-        }
-        return "com.android.launcher3".equals(frontPkg) || "com.byd.launcher".equals(frontPkg);
+        if (oemHomePkgs != null && oemHomePkgs.contains(frontPkg)) return true;
+        return "com.android.launcher3".equals(frontPkg)
+                || "com.byd.launcher".equals(frontPkg)
+                || "com.ts.launcher".equals(frontPkg);
     }
 }

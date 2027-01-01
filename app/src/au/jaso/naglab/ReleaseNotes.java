@@ -27,11 +27,8 @@ final class ReleaseNotes {
         }
     }
 
-    private static final Pattern ENTRY = Pattern.compile("<entry>(.*?)</entry>", Pattern.DOTALL),
-            TAG = Pattern.compile("/releases/tag/([A-Za-z0-9._-]+)[\"']"),
-            CONTENT = Pattern.compile("<content\\b[^>]*>(.*?)</content>", Pattern.DOTALL),
-            BLOCK = Pattern.compile("<(/?)(p|li|h[1-6]|ul|ol|br|pre|blockquote|div|table|tr|hr)\\b[^>]*>", Pattern.CASE_INSENSITIVE),
-            ALL_BOLD = Pattern.compile("\\s*<strong>(?:(?!</?strong>).)*</strong>\\s*:?\\s*", Pattern.DOTALL),
+    private static final Pattern TAG = Pattern.compile("/releases/tag/([A-Za-z0-9._-]+)[\"']"),
+            BLOCK = Pattern.compile("<(/?)(p|li|h[1-6]|ul|ol|br|pre|blockquote|div|table|tr|hr)\\b[^>]{0,256}>", Pattern.CASE_INSENSITIVE),
             ENTITY = Pattern.compile("&(#x?[0-9A-Fa-f]{1,6}|[a-zA-Z]{2,8});");
 
     /**
@@ -56,15 +53,23 @@ final class ReleaseNotes {
         List<String[]> found = new ArrayList<>();   // {tag, html}
         boolean test = Version.isPrerelease(to), has = false;
         if (feed == null) return new ArrayList<>();
-        for (Matcher e = ENTRY.matcher(feed); e.find(); ) {
-            Matcher t = TAG.matcher(e.group(1)), c = CONTENT.matcher(e.group(1));
-            if (!t.find() || !c.find()) continue;
+        int pos = 0;
+        while (true) {
+            int es = feed.indexOf("<entry>", pos);
+            if (es < 0) break;
+            int ee = feed.indexOf("</entry>", es + 7);
+            if (ee < 0) break;
+            String entry = feed.substring(es + 7, ee);
+            pos = ee + 8;
+            Matcher t = TAG.matcher(entry);
+            String body = extractContent(entry);
+            if (!t.find() || body == null) continue;
             String tag = t.group(1);
             boolean wanted = tag.equals(to) || Version.compare(tag, installed) > 0 && Version.compare(tag, to) < 0
                     && (test || !Version.isPrerelease(tag));
             if (!wanted) continue;
             has |= tag.equals(to);
-            found.add(new String[]{tag, unescape(c.group(1))});
+            found.add(new String[]{tag, unescape(body)});
         }
         List<Line> out = new ArrayList<>();
         if (!has) return out;
@@ -153,10 +158,45 @@ final class ReleaseNotes {
         }
     }
 
+    private static String extractContent(String entry) {
+        int cs = entry.indexOf("<content");
+        if (cs < 0) return null;
+        int after = cs + 8;
+        if (after < entry.length()) {
+            char ch = entry.charAt(after);
+            if (ch != '>' && ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') return null;
+        }
+        int openEnd = entry.indexOf('>', after);
+        if (openEnd < 0) return null;
+        int ce = entry.indexOf("</content>", openEnd + 1);
+        if (ce < 0) return null;
+        return entry.substring(openEnd + 1, ce);
+    }
+
+    private static boolean isAllBold(String html) {
+        String s = html.trim();
+        if (s.endsWith(":")) s = s.substring(0, s.length() - 1).trim();
+        if (!s.startsWith("<strong>") || !s.endsWith("</strong>")) return false;
+        String inner = s.substring(8, s.length() - 9);
+        return !inner.contains("<strong>") && !inner.contains("</strong>");
+    }
+
+    private static String stripTags(String html) {
+        StringBuilder sb = new StringBuilder(html.length());
+        boolean inTag = false;
+        for (int i = 0; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (c == '<') inTag = true;
+            else if (c == '>') inTag = false;
+            else if (!inTag) sb.append(c);
+        }
+        return sb.toString();
+    }
+
     private static void add(List<Line> out, int kind, String html) {
-        String s = unescape(html.replaceAll("<[^>]*>", "")).replaceAll("\\s+", " ").trim();
+        String s = unescape(stripTags(html)).replaceAll("\\s+", " ").trim();
         if (s.isEmpty()) return;
-        out.add(new Line(kind == TEXT && ALL_BOLD.matcher(html).matches() ? HEADING : kind, s));
+        out.add(new Line(kind == TEXT && isAllBold(html) ? HEADING : kind, s));
     }
 
     static String unescape(String s) {

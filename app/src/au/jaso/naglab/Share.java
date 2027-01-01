@@ -234,13 +234,20 @@ final class Share {
         return m.find() ? Float.parseFloat(m.group(1)) : Float.NaN;
     }
 
+    private static int boundedInt(float v, int min, int max) {
+        if (Float.isNaN(v) || Float.isInfinite(v)) return min;
+        if (v < min) return min;
+        if (v > max) return max;
+        return (int) v;
+    }
+
     private static Baseline band(String obj) {
         Baseline b = new Baseline();
         float n = num(obj, "results"), from = num(obj, "from_km"), to = num(obj, "to_km");
         if (Float.isNaN(n) || Float.isNaN(from) || Float.isNaN(to)) return b;
-        b.results = (int) n;
-        b.fromKm = (int) from;
-        b.toKm = (int) to;
+        b.results = boundedInt(n, 0, 1_000_000);
+        b.fromKm = boundedInt(from, 0, 10_000_000);
+        b.toKm = boundedInt(to, 0, 10_000_000);
         b.low = num(obj, "low");
         b.mid = num(obj, "mid");
         b.high = num(obj, "high");
@@ -258,7 +265,7 @@ final class Share {
         if (at >= 0 && end < 0) at = -1;   // cut off mid-answer: counted as sent, with no band
         Baseline b = at < 0 ? new Baseline() : band(json.substring(at, end + 1));
         float shared = num(at < 0 ? json : json.substring(0, at), "shared");
-        b.shared = Float.isNaN(shared) ? -1 : (int) shared;
+        b.shared = Float.isNaN(shared) ? -1 : boundedInt(shared, 0, 10_000_000);
         return b;
     }
 

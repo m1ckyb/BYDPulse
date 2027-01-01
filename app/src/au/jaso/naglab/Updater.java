@@ -313,7 +313,7 @@ final class Updater {
             } finally {
                 if (adb != null) adb.close();
             }
-        }, "naglab-update").start();
+        }, "bydpulse-update").start();
     }
 
     static String sha256(byte[] b) throws java.security.NoSuchAlgorithmException {

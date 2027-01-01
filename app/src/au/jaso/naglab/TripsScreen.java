@@ -119,13 +119,14 @@ final class TripsScreen {
 
     /**
      * The tab is on screen again. The list stays as it was unless something it shows was changed
-     * elsewhere meanwhile: building its 60 rows at every visit made the tab slow to open (#116).
-     * A finished trip is not in here: tripsVersion says that, wherever the owner is.
+     * elsewhere meanwhile: building its 60 rows at every visit made the tab slow to open (#116,
+     * pama84). A finished trip is not in here: tripsVersion says that, wherever the owner is.
      */
     void back() {
         String s = shownWith();
         if (!s.equals(listWith)) shownVersion = -1;
         listWith = s;
+        updateLiveRow(NagService.tripNow);   // its minutes and kWh go on while parked with the car on
     }
 
     private String listWith;
@@ -607,7 +608,7 @@ final class TripsScreen {
                 if (!ok) new Sheet(a, Words.t("trips_map")).text(Words.t("trips_map_denied"))
                         .button(Words.t("btn_ok"), true, null).show();
             });
-        }, "naglab-map-grant").start();
+        }, "bydpulse-map-grant").start();
     }
 
     private void mapOff() {
@@ -810,7 +811,7 @@ final class TripsScreen {
                     sumTab = Math.max(0, Math.min(FBT, prefs().getInt(KEY_SUM_TAB, 0)));   // FBT tab kept if it was open
                     showSums();
                 });
-            }, "naglab-region").start();
+            }, "bydpulse-region").start();
         }
         return rr;
     }
@@ -961,7 +962,7 @@ final class TripsScreen {
             final ReportServer fSrv = srv;
             final List<String> fIps = ips;
             a.runOnUiThread(() -> showTax(st, v, base, fErr, fSrv, fIps));
-        }, "naglab-fbt").start();
+        }, "bydpulse-fbt").start();
     }
 
     void showTax(FbtYear.State st, FbtYear.View v, String base, String err, ReportServer srv, List<String> ips) {

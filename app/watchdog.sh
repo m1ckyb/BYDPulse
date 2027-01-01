@@ -19,7 +19,7 @@
 # notification listener (NagListener) and the app starts this again over local ADB with its
 # once-approved key; fallback: open Nag Killer with Wireless ADB on, or re-run app/install.sh.
 # Stop it for good: touch bydpulse_watchdog.disabled beside this script (usually /data/local/tmp,
-# /sdcard/Download/.naglab on cars where that folder is locked).
+# /sdcard/Download/.bydpulse on cars where that folder is locked).
 PKG=au.m1ckyb.bydpulse
 # Our own folder: /data/local/tmp, or shared storage where the car won't let the shell write
 # there (Shark 6 SOC_260811_S, #22). Started as "sh <path>", so $0 is the path.
@@ -97,7 +97,7 @@ WAKE_EVERY=${NAGLAB_WD_WAKE_EVERY:-60}
 # it (NagAccess). BYD's force-stop at every car off takes it out of Android's list, so put it back
 # after each revive. Only where the app asked for it (marker file, written by the helper setup on
 # the Sealion 5); other services in the list are kept as they are.
-A11Y_WANT=$DIR/naglab_a11y.want
+A11Y_WANT=$DIR/bydpulse_a11y.want
 A11Y_OURS=$PKG/au.jaso.naglab.NagAccess
 a11y_keep() {
   [ -f "$A11Y_WANT" ] || return 0
@@ -119,7 +119,7 @@ a11y_keep() {
 # D63 (AJFRTS): on the Sealion 5 the car answers "Not found; no service started" and the
 # broadcast doesn't bring the app up either. Once per watchdog run, a few seconds after the first
 # refused start, write down what the car itself says (read only) for the car report.
-WHY=$DIR/naglab_watchdog_why.log
+WHY=$DIR/bydpulse_watchdog_why.log
 WHY_DONE=
 why_snapshot() {
   [ -z "$WHY_DONE" ] || return 0
@@ -133,8 +133,8 @@ why_snapshot() {
       echo "package: $(dumpsys package "$PKG" 2>/dev/null | grep -oE '(stopped|enabled|suspended|hidden|installed|notLaunched)=[a-z0-9]+' | sort -u | tr '\n' ' ')"
       echo "appops: $(cmd appops get "$PKG" 2>/dev/null | grep -iE 'BACKGROUND|FOREGROUND|START' | tr '\n' ';' | cut -c1-200)"
       echo "standby bucket: $(am get-standby-bucket "$PKG" 2>/dev/null)"
-      echo "car logcat (naglab / app start):"
-      logcat -d -t 600 2>/dev/null | grep -iE 'naglab|appstart|startmanag' | grep -v ' NagLab ' | tail -n 15
+      echo "car logcat (bydpulse / app start):"
+      logcat -d -t 600 2>/dev/null | grep -iE 'bydpulse|naglab|appstart|startmanag' | grep -v ' BYDPulse ' | tail -n 15
     } > "$WHY" 2>&1
   ) &
 }
@@ -157,9 +157,9 @@ acc_watch() {
       case "$line" in
         *"onPowerLevelChanged level: 2 --- lastPowerLevel: 0"*)
           now=$(date +%s)
-          last=$(cat "$DIR/naglab_lastpoweron" 2>/dev/null || echo 0)
+          last=$(cat "$DIR/bydpulse_lastpoweron" 2>/dev/null || echo 0)
           if [ $((now - last)) -ge 60 ]; then
-            echo "$now" > "$DIR/naglab_lastpoweron"
+            echo "$now" > "$DIR/bydpulse_lastpoweron"
             echo "[$(date)] car power-on" >> "$LOG"
             start_app     # DMS resets to ON right about now: make the app re-check fast
             ping_app

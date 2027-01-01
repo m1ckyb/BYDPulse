@@ -38,7 +38,7 @@ final class HelperScript {
      * the list itself (BYD's force-stop removes it at every car off); this only says yes or no.
      */
     static String a11yWant(String dir, boolean on) {
-        String f = quote(dir + "/naglab_a11y.want");
+        String f = quote(dir + "/bydpulse_a11y.want");
         return on ? ": > " + f : "rm -f " + f;
     }
 
@@ -72,19 +72,19 @@ final class HelperScript {
      * fallback (the shell user is in sdcard_rw). Tried in order; prints the first folder a test
      * file could be written to, or NAGLAB_NO_DIR.
      */
-    static final String[] WORK_DIRS = {"/data/local/tmp", "/sdcard/Download/.naglab"};
+    static final String[] WORK_DIRS = {"/data/local/tmp", "/sdcard/Download/.bydpulse"};
 
     static String workDir(String... dirs) {
         StringBuilder s = new StringBuilder("for d in");
         for (String d : dirs) s.append(' ').append(quote(d));
-        return s.append("; do mkdir -p \"$d\" 2>/dev/null; if ( : > \"$d/.naglab_w\" ) 2>/dev/null; then ")
-                .append("rm -f \"$d/.naglab_w\"; echo \"$d\"; exit 0; fi; done; echo NAGLAB_NO_DIR").toString();
+        return s.append("; do mkdir -p \"$d\" 2>/dev/null; if ( : > \"$d/.bydpulse_w\" ) 2>/dev/null; then ")
+                .append("rm -f \"$d/.bydpulse_w\"; echo \"$d\"; exit 0; fi; done; echo NAGLAB_NO_DIR").toString();
     }
 
     /** Read-only look at why a file can't be written in dir: who the shell is, the folder, the
      *  security mode, and a test write (removed again). One line each. */
     static String diagnose(String dir) {
-        String t = quote(dir + "/naglab_probe");
+        String t = quote(dir + "/bydpulse_probe");
         return "echo \"id: $(id 2>&1)\"; echo \"dir: $(ls -ld " + quote(dir) + " 2>&1)\"; "
                 + "echo \"selinux: $(getenforce 2>&1)\"; "
                 + "echo \"write: $( (echo x > " + t + ") 2>&1 && echo ok; rm -f " + t + ")\"";

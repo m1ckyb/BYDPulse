@@ -1015,7 +1015,7 @@ final class BatteryScreen {
             final ReportServer fSrv = srv;
             final List<String> fIps = ips;
             a.runOnUiThread(() -> showReport(test, f, fErr, fSrv, fIps));
-        }, "naglab-battery-report").start();
+        }, "bydpulse-battery-report").start();
     }
 
     private void showReport(Trips.TestRun test, File f, String err, ReportServer srv, List<String> ips) {
@@ -1281,7 +1281,7 @@ final class BatteryScreen {
     /** The test changed on a tap: show it now, write its small file off the main thread. */
     private void saveTest() {
         final android.content.Context c = a.getApplicationContext();
-        new Thread(() -> NagService.saveTest(c), "naglab-test-save").start();
+        new Thread(() -> NagService.saveTest(c), "bydpulse-test-save").start();
         shownVersion = -1;
         render();
     }

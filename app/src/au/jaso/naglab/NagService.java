@@ -231,14 +231,14 @@ public class NagService extends Service implements DmsClient.Listener {
         @Override
         public void run() {
             boolean wantDriver = Drivers.buttonMode(NagService.this) == DriverStart.BUTTON_HOME;
-            boolean wantHomeBtn = PulseHomeButton.isEnabled(NagService.this)
-                    && !LauncherStore.isKeepDefaultHome(NagService.this);
+            boolean wantHomeBtn = PulseHomeButton.isEnabled(NagService.this);
             if (!running || (!wantDriver && !wantHomeBtn) || !QuickButton.allowed(NagService.this)) return;
             final String front = frontPackageCached(), home = homePackageCached();
+            final java.util.Set<String> oemHomes = wantHomeBtn ? LauncherStore.oemHomePackages(NagService.this) : null;
             mainH.post(() -> {
                 if (!running) return;
                 if (drivers != null && wantDriver) drivers.front(front, home);
-                if (pulseHomeButton != null) pulseHomeButton.front(front, home);
+                if (pulseHomeButton != null) pulseHomeButton.front(front, oemHomes);
             });
             h.postDelayed(this, DRIVER_LOOK_MS);
         }
@@ -285,6 +285,7 @@ public class NagService extends Service implements DmsClient.Listener {
             // the light as it is becomes the driver's, or the car's own again: nothing to wait for
             s.lightHand.sent(0);
             s.brightHand.sent(0);
+            s.fxHand.sent(0);
             s.lightFrom = 0;
             if (s.adas == null || !s.adas.isReady()) return;
             if (on) {
@@ -296,6 +297,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 // a reading the car didn't give isn't kept (Drivers.save* drop it)
                 Drivers.saveAmbientBright(app, Drivers.current(app), s.adas.ambientBrightness());
                 Drivers.saveAmbientColour(app, Drivers.current(app), now);
+                int[] fx = s.adas.lightEffects();
+                Drivers.saveAmbientFx(app, Drivers.current(app), CabinLight.fx(fx[0], fx[1]));
             } else {
                 int before = Drivers.ambientBefore(app);
                 if (before > 0) {
@@ -511,6 +514,8 @@ public class NagService extends Service implements DmsClient.Listener {
         if (DriverPage.route(follow, n, Drivers.current(app)) == DriverPage.KEEP) {
             Drivers.saveAmbientColour(app, n, colour);
             Drivers.saveAmbientBright(app, n, bright);
+            // a colour (or Off) picked for them is what they want to see, not an effect over it
+            if (CabinLight.needsStill(colour, bright)) Drivers.saveAmbientFx(app, n, CabinLight.FX_OFF);
             answer(cb, DriverPage.KEPT);
             return;
         }
@@ -529,7 +534,10 @@ public class NagService extends Service implements DmsClient.Listener {
             final int[] fx = s.adas.lightEffects();
             final boolean still = CabinLight.needsStill(colour, bright)
                     && (CabinLight.effectOn(fx[0]) || CabinLight.effectOn(fx[1]));
-            if (still) s.adas.lightEffectsOff(fx);
+            if (still) {
+                s.adas.lightEffectsOff(fx);
+                s.fxHand.sent(0);   // picked on purpose: from here the car's reading is theirs
+            }
             s.lightAsk++;
             if (colour > 0) s.lightGiven();
             final Runnable send = () -> {
@@ -572,6 +580,8 @@ public class NagService extends Service implements DmsClient.Listener {
     /** The same for the brightness: a switch undone within the second still read the first
      *  driver's brightness, and it was kept as the other one's. Handler thread. */
     private CabinLight.Handover brightHand;
+    /** And for BYD's light effects (CabinLight.fx). Handler thread. */
+    private CabinLight.Handover fxHand;
     /** Drivers switched while the car wasn't answering: whose light the cabin still has, 0 = the
      *  driver's own. Handler thread. */
     private int lightFrom;
@@ -621,23 +631,35 @@ public class NagService extends Service implements DmsClient.Listener {
         // switch before really showed (#113): until then it's the driver before's.
         if (lightHand.mayKeep(was)) Drivers.saveAmbientColour(this, from, was);
         else if (lightHand.waiting() && CabinLight.ok(was)) lightNotKept(from, was);
+        // BYD's multi-colour and music effects are each driver's own too: a switch to a driver
+        // with a plain colour used to end them for good for the one who had them on.
+        int[] fx = adas.lightEffects();
+        int wasFx = CabinLight.fx(fx[0], fx[1]);
+        if (fxHand.mayKeep(wasFx)) Drivers.saveAmbientFx(this, from, wasFx);
         int col = Drivers.ambientColour(this, n);
         // never kept yet: a car set up before 0.10.25 shows the shade of the colour
         // that driver had then; otherwise the light stays as it is and becomes theirs
         if (col <= 0 && Drivers.hadColour(this, n)) col = DriverKeys.ialForIndex(Drivers.colourIndex(this, n));
         int b = Drivers.ambientBright(this, n);
-        lightToDriver(n, col, b, was, wasBright);
+        lightToDriver(n, col, b, was, wasBright, fx);
     }
 
     /** Driver n's light at a driver switch (colour 1-127 and brightness 1-6, 0 = leave it), sent
-     *  the way their page sends it: BYD's multi-colour and music effects off first when either
-     *  reads on (they run the light by themselves, so the colour never showed: #113), the colour
-     *  sent again after LIGHT_AGAIN_MS, then read back and written as one event line. Until the
-     *  cabin shows the colour, it isn't kept as anyone's (lightHand). Handler thread. */
-    private void lightToDriver(final int n, final int col, final int b, int cabinBefore, int brightBefore) {
-        final int[] fx = CabinLight.needsStill(col, b) ? adas.lightEffects() : null;
-        final boolean still = fx != null && (CabinLight.effectOn(fx[0]) || CabinLight.effectOn(fx[1]));
-        if (still) adas.lightEffectsOff(fx);
+     *  the way their page sends it: BYD's multi-colour and music effects this driver doesn't have
+     *  off first (they run the light by themselves, so the colour never showed: #113), the colour
+     *  sent again after LIGHT_AGAIN_MS, then read back and written as one event line. Effects
+     *  they do have go on last, over their colour. Until the cabin shows the colour, it isn't
+     *  kept as anyone's (lightHand). fx = the effects as the car reads them now. Handler thread. */
+    private void lightToDriver(final int n, final int col, final int b, int cabinBefore, int brightBefore, final int[] fx) {
+        final int wantFx = CabinLight.fxFor(Drivers.ambientFx(this, n), col, b, fx);
+        final int hadFx = CabinLight.fx(fx[0], fx[1]);
+        final int onItsWay = fxHand.pending();   // sent at a switch a moment ago, not showing yet
+        final boolean change = wantFx != 0
+                && (CabinLight.fxSend(fx[0], onItsWay, wantFx, 0) || CabinLight.fxSend(fx[1], onItsWay, wantFx, 1));
+        // the light stays put after this: a colour sent while an effect was stopping goes again
+        final boolean still = change && wantFx == CabinLight.FX_OFF;
+        if (change) adas.lightEffects(fx, onItsWay, wantFx, false);
+        fxHand.sent(wantFx, hadFx);
         if (col > 0) lightGiven();
         lightAsk++;
         lightHand.sent(col, cabinBefore);
@@ -650,22 +672,24 @@ public class NagService extends Service implements DmsClient.Listener {
             }, LIGHT_AGAIN_MS);
         }
         final long colourAt = col > 0 && b > 0 ? LIGHT_COLOUR_AFTER_MS + (still ? LIGHT_AGAIN_MS : 0) : 0;
-        if (col > 0) {
-            if (colourAt == 0) adas.setAmbientRawIal(col);
-            else h.postDelayed(() -> {
-                if (ask == lightAsk && adas.isReady()) adas.setAmbientRawIal(col);
-            }, colourAt);
-            if (still) h.postDelayed(() -> {
-                if (ask == lightAsk && adas.isReady()) adas.setAmbientRawIal(col);
-            }, colourAt + LIGHT_AGAIN_MS);
-        }
-        if (col <= 0 && b <= 0 && !still) return;
-        lightCheck(n, col, b, fx, still, ask, false, colourAt + LIGHT_SWITCH_READ_MS);
+        final Runnable colour = () -> {
+            if (col > 0) adas.setAmbientRawIal(col);
+            if (change) adas.lightEffects(fx, onItsWay, wantFx, true);
+        };
+        if (colourAt == 0) colour.run();
+        else h.postDelayed(() -> {
+            if (ask == lightAsk && adas.isReady()) colour.run();
+        }, colourAt);
+        if (still && col > 0) h.postDelayed(() -> {
+            if (ask == lightAsk && adas.isReady()) adas.setAmbientRawIal(col);
+        }, colourAt + LIGHT_AGAIN_MS);
+        if (col <= 0 && b <= 0 && !change) return;
+        lightCheck(n, col, b, fx, wantFx, change, still, ask, false, colourAt + LIGHT_SWITCH_READ_MS);
     }
 
     /** Reads driver n's light back after a switch and writes the event line. A colour that didn't
      *  take goes once more on its own (again = that was this one). Handler thread. */
-    private void lightCheck(final int n, final int col, final int b, final int[] fx,
+    private void lightCheck(final int n, final int col, final int b, final int[] fx, final int wantFx, final boolean change,
                             final boolean still, final int ask, final boolean again, long inMs) {
         h.postDelayed(() -> {
             // something newer went to the light meanwhile: this read-back would judge that one
@@ -677,7 +701,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 int read = lightColour();
                 lightHand.read(read);
                 int r = DriverPage.colourVerdict(col, read);
-                retry = !again && r == DriverPage.DIDNT_TAKE && lightHand.waiting();
+                // not over a colour somebody picked meanwhile, nor over an effect that runs the light
+                retry = !again && r == DriverPage.DIDNT_TAKE && lightHand.waiting() && (wantFx == 0 || wantFx == CabinLight.FX_OFF);
                 line.append(": colour ").append(col).append(", car reads ").append(read).append(" (")
                         .append(r == DriverPage.TOOK ? "took" : r == DriverPage.DIDNT_TAKE ? "didn't take" : "no reading").append(")");
             }
@@ -688,16 +713,18 @@ public class NagService extends Service implements DmsClient.Listener {
                 line.append(col > 0 ? ", brightness " : ": brightness ").append(b).append(", car reads ").append(read).append(" (")
                         .append(r == DriverPage.TOOK ? "took" : r == DriverPage.DIDNT_TAKE ? "didn't take" : "no reading").append(")");
             }
-            if (still) {
+            if (change) {
                 int[] after = adas.lightEffects();
+                fxHand.read(CabinLight.fx(after[0], after[1]));
                 line.append(", BYD's multi-colour / music effects read ").append(fx[0]).append("/").append(fx[1])
-                        .append(", sent off, read ").append(after[0]).append("/").append(after[1]).append(" (1 on, 2 off)");
+                        .append(", sent ").append(still ? "off" : (CabinLight.fxOn(wantFx, 0) ? "1/" : "2/") + (CabinLight.fxOn(wantFx, 1) ? "1" : "2"))
+                        .append(", read ").append(after[0]).append("/").append(after[1]).append(" (1 on, 2 off)");
             }
             Log.w(TAG, line.toString());
             event(this, line.toString());
             if (retry) {
                 adas.setAmbientRawIal(col);
-                lightCheck(n, col, b, fx, still, ask, true, LIGHT_SWITCH_READ_MS);
+                lightCheck(n, col, b, fx, wantFx, change, still, ask, true, LIGHT_SWITCH_READ_MS);
             }
         }, inMs);
     }
@@ -1035,6 +1062,8 @@ public class NagService extends Service implements DmsClient.Listener {
     /** #50: a phone change for driver n is waiting for Park (0 = none). */
     private int pendingPhone;
     private volatile boolean phoneBusy;
+    /** The phone a driver switch took CarPlay or Android Auto from and nobody has made good yet. */
+    private volatile PhonePlan.Phone phoneOwed;
 
     /**
      * Handler thread. Phone follows the driver (#50): in Park, ask the car's phone service to
@@ -1053,6 +1082,8 @@ public class NagService extends Service implements DmsClient.Listener {
         phoneBusy = true;
         final Context app = getApplicationContext();
         final String one = Drivers.phoneMac(this, 1), two = Drivers.phoneMac(this, 2);
+        final int start = startNo;
+        final boolean byHand = !why.equals("car start") && !why.equals("in Park now");
         final PhoneFollow.Still still = new PhoneFollow.Still() {
             @Override
             public boolean driver() {
@@ -1063,6 +1094,38 @@ public class NagService extends Service implements DmsClient.Listener {
             public boolean parked() {
                 int g = adas.gear();
                 return g >= 0 && Seats.mayMove(g, adas.speed());
+            }
+
+            @Override
+            public boolean carOn() {
+                return start == startNo;   // carOff counts it on
+            }
+
+            /** Tapped just now: always. At a start: not while their phone is known to be away. */
+            @Override
+            public boolean mayAskAway() {
+                return byHand || !Drivers.phoneAway(app, n);
+            }
+
+            @Override
+            public void seen(boolean connected) {
+                Drivers.setPhoneAway(app, n, !connected);
+            }
+
+            @Override
+            public PhonePlan.Phone owed() {
+                return phoneOwed;
+            }
+
+            @Override
+            public void owe(PhonePlan.Phone p) {
+                phoneOwed = p;
+            }
+
+            /** Any of our Wi-Fi steps wait while the link comes up (WifiHold). */
+            @Override
+            public void linking() {
+                wifiHold.hold(SystemClock.elapsedRealtime());
             }
         };
         new Thread(() -> {
@@ -1466,7 +1529,7 @@ public class NagService extends Service implements DmsClient.Listener {
 
     private static final MobileLift LIFT = new MobileLift();
     private static volatile String liftSaid;
-    /** Where the car keeps the app off its SIM, ask it not to, at most every 10 minutes (a car
+    /** Where the car keeps the app off its SIM, ask it not to, at most once a minute (a car
      *  can put the block back at power-on). Called when a map is opened and at the switch. */
     static void liftDataBlockSoon(Context c, boolean now) {
         final Context app = c.getApplicationContext();
@@ -1489,10 +1552,10 @@ public class NagService extends Service implements DmsClient.Listener {
                 liftSaid = String.valueOf(r);   // says whether it's the block or just no signal
                 event(app, "maps over mobile data: an open map stopped loading, the car says " + r);
             }
-        }, "naglab-mobile-data").start();
+        }, "bydpulse-mobile-data").start();
     }
 
-    /** From an open map (RouteMap), at each square that came or didn't: BYD's block can come back
+    /** From an open map (RouteMap), at each square that came over the network, and while none do: BYD's block can come back
      *  while the app runs (V9MUHN), so with nothing loading the car is asked again (MobileLift). */
     static void mapLoading(Context c, boolean offline) {
         if (!offline) {
@@ -1521,13 +1584,20 @@ public class NagService extends Service implements DmsClient.Listener {
      *  settings. Blocks (worker threads only). Skipped on Wi-Fi; with no network at all it's
      *  tried, because a blocked app sees none. No wait between tries: somebody tapped a button. */
     static void liftDataBlockForUpdate(Context c) {
+        liftDataBlockFor(c, "update");
+    }
+
+    /** The same for anything else that goes out: what = its name in the event log. Returns what
+     *  the car said, null on Wi-Fi (not asked) or when it couldn't be asked. */
+    static String liftDataBlockFor(Context c, String what) {
         final Context app = c.getApplicationContext();
-        if (onOtherNetwork(app)) return;
+        if (onOtherNetwork(app)) return null;
         LIFT.go(SystemClock.elapsedRealtime());
         String r = HelperSetup.liftDataBlock(app);
         LIFT.answered(r);
-        Log.w(TAG, "mobile data for the update check: " + r);
-        if ("lifted".equals(r) || "failed".equals(r)) event(app, "update over mobile data: BYD's block " + r);
+        Log.w(TAG, "mobile data for the " + what + ": " + r);
+        if ("lifted".equals(r) || "failed".equals(r)) event(app, what + " over mobile data: BYD's block " + r);
+        return r;
     }
 
     static java.io.File routesDir(Context c) {
@@ -1610,6 +1680,7 @@ public class NagService extends Service implements DmsClient.Listener {
         float[] ch = adas.readCharge();
         int plug = (int) ch[0];
         plugged = plug >= 1 && plug <= 3;
+        r.plugged = plugged;
         // BYD's own constants: 2 = DC, 3 = both. Only 1 (AC) has been seen on a car so far.
         boolean dcPlug = plug == 2 || plug == 3;
         chargeKw = plugged ? ch[1] : Float.NaN;
@@ -1761,6 +1832,10 @@ public class NagService extends Service implements DmsClient.Listener {
         h.removeCallbacks(startupWifiCheck);
         String name = startupWifiSsid(this);
         if (name.isEmpty()) return;
+        if (startupWifi.due() && wifiHeld() > 0) {
+            h.postDelayed(startupWifiCheck, wifiHold.left(SystemClock.elapsedRealtime()) + 1);
+            return;
+        }
         long wait = startupWifi.next(adas.powerRaw() == AdasClient.POWER_ON_RAW,
                 justUpdated(this), SystemClock.elapsedRealtime());
         if (wait > 0) h.postDelayed(startupWifiCheck, wait);
@@ -1779,6 +1854,11 @@ public class NagService extends Service implements DmsClient.Listener {
                     adb = AdbLocal.connect("127.0.0.1", 5555, HelperSetup.loadKey(app),
                             "naglab@sealion7", 3000, false, 10_000, null);
                     if (!startupWifiCurrent(name, token) || adas.powerRaw() != AdasClient.POWER_ON_RAW) return;
+                    long held = wifiHold.left(SystemClock.elapsedRealtime());
+                    if (held > 0) {   // a phone switch began meanwhile
+                        h.postDelayed(() -> startupWifiBegin(name, token), held);
+                        return;
+                    }
                     adb.shell(KeepWifi.SWITCH_ON);
                 }
                 h.post(() -> startupWifiJoin(name, token, 0));
@@ -1788,11 +1868,16 @@ public class NagService extends Service implements DmsClient.Listener {
             } finally {
                 if (adb != null) adb.close();
             }
-        }, "naglab-startup-wifi").start();
+        }, "bydpulse-startup-wifi").start();
     }
 
     private void startupWifiJoin(String name, int token, int attempt) {
         if (!startupWifiCurrent(name, token) || adas.powerRaw() != AdasClient.POWER_ON_RAW) return;
+        long held = wifiHeld();
+        if (held > 0) {
+            h.postDelayed(() -> startupWifiJoin(name, token, attempt), held);
+            return;
+        }
         try {
             SavedWifi wifi = new SavedWifi(this);
             if (!wifi.enabled()) {
@@ -1815,6 +1900,17 @@ public class NagService extends Service implements DmsClient.Listener {
 
     static final String KEY_KEEP_WIFI = "keep_wifi_on";
     private final KeepWifi keepWifi = new KeepWifi();
+    /** Set from the phone switch's thread (phoneToDriver), read by every step here that touches Wi-Fi. */
+    private final WifiHold wifiHold = new WifiHold();
+    private boolean wifiHoldSaid;
+
+    /** Handler thread: is Wi-Fi to be left alone now, and for how long (0 = no)? Noted once a hold. */
+    private long wifiHeld() {
+        long left = wifiHold.left(SystemClock.elapsedRealtime());
+        if (left > 0 && !wifiHoldSaid) wifiNote("keep-wifi: a driver's phone is being connected, Wi-Fi left alone meanwhile");
+        wifiHoldSaid = left > 0;
+        return left;
+    }
     /** On the handler thread: a look is under way / giving up has been logged for this drive. */
     private boolean wifiBusy, wifiGaveUpLogged;
     private final Runnable wifiCheck = this::keepWifiCheck;
@@ -1904,7 +2000,7 @@ public class NagService extends Service implements DmsClient.Listener {
         long now = SystemClock.elapsedRealtime();
         if (lastWifiLook != 0 && now - lastWifiLook < KeepWifi.NUDGE_MS) return;
         if (adas.powerRaw() != AdasClient.POWER_ON_RAW) return;
-        if (!wifiIsOff()) return;
+        if (!wifiIsOff() || wifiHeld() > 0) return;
         keepWifiCheck(true);
     }
 
@@ -1927,6 +2023,12 @@ public class NagService extends Service implements DmsClient.Listener {
             keepWifi.wifiOn();
             return;
         }
+        long held = wifiHeld();
+        if (held > 0) {   // the phone being connected needs the radio: look once that's over
+            h.removeCallbacks(wifiCheck);
+            h.postDelayed(wifiCheck, held);
+            return;
+        }
         wifiBusy = true;
         lastWifiLook = SystemClock.elapsedRealtime();
         final Context app = getApplicationContext();
@@ -1942,7 +2044,8 @@ public class NagService extends Service implements DmsClient.Listener {
                 KeepWifi.Look look = KeepWifi.look(adb.shell(KeepWifi.PROBE));
                 boolean phone = KeepWifi.phoneLinked(resumed, look);
                 long now = SystemClock.elapsedRealtime();
-                long d = nudge ? keepWifi.nudge(now, phone) : keepWifi.decide(now, phone);
+                long wait = wifiHold.left(now);   // a phone switch began while the car was asked
+                long d = wait > 0 ? (nudge ? KeepWifi.QUIET : wait) : nudge ? keepWifi.nudge(now, phone) : keepWifi.decide(now, phone);
                 String seen = (AutoOpen.phoneOnScreen(resumed) ? "phone on screen, " : "") + look;
                 if (!seen.equals(wifiLastSeen)) {   // changes only: small log buffer
                     wifiLastSeen = seen;
@@ -1996,7 +2099,7 @@ public class NagService extends Service implements DmsClient.Listener {
                     }
                 });
             }
-        }, "naglab-keep-wifi").start();
+        }, "bydpulse-keep-wifi").start();
     }
 
     // ---- Keep debugging on (AdbKeep). Looked at when the service starts, whenever the setting
@@ -2093,7 +2196,7 @@ public class NagService extends Service implements DmsClient.Listener {
             String last = getSharedPreferences(PREFS, MODE_PRIVATE).getString(AdbKeep.KEY_LAST, "");
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString(AdbKeep.KEY_LAST, last + (open ? "; port 5555 answers" : "; port 5555 doesn't answer")).apply();
-        }, "naglab-adb-port").start(), 4_000);
+        }, "bydpulse-adb-port").start(), 4_000);
         checkHelperLater(15_000);
     }
 
@@ -2120,7 +2223,7 @@ public class NagService extends Service implements DmsClient.Listener {
             } finally {
                 if (adb != null) adb.close();
             }
-        }, "naglab-adb-grant").start();
+        }, "bydpulse-adb-grant").start();
     }
 
     private void adbWatch() {
@@ -2232,13 +2335,14 @@ public class NagService extends Service implements DmsClient.Listener {
         thread = new HandlerThread("naglab");
         thread.start();
         h = new Handler(thread.getLooper());
-        dashThread = new HandlerThread("naglab-dash");
+        dashThread = new HandlerThread("bydpulse-dash");
         dashThread.start();
         dashH = new Handler(dashThread.getLooper());
         client = new DmsClient(this, this);
         lightNote = lightNoteIn(this);
         lightHand = handover(this, CabinLight.Handover.KEY_COLOUR);
         brightHand = handover(this, CabinLight.Handover.KEY_BRIGHT);
+        fxHand = handover(this, CabinLight.Handover.KEY_FX);
         adas = new AdasClient(this);
         adas.connect();
         handOverHelper();
@@ -2412,7 +2516,7 @@ public class NagService extends Service implements DmsClient.Listener {
                     }
                 }
             }
-        }, "naglab-usage").start();
+        }, "bydpulse-usage").start();
     }
 
     /** The Live page is on screen (set by LiveActivity). The mini window stays out of the app. */
@@ -3140,7 +3244,7 @@ public class NagService extends Service implements DmsClient.Listener {
             s.h.removeCallbacks(s.preheatLoop);
             s.h.post(s.preheatLoop);   // the dash sign at once, not at the next read
             if (done != null) s.mainH.post(() -> done.accept(ok));
-        }, "naglab-preheat").start();
+        }, "bydpulse-preheat").start();
     }
 
     private static void onMain(Runnable r) {
@@ -4179,11 +4283,11 @@ public class NagService extends Service implements DmsClient.Listener {
         final Context app = getApplicationContext();
         if (navWakeOn(this) && !justUpdated(this)) {
             final int start = ++startNo;   // a set of tries still running from before this ends at its next look
-            h.postDelayed(() -> new Thread(() -> navWake(app, start), "naglab-navwake").start(), NAV_WAKE_AFTER_MS);
+            h.postDelayed(() -> new Thread(() -> navWake(app, start), "bydpulse-navwake").start(), NAV_WAKE_AFTER_MS);
         }
         h.postDelayed(() -> new Thread(() -> event(app, "dash at start: BYD navigation " + bydNavState(app)
                 + ", map shown " + android.provider.Settings.Global.getInt(app.getContentResolver(), FOCUS_KEY, Integer.MIN_VALUE)
-                + ", navigation display " + navNowOf(app)), "naglab-navcheck").start(), 8_000);
+                + ", navigation display " + navNowOf(app)), "bydpulse-navcheck").start(), 8_000);
         for (int look = 0; look < Live.DASH_AFRESH_MS.length; look++) {
             final int l = look;
             mainH.postDelayed(() -> dashAfresh(l), Live.DASH_AFRESH_MS[look]);
@@ -4224,6 +4328,9 @@ public class NagService extends Service implements DmsClient.Listener {
         lastOccLog = "";
         startupWifi.reset();
         h.removeCallbacks(startupWifiCheck);
+        wifiHold.reset();
+        wifiHoldSaid = false;
+        phoneOwed = null;
         keepWifi.reset();
         wifiJoin.reset();
         wifiGaveUpLogged = false;
@@ -6765,7 +6872,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 final String w = words;
                 new Handler(android.os.Looper.getMainLooper()).post(() -> cb.done(w));
             }
-        }, "naglab-open").start();
+        }, "bydpulse-open").start();
     }
 
     private static boolean openDirect(Context c, String component) {
@@ -6907,6 +7014,11 @@ public class NagService extends Service implements DmsClient.Listener {
     private void wifiJoinTick() {
         h.removeCallbacks(wifiJoinCheck);
         if (!keepWifiOn(this) || !adas.isReady() || adas.powerRaw() != AdasClient.POWER_ON_RAW) return;
+        long held = wifiHeld();
+        if (held > 0) {   // no scan, no join, while a driver's phone is being connected
+            h.postDelayed(wifiJoinCheck, held);
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         boolean enabled = !wifiIsOff();
         String[] st = {""};

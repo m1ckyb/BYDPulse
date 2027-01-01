@@ -279,7 +279,7 @@
     <string name="main_tab_charging">"การชาร์จ"</string>
     <string name="main_tab_health">"สุขภาพ"</string>
     <string name="main_tab_selected">"%1$s, เลือกแล้ว"</string>
-    <string name="main_brand_spoken">"Nag Killer %1$s, เกี่ยวกับและรายงานรถ"</string>
+    <string name="main_brand_spoken">"BYD Pulse %1$s, เกี่ยวกับและรายงานรถ"</string>
     <string name="main_version_about">"%1$s  ·  เกี่ยวกับ"</string>
     <string name="main_person_spoken">"โปรไฟล์ผู้ขับ: เพิ่มผู้ขับ"</string>
     <string name="main_who_spoken">"ผู้ขับ: %1$s แตะเพื่อเปลี่ยนผู้ขับ"</string>
@@ -446,6 +446,7 @@
     <string name="main_helper_off">"ตัวช่วยเบื้องหลังปิดอยู่ แอปยังกลับมาเองได้ แตะเพื่อให้กลับมาเร็วขึ้น"</string>
     <string name="main_helper_not_running">"ตัวช่วยเบื้องหลังไม่ได้ทำงาน เปิดการแก้ไขข้อบกพร่อง แล้วแตะที่นี่"</string>
     <string name="main_helper_already">"กำลังเริ่มอยู่แล้ว รอสักครู่..."</string>
+    <string name="main_helper_key">"รถยังไม่ได้อนุญาตแอปนี้ แตะที่นี่ ติ๊ก \"อนุญาตเสมอ\" แล้วแตะ อนุญาต"</string>
     <string name="main_quick_note">"แตะครั้งเดียวปิดการแจ้งเตือนที่เลือกไว้ที่นี่ กดค้างแล้วลากเพื่อย้าย"</string>
     <string name="main_quick_permission">"ต้องได้รับอนุญาตให้แสดงทับแอปอื่น เปิดการแก้ไขข้อบกพร่องแบบเดียวกับตอนติดตั้ง แล้วแตะ ตั้งค่า"</string>
     <string name="main_quick_show">"แสดงปุ่มด่วน"</string>
@@ -454,7 +455,7 @@
     <string name="main_add_it">"เพิ่ม"</string>
     <string name="main_set_up">"ตั้งค่า"</string>
     <string name="main_keep_it_off">"ปิดไว้"</string>
-    <string name="main_about_title">"Nag Killer %1$s"</string>
+    <string name="main_about_title">"BYD Pulse %1$s"</string>
     <string name="main_share_results">"แชร์ผลทดสอบแบตเตอรี่"</string>
     <string name="main_share_results_sub">"ไม่มีชื่อหรือ VIN ของคุณ"</string>
     <string name="main_prereleases">"รวมเวอร์ชันทดลอง"</string>
@@ -570,7 +571,7 @@
     <string name="main_checking_update">"กำลังตรวจหาอัปเดต..."</string>
     <string name="main_update">"อัปเดต"</string>
     <string name="main_up_to_date">"เป็นเวอร์ชันล่าสุดแล้ว"</string>
-    <string name="main_newest_version">"Nag Killer %1$s เป็นเวอร์ชันล่าสุด"</string>
+    <string name="main_newest_version">"BYD Pulse %1$s เป็นเวอร์ชันล่าสุด"</string>
     <string name="main_updating">"กำลังอัปเดต"</string>
     <string name="main_starting">"กำลังเริ่ม..."</string>
     <string name="main_making_report">"กำลังสร้างรายงานรถ..."</string>
@@ -891,12 +892,12 @@
     <string name="svc_helper_not_allowed">"รถยังไม่ได้อนุญาตแอปนี้ เปิดการแก้ไขข้อบกพร่อง แตะ เริ่ม แล้วแตะ อนุญาต เมื่อรถถาม"</string>
     <string name="svc_helper_failed">"เริ่มตัวช่วยไม่ได้ แตะ เริ่ม เพื่อลองอีกครั้ง"</string>
     <string name="svc_update_channel">"อัปเดต"</string>
-    <string name="svc_update_notify_title">"มีอัปเดต Nag Killer"</string>
+    <string name="svc_update_notify_title">"มีอัปเดต BYD Pulse"</string>
     <string name="svc_update_notify_text">"%1$s ออกแล้ว แตะเพื่อติดตั้ง"</string>
     <string name="svc_update_rate_limited">"GitHub ปฏิเสธการตรวจสอบชั่วคราว ลองอีกครั้งในอีกหนึ่งชั่วโมง"</string>
     <string name="svc_update_check_failed">"ตรวจหาอัปเดตไม่ได้ (%1$s)"</string>
     <string name="svc_update_downloading">"กำลังดาวน์โหลดอัปเดต..."</string>
-    <string name="svc_update_wrong_file">"ไฟล์ที่ดาวน์โหลดไม่ใช่ Nag Killer ไม่มีอะไรเปลี่ยนแปลง"</string>
+    <string name="svc_update_wrong_file">"ไฟล์ที่ดาวน์โหลดไม่ใช่ BYD Pulse ไม่มีอะไรเปลี่ยนแปลง"</string>
     <string name="svc_update_older">"ไฟล์ที่ดาวน์โหลดเก่ากว่าที่ติดตั้งอยู่ ไม่มีอะไรเปลี่ยนแปลง"</string>
     <string name="svc_update_uploading">"กำลังส่งอัปเดตผ่านการแก้ไขข้อบกพร่องโดยตรง..."</string>
     <string name="svc_update_installing">"กำลังติดตั้ง %1$s แอปจะปิดแล้วกลับมาเอง..."</string>
@@ -918,7 +919,7 @@
     <string name="svc_open_last_start">"%1$s (สตาร์ทรถ): %2$s"</string>
     <string name="svc_open_last_try">"%1$s (ลองตอนนี้): %2$s"</string>
     <string name="paint_title">"สีรถ"</string>
-    <string name="paint_body">"เลือกสีรถของคุณสำหรับรูปในเมนู เปลี่ยนแค่รูปของ Nag Killer เอง"</string>
+    <string name="paint_body">"เลือกสีรถของคุณสำหรับรูปในเมนู เปลี่ยนแค่รูปของ BYD Pulse เอง"</string>
     <string name="paint_photo">"ตามรูปถ่าย"</string>
     <string name="paint_black">"ดำ"</string>
     <string name="paint_dark_grey">"เทาเข้ม"</string>
@@ -951,7 +952,7 @@
     <string name="live_dash_over_phone">"แสดงทับแผนที่ของโทรศัพท์"</string>
     <string name="live_dash_over_phone_note">"บังเส้นทางจากโทรศัพท์บนหน้าปัด"</string>
     <string name="live_dash_over_phone_need">"ไม่มีสิทธิ์: เรียกใช้ตัวติดตั้งอีกครั้ง"</string>
-    <string name="access_desc">"เริ่ม Nag Killer หลังหน้าจอรีสตาร์ท และแสดง Live บนหน้าปัดทับแผนที่ของโทรศัพท์ ไม่อ่านสิ่งใดบนหน้าจอ"</string>
+    <string name="access_desc">"เริ่ม BYD Pulse หลังหน้าจอรีสตาร์ท และแสดง Live บนหน้าปัดทับแผนที่ของโทรศัพท์ ไม่อ่านสิ่งใดบนหน้าจอ"</string>
     <string name="live_driver_left">"คนขับนั่งด้านซ้าย"</string>
     <string name="live_dash_vs_long">"เทียบกับระยะยาว"</string>
     <string name="live_long">"อัตราใช้ระยะยาว"</string>
@@ -959,14 +960,14 @@
     <string name="batt_hybrid_sub">"การทดสอบเริ่มที่ 10%% หรือต่ำกว่า และรถปลั๊กอินไฮบริดเก็บไว้ราว 20%% เป็นสำรอง จึงลงไปถึงไม่ได้หากไม่ขับจนน้ำมันหมดก่อน การเดินทางและการชาร์จยังบันทึกอยู่"</string>
     <string name="start_wifi_saved">"Wi-Fi เมื่อสตาร์ท"</string>
     <string name="start_wifi_saved_off">"ปิด"</string>
-    <string name="start_wifi_saved_note">"หนึ่งนาทีหลังสตาร์ทรถ Nag Killer จะเปิด Wi-Fi และให้รถเชื่อมต่อเครือข่ายที่บันทึกไว้นี้ เริ่มใช้ตั้งแต่การสตาร์ทครั้งถัดไป Android แสดงเครือข่ายที่บันทึกไว้ให้แอปเห็นเฉพาะเมื่อแอปมีสิทธิ์เข้าถึงตำแหน่ง การเลือกเครือข่ายจึงให้สิทธิ์นี้แก่ Nag Killer แอปไม่เคยอ่านตำแหน่งของคุณหรือรหัสผ่านใด ๆ"</string>
+    <string name="start_wifi_saved_note">"หนึ่งนาทีหลังสตาร์ทรถ BYD Pulse จะเปิด Wi-Fi และให้รถเชื่อมต่อเครือข่ายที่บันทึกไว้นี้ เริ่มใช้ตั้งแต่การสตาร์ทครั้งถัดไป Android แสดงเครือข่ายที่บันทึกไว้ให้แอปเห็นเฉพาะเมื่อแอปมีสิทธิ์เข้าถึงตำแหน่ง การเลือกเครือข่ายจึงให้สิทธิ์นี้แก่ BYD Pulse แอปไม่เคยอ่านตำแหน่งของคุณหรือรหัสผ่านใด ๆ"</string>
     <string name="start_wifi_saved_empty">"ไม่พบเครือข่ายที่บันทึกไว้ ให้เชื่อมต่อเครือข่ายนั้นหนึ่งครั้งในการตั้งค่า Wi-Fi ของรถ ตรวจดูว่า Wi-Fi เปิดอยู่ แล้วเปิดรายการนี้อีกครั้ง"</string>
     <string name="start_wifi_saved_denied">"เข้าถึงเครือข่ายที่บันทึกไว้ไม่ได้ ตรวจดูว่าตั้งค่าตัวช่วยเบื้องหลังแล้ว จากนั้นลองอีกครั้ง"</string>
     <!-- #50: phone follows the driver (test build). -->
     <string name="main_phone">"โทรศัพท์"</string>
     <string name="main_phone_on">"ตามผู้ขับ"</string>
     <string name="main_phone_off">"ปิด"</string>
-    <string name="main_phone_note">"รุ่นทดสอบ เมื่ออยู่ในเกียร์ P CarPlay และบลูทูธของรถจะย้ายไปที่โทรศัพท์ของผู้ขับเมื่อสลับผู้ขับ และหนึ่งครั้งทุกครั้งที่สตาร์ท โทรศัพท์อีกเครื่องจะออกจาก CarPlay แต่อาจยังเชื่อมต่อบลูทูธอยู่ ต้องจับคู่โทรศัพท์ทั้งสองเครื่องกับรถไว้ก่อน"</string>
+    <string name="main_phone_note">"รุ่นทดสอบ เมื่อสลับผู้ขับในเกียร์ P และหนึ่งครั้งทุกครั้งที่สตาร์ท CarPlay หรือ Android Auto จะย้ายไปที่โทรศัพท์ของผู้ขับ ต้องจับคู่ทั้งสองเครื่องกับรถก่อน หากยังไม่ได้เชื่อมต่อ อีกเครื่องอาจหลุดประมาณหนึ่งนาที"</string>
     <string name="main_phone_switch">"โทรศัพท์ตามผู้ขับ"</string>
     <string name="main_phone_switch_sub">"เฉพาะเกียร์ P สายที่คุยอยู่บนอีกเครื่องจะถูกตัด"</string>
     <string name="main_phone_none">"ไม่มีโทรศัพท์"</string>
@@ -996,10 +997,10 @@
     <string name="backup_no_wifi">"รถไม่ได้ต่อ Wi-Fi โทรศัพท์จึงเข้าถึงไม่ได้ ต่อ Wi-Fi หรือฮอตสปอตโทรศัพท์แล้วลองอีกครั้ง"</string>
     <string name="backup_failed">"สำรองข้อมูลไม่สำเร็จ: %1$s"</string>
     <string name="backup_title">"สำรองข้อมูลไปที่โทรศัพท์"</string>
-    <string name="backup_page_title">"ข้อมูลสำรอง Nag Killer"</string>
+    <string name="backup_page_title">"ข้อมูลสำรอง BYD Pulse"</string>
     <string name="backup_page_file">"ดาวน์โหลด settings-backup.txt"</string>
     <string name="backup_page_keep">"เก็บไว้ที่ปลอดภัย (ไฟล์ iCloud Drive Google Drive) มีการตั้งค่า ผู้ขับ การเดินทาง และผลทดสอบแบตเตอรี่ ไม่รวมเส้นทาง ซึ่งอยู่ในรถเท่านั้น"</string>
-    <string name="backup_page_restore">"หากต้องการกู้คืนหลังรีเซ็ตรถ ให้ใส่ไฟล์ในโฟลเดอร์ชื่อ nag-killer-backup ข้างตัวติดตั้ง Nag Killer บนคอมพิวเตอร์ แล้วเรียกตัวติดตั้ง ระบบจะถามว่าจะกู้คืนการตั้งค่าหรือไม่"</string>
+    <string name="backup_page_restore">"หากต้องการกู้คืนหลังรีเซ็ตรถ ให้ใส่ไฟล์ในโฟลเดอร์ชื่อ byd-pulse-backup ข้างตัวติดตั้ง BYD Pulse บนคอมพิวเตอร์ แล้วเรียกตัวติดตั้ง ระบบจะถามว่าจะกู้คืนการตั้งค่าหรือไม่"</string>
     <string name="backup_page_csv">"รายการเดินทางเป็นสเปรดชีต (CSV)"</string>
     <string name="backup_online_save_btn">"บันทึกออนไลน์"</string>
     <string name="backup_online_restore_btn">"กู้คืนด้วยรหัส"</string>
@@ -1012,7 +1013,7 @@
     <string name="backup_online_restore_body">"พิมพ์รหัสที่ได้ตอนบันทึกออนไลน์ การตั้งค่า ผู้ขับ การเดินทาง และผลทดสอบแบตเตอรี่ในรถคันนี้จะถูกแทนที่ด้วยข้อมูลในสำรอง"</string>
     <string name="backup_online_restore_go">"กู้คืน"</string>
     <string name="backup_online_fetching">"กำลังดึงข้อมูลสำรอง…"</string>
-    <string name="backup_online_restored">"กู้คืนแล้ว Nag Killer จะเริ่มใหม่ในอีกครู่พร้อมการตั้งค่าของคุณ"</string>
+    <string name="backup_online_restored">"กู้คืนแล้ว BYD Pulse จะเริ่มใหม่ในอีกครู่พร้อมการตั้งค่าของคุณ"</string>
     <string name="backup_online_bad_code">"นี่ไม่ใช่รหัส รหัสมีตัวอักษรและตัวเลข 16 ตัว เช่น ABCD-EFGH-JKMN-PQRS"</string>
     <string name="backup_online_offline">"เชื่อมต่ออินเทอร์เน็ตไม่ได้ เชื่อมต่อ Wi-Fi หรือฮอตสปอตของโทรศัพท์แล้วลองอีกครั้ง"</string>
     <string name="backup_online_not_found">"ไม่พบข้อมูลสำรองที่ใช้รหัสนี้ ตรวจสอบตัวอักษร สำเนาออนไลน์เก็บไว้ 14 วัน"</string>

@@ -135,7 +135,7 @@ public class HelperScriptTest {
         File locked = new File(dir, "locked");
         locked.mkdirs();
         locked.setWritable(false);
-        String fallback = d + "/shared/.naglab";
+        String fallback = d + "/shared/.bydpulse";
         String w1 = sh(HelperScript.workDir(locked.getAbsolutePath(), fallback)).trim();
         check(w1.equals(fallback) && new File(fallback).isDirectory() && new File(fallback).list().length == 0,
                 "unwritable first folder -> falls back, test file removed (" + w1 + ")");
@@ -269,7 +269,7 @@ public class HelperScriptTest {
         // a11yWant(): the marker that tells the watchdog to keep the accessibility hook on
         // (Sealion 5 only, D63). On: written; off: gone; both safe to repeat.
         File ad = Files.createTempDirectory("nk-a11y").toFile();
-        File want = new File(ad, "naglab_a11y.want");
+        File want = new File(ad, "bydpulse_a11y.want");
         sh(HelperScript.a11yWant(ad.getAbsolutePath(), true));
         sh(HelperScript.a11yWant(ad.getAbsolutePath(), true));
         check(want.exists(), "a11yWant on: marker written");

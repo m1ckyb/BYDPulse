@@ -888,7 +888,7 @@ final class StartupScreen {
                 wifiGranting = false;
                 if (!a.isFinishing() && !a.isDestroyed()) showStartupWifi(ok);
             });
-        }, "naglab-wifi-grant").start();
+        }, "bydpulse-wifi-grant").start();
     }
 
     private void showStartupWifi(boolean allowed) {

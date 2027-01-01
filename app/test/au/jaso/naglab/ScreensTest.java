@@ -728,6 +728,59 @@ public class ScreensTest {
         }
     }
 
+    private static Object field(Object o, String name) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    private static void tab(MainActivity a, int which) throws Exception {
+        java.lang.reflect.Method m = MainActivity.class.getDeclaredMethod("showTab", int.class);
+        m.setAccessible(true);
+        m.invoke(a, which);
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS);
+    }
+
+    /** Coming back to Trips shows the list that's there (#116, pama84: Trips was slow to open,
+     *  Charging wasn't), and anything it shows that changed meanwhile is still picked up. */
+    @Test
+    public void tripsListIsKept() throws Exception {
+        List<Trips.Trip> l = history();
+        store(l);
+        NagService.live = car(false, 0, 0, 0, 49, 262, 12102.1f, 2239f);
+        MainActivity a = openTab(MainActivity.TAB_TRIPS);
+        ViewGroup list = (ViewGroup) field(field(a, "trips"), "list");
+        View first = list.getChildAt(0);
+        int rows = list.getChildCount();
+        for (int i = 0; i < 3; i++) {
+            tab(a, MainActivity.TAB_BATTERY);
+            tab(a, MainActivity.TAB_TRIPS);
+        }
+        if (list.getChildAt(0) != first) fail("trips-kept: the list was built again for nothing");
+
+        // the price on the Charging tab: the petrol line follows
+        String was = ((TextView) field(field(a, "trips"), "saving")).getText().toString();
+        tab(a, MainActivity.TAB_BATTERY);
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(BatteryScreen.KEY_PRICE, 60).commit();
+        tab(a, MainActivity.TAB_TRIPS);
+        if (((TextView) field(field(a, "trips"), "saving")).getText().toString().equals(was)) fail("trips-kept: a new price isn't in the petrol line");
+
+        // a drive finished while another tab was open
+        tab(a, MainActivity.TAB_BATTERY);
+        l.add(trip(0, 10, 30, 9, 5.5f, 1.0f, 49, 48, 12102.1f));
+        store(l);
+        tab(a, MainActivity.TAB_TRIPS);
+        if (list.getChildCount() != rows + 1) fail("trips-kept: the drive that just finished isn't in the list");
+
+        // a second driver: their badge
+        first = list.getChildAt(0);
+        tab(a, MainActivity.TAB_BATTERY);
+        app().getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().putInt(Drivers.KEY_COUNT, 2).commit();
+        tab(a, MainActivity.TAB_TRIPS);
+        if (list.getChildAt(0) == first) fail("trips-kept: the rows don't know about the second driver");
+        look(a, "trips-kept");
+    }
+
     /** What slowing put back on the drive below, kWh. */
     private static float REGEN;
 
@@ -5591,6 +5644,54 @@ public class ScreensTest {
         if (!shows(shown, "Add driver")) fail("driver-sheet-one: no Add driver");
     }
 
+    /** Phone follows the driver (#50): the switch, both phones and its long note, in the
+     *  languages where the note is longest. */
+    private void phoneBox(String p) throws Exception {
+        twoDrivers();
+        Drivers.setPhoneSync(app(), true);
+        Drivers.setPhone(app(), 1, "AA:BB:CC:00:11:01", "Jaso's iPhone");
+        List<TextView> shown = sheet(p + "phone-sheet", MainActivity.TAB_NAGS, "phoneSheet");
+        if (!shows(shown, Words.t("main_phone_note")) || !shows(shown, Words.t("btn_save"))) fail(p + "phone-sheet: note or Save missing");
+        // both drivers' rows are what the box is for: neither may sit under the fold
+        String about = new String(java.nio.file.Files.readAllBytes(new File(System.getProperty("screens.out"), p + "phone-sheet.txt").toPath()), "UTF-8");
+        if (about.contains("the middle scrolls")) fail(p + "phone-sheet: " + about.substring(about.indexOf("the middle scrolls")).split("\n")[0]);
+    }
+
+    @Test
+    public void phoneSheet() throws Exception { phoneBox(""); }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h604dp-land-hdpi")
+    public void phoneSheetGerman() throws Exception { phoneBox("de-"); }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h604dp-land-hdpi")
+    public void phoneSheetSpanish() throws Exception { phoneBox("es-"); }
+
+    @Test
+    @Config(qualifiers = "fr-w1280dp-h604dp-land-hdpi")
+    public void phoneSheetFrench() throws Exception { phoneBox("fr-"); }
+
+    @Test
+    @Config(qualifiers = "th-w1280dp-h604dp-land-hdpi")
+    public void phoneSheetThai() throws Exception { phoneBox("th-"); }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h604dp-land-hdpi")
+    public void phoneSheetPolish() throws Exception { phoneBox("pl-"); }
+
+    @Test
+    @Config(qualifiers = "it-w1280dp-h604dp-land-hdpi")
+    public void phoneSheetItalian() throws Exception { phoneBox("it-"); }
+
+    @Test
+    @Config(qualifiers = "ms-w1280dp-h604dp-land-hdpi")
+    public void phoneSheetMalay() throws Exception { phoneBox("ms-"); }
+
+    @Test
+    @Config(qualifiers = "de-w720dp-h1164dp-port-hdpi")
+    public void phoneSheetGermanUpright() throws Exception { phoneBox("de-upright-"); }
+
     @Test
     public void addDriverSheet() throws Exception {
         List<TextView> shown = sheet("add-driver-sheet", MainActivity.TAB_NAGS, "addDriverSheet");
@@ -6444,6 +6545,59 @@ public class ScreensTest {
         if (at[1] + line.getHeight() > root.getHeight()) fail(scene + ": the debugging line is cut off");
     }
 
+    /** D65: the helper runs (the installer started it) but the car never allowed the app's own
+     *  key. The menu says so, all of it readable in every language, with About still on screen, and
+     *  a tap asks the car. Allowed: the line is gone. */
+    @Test
+    public void keyLine() throws Exception { keyLineAll("key-line"); }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1164dp-port-hdpi")
+    public void keyLineUpright() throws Exception { keyLineAll("key-line-upright"); }
+
+    private void keyLineAll(String name) throws Exception {
+        java.lang.reflect.Method r = MainActivity.class.getDeclaredMethod("renderShell");
+        r.setAccessible(true);
+        java.lang.reflect.Field h = MainActivity.class.getDeclaredField("helperLine"),
+                f = MainActivity.class.getDeclaredField("menuAbout");
+        h.setAccessible(true);
+        f.setAccessible(true);
+        try {
+            for (String lang : Lang.CODES) {
+                String scene = lang + "-" + name;
+                Lang.pick(app(), lang);
+                HelperSetup.keyRefused = true;
+                HelperSetup.portClosed = false;   // an earlier scene's helper run found no adb here
+                MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+                r.invoke(a);
+                ShadowLooper.idleMainLooper();
+                View root = a.getWindow().getDecorView();
+                root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, root.getWidth(), root.getHeight());
+                snapshot(root, scene);
+                TextView line = (TextView) h.get(a), ab = (TextView) f.get(a);
+                if (line.getVisibility() != View.VISIBLE) { problems.add(scene + ": the key line isn't showing"); continue; }
+                if (!line.getText().toString().equals(Words.t("main_helper_key"))) problems.add(scene + ": the line says " + line.getText());
+                if (line.getLineCount() > line.getMaxLines()) problems.add(scene + ": the key line needs " + line.getLineCount() + " lines");
+                int[] at = new int[2];
+                for (TextView v : new TextView[]{line, ab}) {
+                    if (v == null) continue;
+                    v.getLocationInWindow(at);
+                    if (v.getHeight() == 0 || at[1] + v.getHeight() > root.getHeight()) problems.add(scene + ": off the bottom: " + v.getText());
+                }
+                if (!line.hasOnClickListeners()) problems.add(scene + ": a tap does nothing");
+                HelperSetup.keyRefused = false;
+                r.invoke(a);
+                if (line.getVisibility() == View.VISIBLE) problems.add(scene + ": allowed, and the line is still there");
+            }
+        } finally {
+            HelperSetup.keyRefused = false;
+            Lang.pick(app(), null);
+        }
+        if (!problems.isEmpty()) fail(String.join("\n", problems));
+    }
+
     private static void snapshot(View root, String name) throws Exception {
         Bitmap b = Bitmap.createBitmap(Math.max(1, root.getWidth()), Math.max(1, root.getHeight()), Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
@@ -7170,9 +7324,10 @@ public class ScreensTest {
 
     /** The car's body service: the front light's colour and brightness, read a second late. */
     private static final class LateLight extends android.os.Binder {
-        static final int GET_COL = 1, SET_COL = 2, GET_BRIGHT = 3, SET_BRIGHT = 4, GET_FX = 5;
-        final int[] now = {12, 3}, next = {12, 3};
-        final long[] at = {0, 0};
+        static final int GET_COL = 1, SET_COL = 2, GET_BRIGHT = 3, SET_BRIGHT = 4, GET_MULTI = 5, SET_MULTI = 6, GET_MUSIC = 7, SET_MUSIC = 8;
+        /** Colour, brightness, multi-colour, music. */
+        final int[] now = {12, 3, 2, 2}, next = {12, 3, 2, 2};
+        final long[] at = {0, 0, 0, 0};
 
         private int read(int i) {
             if (SystemClock.uptimeMillis() - at[i] >= 1_000) now[i] = next[i];
@@ -7189,13 +7344,12 @@ public class ScreensTest {
         protected boolean onTransact(int code, android.os.Parcel d, android.os.Parcel r, int flags) {
             int out = 0;
             d.enforceInterface("com.ts.lib.caradapter.body.ICarBodyService");
-            if (code == GET_COL) out = read(0);
-            else if (code == GET_BRIGHT) out = read(1);
-            else if (code == GET_FX) out = CabinLight.EFFECT_OFF;
-            else if (code == SET_COL || code == SET_BRIGHT) {
+            if (code < GET_COL || code > SET_MUSIC) return false;
+            if (code % 2 == 1) out = read(code / 2);
+            else {
                 d.readInt();
-                write(code == SET_COL ? 0 : 1, d.readInt());
-            } else return false;
+                write(code / 2 - 1, d.readInt());
+            }
             r.writeNoException();
             r.writeInt(out);
             return true;
@@ -7207,6 +7361,7 @@ public class ScreensTest {
         hand.setAccessible(true);
         set(n, "lightHand", hand.invoke(null, n, CabinLight.Handover.KEY_COLOUR));
         set(n, "brightHand", hand.invoke(null, n, CabinLight.Handover.KEY_BRIGHT));
+        set(n, "fxHand", hand.invoke(null, n, CabinLight.Handover.KEY_FX));
     }
 
     /** Driver 2 tapped by mistake and driver 1 again half a second later: the car still reads
@@ -7223,8 +7378,10 @@ public class ScreensTest {
             body.put("setIalColor", LateLight.SET_COL);
             body.put("getIalBrightnessFront", LateLight.GET_BRIGHT);
             body.put("setIalBrightness", LateLight.SET_BRIGHT);
-            body.put("getAmbientMulticolorState", LateLight.GET_FX);
-            body.put("getAmbientMusicModeState", LateLight.GET_FX);
+            body.put("getAmbientMulticolorState", LateLight.GET_MULTI);
+            body.put("setAmbientMulticolorState", LateLight.SET_MULTI);
+            body.put("getAmbientMusicModeState", LateLight.GET_MUSIC);
+            body.put("setAmbientMusicModeState", LateLight.SET_MUSIC);
             java.util.Map<String, Integer> none = new java.util.HashMap<>();
             java.lang.reflect.Constructor<?> k = Codes.class.getDeclaredConstructors()[0];
             k.setAccessible(true);
@@ -7274,6 +7431,33 @@ public class ScreensTest {
             sw.invoke(n, new ArrayList<String>(), false, 1);
             ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
             if (Drivers.ambientBright(c, 2) != 2) fail("driver 2 set brightness 2 in BYD's menu, kept: " + Drivers.ambientBright(c, 2));
+
+            // BYD's multi-colour effect is driver 1's: off for driver 2's plain colour, back for driver 1
+            car.write(2, CabinLight.EFFECT_ON);
+            ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS);
+            for (int to : new int[]{2, 1, 2, 1}) {
+                Drivers.swapTo(c, to);
+                sw.invoke(n, new ArrayList<String>(), false, to);
+                ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+                if (car.read(2) != (to == 1 ? 1 : 2) || car.read(3) != 2) fail("driver " + to + ": BYD's effects read " + car.read(2) + "/" + car.read(3));
+                if (to == 2 && car.read(0) != 108) fail("driver 2's colour didn't show once the effect was off: " + car.read(0));
+            }
+            // and a switch undone within the second doesn't make it driver 2's
+            for (int to : new int[]{2, 1}) {
+                Drivers.swapTo(c, to);
+                sw.invoke(n, new ArrayList<String>(), false, to);
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+            }
+            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS);
+            if (car.read(2) != 1 || Drivers.ambientFx(c, 2) != CabinLight.FX_OFF) {
+                fail("undone: the effect reads " + car.read(2) + ", driver 2's kept as " + Drivers.ambientFx(c, 2));
+            }
+            // a colour picked for the driver who isn't driving is what they get, not their effect
+            Drivers.saveAmbientFx(c, 2, CabinLight.fx(1, 1));
+            NagService.driverLights(c, 2, 108, 0, r -> { });
+            if (Drivers.ambientFx(c, 2) != CabinLight.FX_OFF) fail("a colour kept for driver 2 would be hidden by their effect");
+            car.write(2, CabinLight.EFFECT_OFF);
+            ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS);
 
             // to driver 2 before the car answers (a tap just after a start): the cabin still has
             // driver 1's light then, and opening the driver page must not make it driver 2's
@@ -7325,6 +7509,51 @@ public class ScreensTest {
         } finally {
             up.set(null, was);
             c.getSharedPreferences(NagService.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    /** A car report asks the car for its mobile data before it goes, and once it was only just let
+     *  through it tries once more, never oftener (#103, pama84: sending worked now and then). */
+    @Test
+    public void reportAsksForMobileData() throws Exception {
+        String was = ShareClient.base;
+        ShareClient.Lift lift = ShareClient.LIFT;
+        final int[] posts = {0}, drop = {0};
+        com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/", ex -> {
+            posts[0]++;
+            while (ex.getRequestBody().read(new byte[4096]) > 0) ;
+            if (posts[0] <= drop[0]) {
+                ex.close();   // cut off, no answer
+                return;
+            }
+            byte[] b = "{\"ok\":true,\"code\":\"ABC234\"}".getBytes("UTF-8");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        srv.start();
+        String up = "http://127.0.0.1:" + srv.getAddress().getPort();
+        try {
+            ShareClient.base = "http://127.0.0.1:9";   // blocked until the car is asked
+            ShareClient.LIFT = c -> {
+                ShareClient.base = up;
+                return "lifted";
+            };
+            if (!"ABC234".equals(ShareClient.sendReport(app(), "report")) || posts[0] != 1) fail("not sent after the car let it through (" + posts[0] + " posts)");
+            posts[0] = 0;
+            drop[0] = 1;
+            if (!"ABC234".equals(ShareClient.sendReport(app(), "report")) || posts[0] != 2) fail("just let through and cut off: not tried once more (" + posts[0] + ")");
+            posts[0] = 0;
+            drop[0] = 9;
+            if (ShareClient.sendReport(app(), "report") != null || posts[0] != 2) fail("still cut off: " + posts[0] + " posts, not 2");
+            posts[0] = 0;
+            ShareClient.LIFT = c -> null;   // on Wi-Fi: nothing asked
+            if (ShareClient.sendReport(app(), "report") != null || posts[0] != 1) fail("on Wi-Fi and cut off: " + posts[0] + " posts, not 1");
+        } finally {
+            srv.stop(0);
+            ShareClient.base = was;
+            ShareClient.LIFT = lift;
         }
     }
 

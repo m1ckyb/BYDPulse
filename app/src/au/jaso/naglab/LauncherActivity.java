@@ -852,9 +852,10 @@ public class LauncherActivity extends Activity {
             mediaArt = new ImageView(this);
             mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
             mediaArt.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+            mediaArt.setClipToOutline(true);
             mediaArt.setClickable(true);
             mediaArt.setOnClickListener(v -> MediaWidgetHelper.openActiveApp(this));
-            row.addView(mediaArt, new LinearLayout.LayoutParams(dp(64), dp(64)));
+            row.addView(mediaArt, new LinearLayout.LayoutParams(dp(88), dp(88)));
 
             LinearLayout meta = new LinearLayout(this);
             meta.setOrientation(LinearLayout.VERTICAL);
@@ -925,9 +926,10 @@ public class LauncherActivity extends Activity {
         mediaArt = new ImageView(this);
         mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
         mediaArt.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+        mediaArt.setClipToOutline(true);
         mediaArt.setClickable(true);
         mediaArt.setOnClickListener(v -> MediaWidgetHelper.openActiveApp(this));
-        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(84), dp(84));
         c.addView(mediaArt, artLp);
 
         LinearLayout meta = new LinearLayout(this);

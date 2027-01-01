@@ -692,6 +692,7 @@
     <string name="main_helper_off">"Background helper off. The app still comes back by itself; tap to make it faster."</string>
     <string name="main_helper_not_running">"Background helper not running. Turn on debugging, then tap here."</string>
     <string name="main_helper_already">"Already starting, hang on..."</string>
+    <string name="main_helper_key">"The car hasn't allowed this app yet. Tap here, tick \"Always allow\", then tap Allow."</string>
 
     <!-- ===== Quick button box ===== -->
     <string name="main_quick_note">"One tap switches off the nags picked here. Hold and drag to move it."</string>
@@ -1450,7 +1451,7 @@
     <string name="live_dash_over_phone">"Keep over phone maps"</string>
     <string name="live_dash_over_phone_note">"Covers the phone's directions on the dash."</string>
     <string name="live_dash_over_phone_need">"Permission missing: run the installer again."</string>
-    <string name="access_desc">"Starts Nag Killer after the screen restarts, and holds Live on the dash over phone maps. Reads nothing on the screen."</string>
+    <string name="access_desc">"Starts BYD Pulse after the screen restarts, and holds Live on the dash over phone maps. Reads nothing on the screen."</string>
     <string name="live_driver_left">"Driver sits on the left"</string>
     <string name="live_dash_vs_long">"Compared with long-term"</string>
     <string name="live_long">"Long-term use"</string>
@@ -1458,14 +1459,14 @@
     <string name="batt_hybrid_sub">"The test starts from 10%% or less, and a plug-in hybrid keeps about 20%% in reserve, so it never gets there without running out of fuel first. Your trips and charges are still logged."</string>
     <string name="start_wifi_saved">"Join this Wi-Fi at start"</string>
     <string name="start_wifi_saved_off">"Off"</string>
-    <string name="start_wifi_saved_note">"One minute after the car starts, Nag Killer switches Wi-Fi on and asks the car to join this saved network. It starts from the next car start. Android only shows an app the saved networks if it has location access, so picking one gives Nag Killer that. It never reads where you are or any password."</string>
+    <string name="start_wifi_saved_note">"One minute after the car starts, BYD Pulse switches Wi-Fi on and asks the car to join this saved network. It starts from the next car start. Android only shows an app the saved networks if it has location access, so picking one gives BYD Pulse that. It never reads where you are or any password."</string>
     <string name="start_wifi_saved_empty">"No saved networks found. Join the network once in the car's Wi-Fi settings, check Wi-Fi is on, then open this list again."</string>
     <string name="start_wifi_saved_denied">"Couldn't get access to the saved networks. Check the background helper is set up, then try again."</string>
     <!-- #50: phone follows the driver (test build). -->
     <string name="main_phone">"Phone"</string>
     <string name="main_phone_on">"Follows the driver"</string>
     <string name="main_phone_off">"Off"</string>
-    <string name="main_phone_note">"Test build. In Park, CarPlay and the car's Bluetooth move to the driver's phone when you switch driver and once at each start. The other phone comes off CarPlay but can stay connected by Bluetooth. Both phones must be paired with the car."</string>
+    <string name="main_phone_note">"Test build. When you switch driver in Park, and once at each start, CarPlay or Android Auto moves to the driver's phone. Both phones must be paired with the car. If the driver's isn't connected yet, the other one can lose it for about a minute."</string>
     <string name="main_phone_switch">"Phone follows the driver"</string>
     <string name="main_phone_switch_sub">"Only in Park. Calls on the other phone are cut."</string>
     <string name="main_phone_none">"No phone"</string>
@@ -1499,7 +1500,7 @@
     <string name="backup_page_title">"BYD Pulse backup"</string>
     <string name="backup_page_file">"Download settings-backup.txt"</string>
     <string name="backup_page_keep">"Keep it somewhere safe (Files, iCloud Drive, Google Drive). It has your settings, drivers, trips and battery test. Not your routes: those stay on the car."</string>
-    <string name="backup_page_restore">"To put it back after the car is reset, put the file in a folder called nag-killer-backup next to the Nag Killer installer on a computer and run the installer: it asks to put the settings back."</string>
+    <string name="backup_page_restore">"To put it back after the car is reset, put the file in a folder called byd-pulse-backup next to the BYD Pulse installer on a computer and run the installer: it asks to put the settings back."</string>
     <string name="backup_page_csv">"Trip list as a spreadsheet (CSV)"</string>
     <string name="backup_online_save_btn">"Save online"</string>
     <string name="backup_online_restore_btn">"Put back from a code"</string>

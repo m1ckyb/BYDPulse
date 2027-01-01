@@ -49,7 +49,7 @@ public class RouteActivity extends Activity {
                     h.removeCallbacks(grow);   // left and opened again while this was reading: one is enough
                     h.postDelayed(grow, READ_MS);
                 });
-            }, "naglab-route-grow").start();
+            }, "bydpulse-route-grow").start();
         }
     };
 

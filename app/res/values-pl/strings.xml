@@ -437,7 +437,7 @@
     <!-- first go: needs checking -->
     <string name="main_tab_selected">"%1$s, wybrano"</string>
     <!-- first go: needs checking -->
-    <string name="main_brand_spoken">"Nag Killer %1$s, informacje i raport samochodu"</string>
+    <string name="main_brand_spoken">"BYD Pulse %1$s, informacje i raport samochodu"</string>
     <!-- first go: needs checking -->
     <string name="main_version_about">"%1$s  ·  Informacje"</string>
     <string name="main_person_spoken">"Profile kierowców: dodaj kierowcę"</string>
@@ -670,6 +670,7 @@
     <string name="main_helper_not_running">"Pomocnik w tle nie działa. Włącz debugowanie, potem dotknij tutaj."</string>
     <!-- first go: needs checking -->
     <string name="main_helper_already">"Już się uruchamia, chwileczkę..."</string>
+    <string name="main_helper_key">"Brak zgody samochodu. Dotknij tu, zaznacz \"Zawsze zezwalaj\", potem Zezwól."</string>
 
     <!-- ===== Quick button box ===== -->
     <string name="main_quick_note">"Jedno dotknięcie wyłącza wybrane tutaj ostrzeżenia. Przytrzymaj i przeciągnij, aby zmienić położenie przycisku."</string>
@@ -689,7 +690,7 @@
 
     <!-- ===== About ===== -->
     <!-- first go: needs checking -->
-    <string name="main_about_title">"Nag Killer %1$s"</string>
+    <string name="main_about_title">"BYD Pulse %1$s"</string>
     <!-- first go: needs checking -->
     <!-- first go: needs checking -->
     <!-- first go: needs checking -->
@@ -825,7 +826,7 @@
     <!-- first go: needs checking -->
     <string name="main_up_to_date">"Masz najnowszą wersję"</string>
     <!-- first go: needs checking -->
-    <string name="main_newest_version">"Nag Killer %1$s to najnowsza wersja."</string>
+    <string name="main_newest_version">"BYD Pulse %1$s to najnowsza wersja."</string>
     <string name="main_updating">"Aktualizowanie"</string>
     <string name="main_starting">"Uruchamianie..."</string>
 
@@ -1384,7 +1385,7 @@
 
     <!-- ===== Updates (notification and the update box in About) ===== -->
     <string name="svc_update_channel">"Aktualizacje"</string>
-    <string name="svc_update_notify_title">"Dostępna aktualizacja Nag Killer"</string>
+    <string name="svc_update_notify_title">"Dostępna aktualizacja BYD Pulse"</string>
     <!-- first go: needs checking -->
     <string name="svc_update_notify_text">"%1$s jest dostępna. Dotknij, aby ją zainstalować."</string>
     <!-- first go: needs checking -->
@@ -1394,7 +1395,7 @@
     <!-- first go: needs checking -->
     <string name="svc_update_downloading">"Pobieranie aktualizacji..."</string>
     <!-- first go: needs checking -->
-    <string name="svc_update_wrong_file">"Pobrany plik to nie Nag Killer. Nic nie zmieniono."</string>
+    <string name="svc_update_wrong_file">"Pobrany plik to nie BYD Pulse. Nic nie zmieniono."</string>
     <!-- first go: needs checking -->
     <string name="svc_update_older">"Pobrana wersja jest starsza niż zainstalowana. Nic nie zmieniono."</string>
     <!-- first go: needs checking -->
@@ -1440,7 +1441,7 @@
 
     <!-- Menu car picture colour (tap the car). Only the app's own picture. -->
     <string name="paint_title">"Kolor auta"</string>
-    <string name="paint_body">"Wybierz kolor swojego auta dla obrazka w menu. Zmienia to tylko obrazek w Nag Killer."</string>
+    <string name="paint_body">"Wybierz kolor swojego auta dla obrazka w menu. Zmienia to tylko obrazek w BYD Pulse."</string>
     <string name="paint_photo">"Jak na zdjęciu"</string>
     <string name="paint_black">"Czarny"</string>
     <string name="paint_dark_grey">"Ciemnoszary"</string>
@@ -1473,7 +1474,7 @@
     <string name="live_dash_over_phone">"Zostaw nad mapą telefonu"</string>
     <string name="live_dash_over_phone_note">"Zasłania nawigację telefonu na zegarach."</string>
     <string name="live_dash_over_phone_need">"Brak uprawnienia: uruchom ponownie instalator."</string>
-    <string name="access_desc">"Uruchamia Nag Killera po restarcie ekranu i trzyma Live na zegarach nad mapą telefonu. Nie czyta niczego z ekranu."</string>
+    <string name="access_desc">"Uruchamia BYD Pulsea po restarcie ekranu i trzyma Live na zegarach nad mapą telefonu. Nie czyta niczego z ekranu."</string>
     <string name="live_driver_left">"Kierowca siedzi po lewej"</string>
     <string name="live_dash_vs_long">"W porównaniu z długoterminowym"</string>
     <string name="live_long">"Zużycie długoterminowe"</string>
@@ -1481,14 +1482,14 @@
     <string name="batt_hybrid_sub">"Test zaczyna się od 10%% lub mniej, a hybryda plug-in trzyma około 20%% w rezerwie, więc nigdy tam nie zejdzie bez wcześniejszego opróżnienia baku. Twoje trasy i ładowania nadal są zapisywane."</string>
     <string name="start_wifi_saved">"Wi-Fi przy starcie"</string>
     <string name="start_wifi_saved_off">"Wył."</string>
-    <string name="start_wifi_saved_note">"Minutę po starcie Nag Killer włącza Wi-Fi i prosi auto o połączenie z tą zapisaną siecią. Działa od następnego startu. Android pokazuje aplikacji zapisane sieci tylko z dostępem do lokalizacji, więc wybranie sieci daje Nag Killer ten dostęp. Aplikacja nigdy nie odczytuje Twojej lokalizacji ani haseł."</string>
+    <string name="start_wifi_saved_note">"Minutę po starcie BYD Pulse włącza Wi-Fi i prosi auto o połączenie z tą zapisaną siecią. Działa od następnego startu. Android pokazuje aplikacji zapisane sieci tylko z dostępem do lokalizacji, więc wybranie sieci daje BYD Pulse ten dostęp. Aplikacja nigdy nie odczytuje Twojej lokalizacji ani haseł."</string>
     <string name="start_wifi_saved_empty">"Nie znaleziono zapisanych sieci. Połącz się raz z siecią w ustawieniach Wi-Fi auta, sprawdź, czy Wi-Fi jest włączone, i otwórz tę listę ponownie."</string>
     <string name="start_wifi_saved_denied">"Brak dostępu do zapisanych sieci. Sprawdź, czy pomocnik w tle jest skonfigurowany, i spróbuj ponownie."</string>
     <!-- #50: phone follows the driver (test build). -->
     <string name="main_phone">"Telefon"</string>
     <string name="main_phone_on">"Za kierowcą"</string>
     <string name="main_phone_off">"Wył."</string>
-    <string name="main_phone_note">"Wersja testowa. Na P CarPlay i Bluetooth auta przechodzą na telefon kierowcy przy zmianie kierowcy i raz przy każdym starcie. Drugi telefon wychodzi z CarPlay, ale może pozostać połączony przez Bluetooth. Oba telefony muszą być sparowane z autem."</string>
+    <string name="main_phone_note">"Wersja testowa. Przy zmianie kierowcy na P i raz przy każdym starcie CarPlay lub Android Auto przechodzi na telefon kierowcy. Oba muszą być sparowane. Jeśli nie jest jeszcze połączony, drugi może je stracić na około minutę."</string>
     <string name="main_phone_switch">"Telefon za kierowcą"</string>
     <string name="main_phone_switch_sub">"Tylko na P. Rozmowa na drugim telefonie zostanie przerwana."</string>
     <string name="main_phone_none">"Bez telefonu"</string>
@@ -1518,10 +1519,10 @@
     <string name="backup_no_wifi">"Auto nie jest w sieci Wi-Fi, więc telefon go nie widzi. Połącz je ze swoim Wi-Fi albo hotspotem telefonu i spróbuj znowu."</string>
     <string name="backup_failed">"Nie udało się zrobić kopii: %1$s"</string>
     <string name="backup_title">"Kopia zapasowa na telefon"</string>
-    <string name="backup_page_title">"Kopia Nag Killer"</string>
+    <string name="backup_page_title">"Kopia BYD Pulse"</string>
     <string name="backup_page_file">"Pobierz settings-backup.txt"</string>
     <string name="backup_page_keep">"Zachowaj w bezpiecznym miejscu (Pliki, iCloud Drive, Dysk Google). Zawiera ustawienia, kierowców, jazdy i test baterii. Bez tras: te zostają w aucie."</string>
-    <string name="backup_page_restore">"Aby przywrócić po resecie auta, włóż plik do folderu nag-killer-backup obok instalatora Nag Killer na komputerze i uruchom instalator: zapyta o przywrócenie ustawień."</string>
+    <string name="backup_page_restore">"Aby przywrócić po resecie auta, włóż plik do folderu byd-pulse-backup obok instalatora BYD Pulse na komputerze i uruchom instalator: zapyta o przywrócenie ustawień."</string>
     <string name="backup_page_csv">"Lista jazd jako arkusz (CSV)"</string>
     <string name="backup_online_save_btn">"Zapisz online"</string>
     <string name="backup_online_restore_btn">"Przywróć z kodu"</string>
@@ -1534,7 +1535,7 @@
     <string name="backup_online_restore_body">"Wpisz kod otrzymany przy zapisie online. Ustawienia, kierowcy, trasy i test akumulatora w tym aucie zostaną zastąpione tymi z kopii."</string>
     <string name="backup_online_restore_go">"Przywróć"</string>
     <string name="backup_online_fetching">"Pobieranie kopii…"</string>
-    <string name="backup_online_restored">"Przywrócono. Nag Killer za chwilę uruchomi się ponownie z twoimi ustawieniami."</string>
+    <string name="backup_online_restored">"Przywrócono. BYD Pulse za chwilę uruchomi się ponownie z twoimi ustawieniami."</string>
     <string name="backup_online_bad_code">"To nie jest kod. Ma 16 liter i cyfr, np. ABCD-EFGH-JKMN-PQRS."</string>
     <string name="backup_online_offline">"Brak internetu. Połącz się z Wi-Fi lub hotspotem telefonu i spróbuj ponownie."</string>
     <string name="backup_online_not_found">"Nie ma kopii z tym kodem. Sprawdź litery. Kopia online jest przechowywana 14 dni."</string>

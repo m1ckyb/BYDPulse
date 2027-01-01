@@ -100,7 +100,7 @@ public class LiveActivity extends Activity {
         super.onResume();
         running = true;
         NagService.liveOpen = true;
-        worker = new HandlerThread("naglab-live");
+        worker = new HandlerThread("bydpulse-live");
         worker.start();
         bg = new Handler(worker.getLooper());
         bg.post(this::tick);

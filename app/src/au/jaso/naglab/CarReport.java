@@ -581,17 +581,17 @@ final class CarReport {
      *  the watchdog's own log. Shows why the app did or didn't come back after the car was off
      *  (D63: on the Sealion 5 every start so far was the owner opening the app). */
     static final String HELPER_SHELL =
-            "for d in /data/local/tmp /sdcard/Download/.naglab; do [ -f \"$d/naglab_watchdog.log\" ] || continue; "
-            + "p=$(cat \"$d/naglab_watchdog.pid\" 2>/dev/null); "
-            + "if [ -n \"$p\" ] && grep -q naglab_watchdog \"/proc/$p/cmdline\" 2>/dev/null; then echo \"watchdog running, pid $p, in $d\"; "
+            "for d in /data/local/tmp /sdcard/Download/.bydpulse; do [ -f \"$d/bydpulse_watchdog.log\" ] || continue; "
+            + "p=$(cat \"$d/bydpulse_watchdog.pid\" 2>/dev/null); "
+            + "if [ -n \"$p\" ] && grep -q bydpulse_watchdog \"/proc/$p/cmdline\" 2>/dev/null; then echo \"watchdog running, pid $p, in $d\"; "
             + "else echo \"watchdog NOT running (pid file: ${p:-none}), in $d\"; fi; "
-            + "echo \"app process: $(pidof au.jaso.naglab || echo none)\"; "
-            + "dumpsys activity services au.jaso.naglab/.NagService 2>/dev/null | grep -q ServiceRecord "
+            + "echo \"app process: $(pidof " + BrandConfig.PACKAGE_ID + " || echo none)\"; "
+            + "dumpsys activity services " + BrandConfig.PACKAGE_ID + "/au.jaso.naglab.NagService 2>/dev/null | grep -q ServiceRecord "
             + "&& echo 'NagService: running' || echo 'NagService: not running'; "
-            + "echo 'watchdog log, last 20 lines:'; tail -n 20 \"$d/naglab_watchdog.log\"; "
+            + "echo 'watchdog log, last 20 lines:'; tail -n 20 \"$d/bydpulse_watchdog.log\"; "
             // D63: what the car said the first time it refused a start (watchdog writes it).
-            + "if [ -f \"$d/naglab_watchdog_why.log\" ]; then echo 'first refused start, what the car said:'; "
-            + "head -n 24 \"$d/naglab_watchdog_why.log\"; fi; exit 0; done; "
+            + "if [ -f \"$d/bydpulse_watchdog_why.log\" ]; then echo 'first refused start, what the car said:'; "
+            + "head -n 24 \"$d/bydpulse_watchdog_why.log\"; fi; exit 0; done; "
             + "echo 'no watchdog log found'";
 
     private static void helperShell(Context c, StringBuilder top) {

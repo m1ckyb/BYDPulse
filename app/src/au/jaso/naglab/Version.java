@@ -25,9 +25,15 @@ final class Version {
         if (sa.isEmpty() || sb.isEmpty()) {
             return sa.isEmpty() == sb.isEmpty() ? 0 : sa.isEmpty() ? 1 : -1;
         }
-        String wa = sa.replaceAll("\\d+$", ""), wb = sb.replaceAll("\\d+$", "");
+        String wa = stripTrailingDigits(sa), wb = stripTrailingDigits(sb);
         if (!wa.equals(wb)) return wa.compareTo(wb) < 0 ? -1 : 1;
         return Integer.compare(num(sa.substring(wa.length())), num(sb.substring(wb.length())));
+    }
+
+    private static String stripTrailingDigits(String s) {
+        int end = s.length();
+        while (end > 0 && s.charAt(end - 1) >= '0' && s.charAt(end - 1) <= '9') end--;
+        return s.substring(0, end);
     }
 
     /**
@@ -49,17 +55,73 @@ final class Version {
 
     /** includePrereleases is the owner's "Include pre-releases" switch; it alone decides. */
     static String newest(String feed, String installed, boolean includePrereleases) {
+        if (feed == null) return null;
         boolean experimental = includePrereleases;
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("<link\\b[^>]*\\bhref=[\"'][^\"']*/releases/tag/([A-Za-z0-9._-]+)[\"']").matcher(feed);
         String best = null;
-        while (m.find()) {
-            String tag = m.group(1);
+        int pos = 0;
+        while (true) {
+            int start = feed.indexOf("<link", pos);
+            if (start < 0) break;
+            int after = start + 5;
+            if (after < feed.length()) {
+                char c = feed.charAt(after);
+                if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '/' && c != '>') {
+                    pos = after;
+                    continue;
+                }
+            }
+            int end = feed.indexOf('>', after);
+            if (end < 0) break;
+            String tagEl = feed.substring(after, end);
+            pos = end + 1;
+            String tag = hrefTag(tagEl);
+            if (tag == null) continue;
             if (tag.contains("-") && !experimental) continue;
             if (compare(tag, installed) <= 0) continue;
             if (best == null || compare(tag, best) > 0) best = tag;
         }
         return best;
+    }
+
+    private static String hrefTag(String attrs) {
+        int idx = 0;
+        while (true) {
+            int h = attrs.indexOf("href=", idx);
+            if (h < 0) return null;
+            if (h > 0) {
+                char prev = attrs.charAt(h - 1);
+                if (Character.isLetterOrDigit(prev) || prev == '_') {
+                    idx = h + 5;
+                    continue;
+                }
+            }
+            int qPos = h + 5;
+            if (qPos >= attrs.length()) return null;
+            char q = attrs.charAt(qPos);
+            if (q != '"' && q != '\'') {
+                idx = qPos;
+                continue;
+            }
+            int qEnd = attrs.indexOf(q, qPos + 1);
+            if (qEnd < 0) return null;
+            String url = attrs.substring(qPos + 1, qEnd);
+            int marker = url.indexOf("/releases/tag/");
+            if (marker >= 0) {
+                String rest = url.substring(marker + "/releases/tag/".length());
+                if (!rest.isEmpty() && isValidTag(rest)) return rest;
+            }
+            idx = qEnd + 1;
+        }
+    }
+
+    private static boolean isValidTag(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+            if (!ok) return false;
+        }
+        return true;
     }
 
     private static final java.util.regex.Pattern TAG_LINK = java.util.regex.Pattern

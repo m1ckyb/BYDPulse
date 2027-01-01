@@ -91,7 +91,7 @@ final class ReportServer {
                     // closed (stop) or a phone that hung up: carry on or fall out of the loop
                 }
             }
-        }, "naglab-report");
+        }, "bydpulse-report");
         t.setDaemon(true);
         t.start();
         return true;

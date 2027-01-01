@@ -1930,7 +1930,8 @@ public class MainActivity extends Activity {
         v.setContentDescription(Words.f(on ? "main_picked_spoken" : "main_not_picked_spoken", v.getText()));
     }
 
-    /** Only says something when the background helper isn't running: one quiet line, tap to start. */
+    /** Only says something when the background helper isn't running, or the car hasn't allowed the
+     *  app's debugging key (D65): one quiet line, tap to start or to be asked. */
     private TextView helperLine() {
         TextView t = text("", 14, SUB, false);
         t.setMaxLines(3);
@@ -2170,7 +2171,7 @@ public class MainActivity extends Activity {
         new Sheet(this, Words.t("about_licence"))
                 .text("Based on Nag Killer " + BrandConfig.NAG_KILLER_BASE + "\nFree and open source (GPL 3.0)\n" + REPO)
                 .note(CREDITS)
-                .note("Logs: adb logcat -s NagLab:W")
+                .note("Logs: adb logcat -s BYDPulse:W")
                 .button(Words.t("btn_close"), true, null).show();
     }
 
@@ -2729,7 +2730,7 @@ public class MainActivity extends Activity {
                         .button(Words.t("btn_close"), false, null);
                 sh.button(Words.t("main_report_send"), true, () -> confirmSendReport(full)).show();
             });
-        }, "naglab-report").start();
+        }, "bydpulse-report").start();
     }
 
     /** Daily car report (DailyReport): the switch, above the report. Off unless the owner turns
@@ -2825,7 +2826,7 @@ public class MainActivity extends Activity {
                 }
                 sh.button(Words.t("btn_close"), true, null).show();
             });
-        }, "naglab-report-send").start();
+        }, "bydpulse-report-send").start();
     }
 
     LinearLayout card() {
@@ -2920,6 +2921,11 @@ public class MainActivity extends Activity {
                 if (!HelperPing.isAlive(MainActivity.this)) startHelper();
             }, 4000);   // a running watchdog pings within ~2 s of restarting us
         }
+        // A helper that runs hides its line, so a key the car never allowed needs its own look
+        // (D65). A moment later: coming back from the car's own Allow box also lands here.
+        ui.postDelayed(() -> {
+            if (resumed && HelperPing.isAlive(MainActivity.this)) HelperSetup.checkKey(this, () -> ui.post(this::render));
+        }, 1500);
     }
 
     /** Once-per-session heads-up for anyone still running Classic UI (retiring Feb 2027). */
@@ -3032,6 +3038,14 @@ public class MainActivity extends Activity {
         // helper is the fast path. So a dead helper is only amber when that grant is missing too:
         // a working install must not look broken after every overnight head-unit reboot.
         boolean alive = HelperPing.isAlive(this);
+        if (alive && HelperSetup.keyRefused) {
+            helperLine.setText(HelperSetup.isBusy() ? (helperMsg != null ? helperMsg : "...")
+                    : Words.t(HelperSetup.portClosed ? "svc_helper_debug_off" : "main_helper_key"));
+            helperLine.setTextColor(WARN);
+            helperLine.setVisibility(View.VISIBLE);
+            if (tipLine != null) tipLine.setVisibility(View.GONE);
+            return;
+        }
         if (alive) {
             helperLine.setVisibility(View.GONE);
             if (tipLine != null) tipLine.setVisibility(tipHidden(this) ? View.GONE : View.VISIBLE);

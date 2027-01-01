@@ -34,7 +34,7 @@ final class PulseHomeButton {
     private WindowManager.LayoutParams lp;
     private boolean attached;
     private String lastFront;
-    private String lastHome;
+    private java.util.Set<String> lastOemHomes;
 
     PulseHomeButton(Context c) {
         this.app = c.getApplicationContext();
@@ -42,9 +42,9 @@ final class PulseHomeButton {
     }
 
     /** Pure-Java visibility rule (unit-tested in HomeGuardTest). */
-    static boolean shouldShow(boolean enabled, boolean keepDefaultHome,
-                              String frontPkg, String homePkg, String myPkg) {
-        return HomeGuard.stockHomeButtonShouldShow(enabled, keepDefaultHome, frontPkg, homePkg, myPkg);
+    static boolean shouldShow(boolean enabled, String frontPkg,
+                              java.util.Set<String> oemHomePkgs, String myPkg) {
+        return HomeGuard.stockHomeButtonShouldShow(enabled, frontPkg, oemHomePkgs, myPkg);
     }
 
     static boolean isEnabled(Context c) {
@@ -58,17 +58,17 @@ final class PulseHomeButton {
     }
 
     /** Called from NagService on the main thread when the foreground app changes. */
-    void front(String frontPkg, String homePkg) {
+    void front(String frontPkg, java.util.Set<String> oemHomePkgs) {
         lastFront = frontPkg;
-        lastHome = homePkg;
+        lastOemHomes = oemHomePkgs;
         sync();
     }
 
     /** Show or hide the pill on the main thread according to current prefs and foreground state. */
     void sync() {
+        java.util.Set<String> oem = lastOemHomes != null ? lastOemHomes : LauncherStore.oemHomePackages(app);
         boolean show = QuickButton.allowed(app)
-                && shouldShow(isEnabled(app), LauncherStore.isKeepDefaultHome(app),
-                lastFront, lastHome, app.getPackageName());
+                && shouldShow(isEnabled(app), lastFront, oem, app.getPackageName());
         if (show) showView();
         else hide();
     }

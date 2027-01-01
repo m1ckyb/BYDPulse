@@ -25,6 +25,9 @@ final class PhonePlan {
         final boolean online, favourite;
         /** What it runs over the air on the car's screen now: AIR_CARPLAY, AIR_ANDROID, or 0. */
         final int air;
+        /** It's really on it. False = air is only on its way up or down: the car lists a phone it's
+         *  still calling, connected or not, for 20 s and more (TDAD4D, DC64DU, 30 Dec). */
+        final boolean up;
         /** It runs CarPlay or Android Auto over a cable now. */
         final boolean cable;
         /** It has been on wireless CarPlay in this car before, so asking for it is no surprise. */
@@ -39,7 +42,13 @@ final class PhonePlan {
 
         Phone(String mac, String name, boolean online, boolean favourite, int air, boolean cable, boolean carPlayBefore,
               boolean androidAutoBefore) {
+            this(mac, name, online, favourite, air, air != 0, cable, carPlayBefore, androidAutoBefore);
+        }
+
+        Phone(String mac, String name, boolean online, boolean favourite, int air, boolean up, boolean cable, boolean carPlayBefore,
+              boolean androidAutoBefore) {
             this.air = air;
+            this.up = up;
             this.cable = cable;
             this.carPlayBefore = carPlayBefore;
             this.androidAutoBefore = androidAutoBefore;
@@ -136,15 +145,16 @@ final class PhonePlan {
         boolean other = false;
         for (Phone x : car) {
             if (sameMac(x.mac, wantMac)) mine = x;
-            else if (x.air != 0 || x.cable) return "the OTHER phone is on " + (x.cable ? "a cable" : air(x));
+            else if (x.air != 0 || x.cable) return "the OTHER phone is " + (x.cable ? "on a cable" : air(x));
             else if (x.online) other = true;
         }
         if (mine == null || !mine.online) return "their phone is NOT connected";
-        return "their phone is " + (mine.air != 0 ? "on " + air(mine) : mine.cable ? "on a cable" : "connected")
+        return "their phone is " + (mine.air != 0 ? air(mine) : mine.cable ? "on a cable" : "connected")
                 + (other ? ", the other one still on Bluetooth" : "");
     }
 
-    private static String air(Phone p) {
-        return p.air == AIR_CARPLAY ? "CarPlay" : "Android Auto";
+    /** "on CarPlay", or "connecting to CarPlay" while it's only on its way. */
+    static String air(Phone p) {
+        return (p.up ? "on " : "connecting to ") + (p.air == AIR_CARPLAY ? "CarPlay" : "Android Auto");
     }
 }

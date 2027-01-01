@@ -279,7 +279,7 @@
     <string name="main_tab_charging">"Pengecasan"</string>
     <string name="main_tab_health">"Kesihatan"</string>
     <string name="main_tab_selected">"%1$s, dipilih"</string>
-    <string name="main_brand_spoken">"Nag Killer %1$s, perihal dan laporan kereta"</string>
+    <string name="main_brand_spoken">"BYD Pulse %1$s, perihal dan laporan kereta"</string>
     <string name="main_version_about">"%1$s  ·  Perihal"</string>
     <string name="main_person_spoken">"Profil pemandu: tambah pemandu"</string>
     <string name="main_who_spoken">"Memandu: %1$s. Ketik untuk menukar pemandu."</string>
@@ -446,6 +446,7 @@
     <string name="main_helper_off">"Pembantu latar belakang mati. Aplikasi tetap kembali sendiri; ketik supaya ia lebih pantas."</string>
     <string name="main_helper_not_running">"Pembantu latar belakang tidak berjalan. Hidupkan penyahpepijatan, kemudian ketik di sini."</string>
     <string name="main_helper_already">"Sedang dimulakan, tunggu sebentar..."</string>
+    <string name="main_helper_key">"Aplikasi belum dibenarkan. Ketik, tandakan \"Sentiasa benarkan\", Benarkan."</string>
     <string name="main_quick_note">"Satu ketikan mematikan amaran yang dipilih di sini. Tekan lama dan seret untuk mengalihkannya."</string>
     <string name="main_quick_permission">"Ia perlukan kebenaran untuk dipaparkan di atas aplikasi lain. Hidupkan penyahpepijatan seperti semasa memasang, kemudian ketik Sediakan."</string>
     <string name="main_quick_show">"Tunjukkan butang pantas"</string>
@@ -454,7 +455,7 @@
     <string name="main_add_it">"Tambah"</string>
     <string name="main_set_up">"Sediakan"</string>
     <string name="main_keep_it_off">"Matikan"</string>
-    <string name="main_about_title">"Nag Killer %1$s"</string>
+    <string name="main_about_title">"BYD Pulse %1$s"</string>
     <string name="main_share_results">"Kongsi keputusan ujian bateri"</string>
     <string name="main_share_results_sub">"Tanpa nama atau VIN anda"</string>
     <string name="main_prereleases">"Sertakan versi pra-keluaran"</string>
@@ -570,7 +571,7 @@
     <string name="main_checking_update">"Menyemak kemas kini..."</string>
     <string name="main_update">"Kemas kini"</string>
     <string name="main_up_to_date">"Anda sudah terkini"</string>
-    <string name="main_newest_version">"Nag Killer %1$s ialah versi terbaharu."</string>
+    <string name="main_newest_version">"BYD Pulse %1$s ialah versi terbaharu."</string>
     <string name="main_updating">"Mengemas kini"</string>
     <string name="main_starting">"Memulakan..."</string>
     <string name="main_making_report">"Membuat laporan kereta..."</string>
@@ -891,12 +892,12 @@
     <string name="svc_helper_not_allowed">"Kereta belum membenarkan aplikasi ini. Dengan penyahpepijatan hidup, ketik Mula, kemudian ketik Benarkan apabila kereta bertanya."</string>
     <string name="svc_helper_failed">"Tidak dapat memulakan pembantu. Ketik Mula untuk mencuba lagi."</string>
     <string name="svc_update_channel">"Kemas kini"</string>
-    <string name="svc_update_notify_title">"Kemas kini Nag Killer tersedia"</string>
+    <string name="svc_update_notify_title">"Kemas kini BYD Pulse tersedia"</string>
     <string name="svc_update_notify_text">"%1$s sudah keluar. Ketik untuk memasangnya."</string>
     <string name="svc_update_rate_limited">"GitHub sedang menolak semakan buat masa ini. Cuba lagi dalam sejam."</string>
     <string name="svc_update_check_failed">"Tidak dapat menyemak kemas kini (%1$s)."</string>
     <string name="svc_update_downloading">"Memuat turun kemas kini..."</string>
-    <string name="svc_update_wrong_file">"Fail yang dimuat turun bukan Nag Killer. Tiada apa-apa diubah."</string>
+    <string name="svc_update_wrong_file">"Fail yang dimuat turun bukan BYD Pulse. Tiada apa-apa diubah."</string>
     <string name="svc_update_older">"Muat turun lebih lama daripada yang dipasang. Tiada apa-apa diubah."</string>
     <string name="svc_update_uploading">"Memuat naik kemas kini terus melalui penyahpepijatan..."</string>
     <string name="svc_update_installing">"Memasang %1$s. Aplikasi akan ditutup dan kembali sendiri..."</string>
@@ -918,7 +919,7 @@
     <string name="svc_open_last_start">"%1$s (kereta dihidupkan): %2$s"</string>
     <string name="svc_open_last_try">"%1$s (cuba sekarang): %2$s"</string>
     <string name="paint_title">"Warna kereta"</string>
-    <string name="paint_body">"Pilih warna kereta anda untuk gambar dalam menu. Ini hanya mengubah gambar Nag Killer sendiri."</string>
+    <string name="paint_body">"Pilih warna kereta anda untuk gambar dalam menu. Ini hanya mengubah gambar BYD Pulse sendiri."</string>
     <string name="paint_photo">"Seperti dalam foto"</string>
     <string name="paint_black">"Hitam"</string>
     <string name="paint_dark_grey">"Kelabu gelap"</string>
@@ -951,7 +952,7 @@
     <string name="live_dash_over_phone">"Kekalkan di atas peta telefon"</string>
     <string name="live_dash_over_phone_note">"Menutup arahan telefon di papan pemuka."</string>
     <string name="live_dash_over_phone_need">"Tiada kebenaran: jalankan pemasang sekali lagi."</string>
-    <string name="access_desc">"Memulakan Nag Killer selepas skrin dimulakan semula, dan mengekalkan Live di papan pemuka di atas peta telefon. Tidak membaca apa-apa pada skrin."</string>
+    <string name="access_desc">"Memulakan BYD Pulse selepas skrin dimulakan semula, dan mengekalkan Live di papan pemuka di atas peta telefon. Tidak membaca apa-apa pada skrin."</string>
     <string name="live_driver_left">"Pemandu duduk di kiri"</string>
     <string name="live_dash_vs_long">"Berbanding jangka panjang"</string>
     <string name="live_long">"Penggunaan jangka panjang"</string>
@@ -959,14 +960,14 @@
     <string name="batt_hybrid_sub">"Ujian bermula pada 10%% atau kurang, dan hibrid plug-in menyimpan kira-kira 20%% sebagai simpanan, jadi ia tidak akan sampai ke situ tanpa kehabisan minyak dahulu. Perjalanan dan cas anda masih direkodkan."</string>
     <string name="start_wifi_saved">"Wi-Fi semasa mula"</string>
     <string name="start_wifi_saved_off">"Mati"</string>
-    <string name="start_wifi_saved_note">"Seminit selepas kereta dihidupkan, Nag Killer menghidupkan Wi-Fi dan meminta kereta menyambung ke rangkaian tersimpan ini. Ia bermula dari permulaan kereta seterusnya. Android hanya menunjukkan rangkaian tersimpan kepada aplikasi yang ada akses lokasi, jadi memilih satu memberi Nag Killer akses itu. Ia tidak pernah membaca lokasi anda atau sebarang kata laluan."</string>
+    <string name="start_wifi_saved_note">"Seminit selepas kereta dihidupkan, BYD Pulse menghidupkan Wi-Fi dan meminta kereta menyambung ke rangkaian tersimpan ini. Ia bermula dari permulaan kereta seterusnya. Android hanya menunjukkan rangkaian tersimpan kepada aplikasi yang ada akses lokasi, jadi memilih satu memberi BYD Pulse akses itu. Ia tidak pernah membaca lokasi anda atau sebarang kata laluan."</string>
     <string name="start_wifi_saved_empty">"Tiada rangkaian tersimpan ditemui. Sambung ke rangkaian itu sekali dalam tetapan Wi-Fi kereta, pastikan Wi-Fi hidup, kemudian buka senarai ini semula."</string>
     <string name="start_wifi_saved_denied">"Tidak dapat mengakses rangkaian tersimpan. Pastikan pembantu latar belakang telah disediakan, kemudian cuba lagi."</string>
     <!-- #50: phone follows the driver (test build). -->
     <string name="main_phone">"Telefon"</string>
     <string name="main_phone_on">"Ikut pemandu"</string>
     <string name="main_phone_off">"Mati"</string>
-    <string name="main_phone_note">"Versi ujian. Dalam P, CarPlay dan Bluetooth kereta bertukar ke telefon pemandu apabila anda menukar pemandu dan sekali pada setiap mula. Telefon yang satu lagi keluar dari CarPlay tetapi boleh kekal bersambung melalui Bluetooth. Kedua-dua telefon mesti dipasangkan dengan kereta."</string>
+    <string name="main_phone_note">"Versi ujian. Apabila anda menukar pemandu dalam P, dan sekali pada setiap mula, CarPlay atau Android Auto bertukar ke telefon pemandu. Kedua-duanya mesti dipasangkan. Jika belum bersambung, telefon satu lagi boleh kehilangannya kira-kira seminit."</string>
     <string name="main_phone_switch">"Telefon ikut pemandu"</string>
     <string name="main_phone_switch_sub">"Hanya dalam P. Panggilan pada telefon lain akan terputus."</string>
     <string name="main_phone_none">"Tiada telefon"</string>
@@ -996,10 +997,10 @@
     <string name="backup_no_wifi">"Kereta tidak bersambung ke Wi-Fi, jadi telefon tidak boleh mencapainya. Sambung ke Wi-Fi atau hotspot telefon anda dan cuba lagi."</string>
     <string name="backup_failed">"Sandaran gagal: %1$s"</string>
     <string name="backup_title">"Sandaran ke telefon anda"</string>
-    <string name="backup_page_title">"Sandaran Nag Killer"</string>
+    <string name="backup_page_title">"Sandaran BYD Pulse"</string>
     <string name="backup_page_file">"Muat turun settings-backup.txt"</string>
     <string name="backup_page_keep">"Simpan di tempat selamat (Fail, iCloud Drive, Google Drive). Ia mengandungi tetapan, pemandu, perjalanan dan ujian bateri. Bukan laluan anda: itu kekal dalam kereta."</string>
-    <string name="backup_page_restore">"Untuk memulihkannya selepas kereta ditetapkan semula, letak fail dalam folder bernama nag-killer-backup di sebelah pemasang Nag Killer pada komputer dan jalankan pemasang: ia bertanya untuk memulihkan tetapan."</string>
+    <string name="backup_page_restore">"Untuk memulihkannya selepas kereta ditetapkan semula, letak fail dalam folder bernama byd-pulse-backup di sebelah pemasang BYD Pulse pada komputer dan jalankan pemasang: ia bertanya untuk memulihkan tetapan."</string>
     <string name="backup_page_csv">"Senarai perjalanan sebagai hamparan (CSV)"</string>
     <string name="backup_online_save_btn">"Simpan dalam talian"</string>
     <string name="backup_online_restore_btn">"Pulihkan dengan kod"</string>
@@ -1012,7 +1013,7 @@
     <string name="backup_online_restore_body">"Taip kod yang anda terima semasa menyimpan dalam talian. Tetapan, pemandu, perjalanan dan ujian bateri dalam kereta ini akan diganti dengan yang dalam sandaran."</string>
     <string name="backup_online_restore_go">"Pulihkan"</string>
     <string name="backup_online_fetching">"Mengambil sandaran…"</string>
-    <string name="backup_online_restored">"Dipulihkan. Nag Killer bermula semula sebentar lagi dengan tetapan anda."</string>
+    <string name="backup_online_restored">"Dipulihkan. BYD Pulse bermula semula sebentar lagi dengan tetapan anda."</string>
     <string name="backup_online_bad_code">"Itu bukan kod. Ia ada 16 huruf dan nombor, seperti ABCD-EFGH-JKMN-PQRS."</string>
     <string name="backup_online_offline">"Tiada sambungan internet. Sambung ke Wi-Fi atau hotspot telefon anda dan cuba lagi."</string>
     <string name="backup_online_not_found">"Tiada sandaran dengan kod itu. Semak huruf. Salinan dalam talian disimpan 14 hari."</string>

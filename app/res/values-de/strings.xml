@@ -319,7 +319,7 @@
     <string name="main_tab_charging">"Laden"</string>
     <string name="main_tab_health">"Zustand"</string>
     <string name="main_tab_selected">"%1$s, ausgewählt"</string>
-    <string name="main_brand_spoken">"Nag Killer %1$s, Info und Fahrzeugbericht"</string>
+    <string name="main_brand_spoken">"BYD Pulse %1$s, Info und Fahrzeugbericht"</string>
     <string name="main_version_about">"%1$s  ·  Info"</string>
     <string name="main_person_spoken">"Fahrerprofile: Fahrer hinzufügen"</string>
     <string name="main_who_spoken">"Es fährt: %1$s. Tippen, um den Fahrer zu wechseln."</string>
@@ -497,6 +497,7 @@
     <string name="main_helper_off">"Hintergrund-Helfer aus. Die App kommt trotzdem von selbst zurück; tippen für schneller."</string>
     <string name="main_helper_not_running">"Hintergrund-Helfer läuft nicht. Debugging einschalten, dann hier tippen."</string>
     <string name="main_helper_already">"Startet schon, einen Moment..."</string>
+    <string name="main_helper_key">"App noch nicht zugelassen. Hier tippen, \"Immer zulassen\" anhaken, Zulassen."</string>
 
     <!-- ===== Quick button box ===== -->
     <string name="main_quick_note">"Ein Tipp schaltet die hier gewählten Warnungen aus. Halten und ziehen zum Verschieben."</string>
@@ -511,7 +512,7 @@
     <string name="main_keep_it_off">"Aus lassen"</string>
 
     <!-- ===== About ===== -->
-    <string name="main_about_title">"Nag Killer %1$s"</string>
+    <string name="main_about_title">"BYD Pulse %1$s"</string>
     <string name="main_share_results">"Akkutest-Ergebnisse teilen"</string>
     <string name="main_share_results_sub">"Ohne Name und FIN"</string>
     <string name="main_prereleases">"Testversionen einbeziehen"</string>
@@ -630,7 +631,7 @@
     <string name="main_checking_update">"Suche nach Update..."</string>
     <string name="main_update">"Update"</string>
     <string name="main_up_to_date">"Du bist auf dem neuesten Stand"</string>
-    <string name="main_newest_version">"Nag Killer %1$s ist die neueste Version."</string>
+    <string name="main_newest_version">"BYD Pulse %1$s ist die neueste Version."</string>
     <string name="main_updating">"Aktualisiere"</string>
     <string name="main_starting">"Starte..."</string>
 
@@ -1017,12 +1018,12 @@
 
     <!-- ===== Updates (notification and the update box in About) ===== -->
     <string name="svc_update_channel">"Updates"</string>
-    <string name="svc_update_notify_title">"Nag Killer Update verfügbar"</string>
+    <string name="svc_update_notify_title">"BYD Pulse Update verfügbar"</string>
     <string name="svc_update_notify_text">"%1$s ist da. Tippen zum Installieren."</string>
     <string name="svc_update_rate_limited">"GitHub weist Abfragen gerade ab. Versuch es in einer Stunde noch mal."</string>
     <string name="svc_update_check_failed">"Update-Suche fehlgeschlagen (%1$s)."</string>
     <string name="svc_update_downloading">"Lade das Update herunter..."</string>
-    <string name="svc_update_wrong_file">"Die geladene Datei ist nicht Nag Killer. Nichts wurde geändert."</string>
+    <string name="svc_update_wrong_file">"Die geladene Datei ist nicht BYD Pulse. Nichts wurde geändert."</string>
     <string name="svc_update_older">"Der Download ist älter als die installierte Version. Nichts wurde geändert."</string>
     <string name="svc_update_uploading">"Übertrage das Update direkt per Debugging..."</string>
     <string name="svc_update_installing">"Installiere %1$s. Die App schließt sich und kommt von selbst zurück..."</string>
@@ -1047,7 +1048,7 @@
     <string name="svc_open_last_try">"%1$s (Test jetzt): %2$s"</string>
     <!-- Menu car picture colour (tap the car). Only the app's own picture. -->
     <string name="paint_title">"Autofarbe"</string>
-    <string name="paint_body">"Wähl die Farbe deines Autos für das Bild im Menü. Das ändert nur das Bild in Nag Killer."</string>
+    <string name="paint_body">"Wähl die Farbe deines Autos für das Bild im Menü. Das ändert nur das Bild in BYD Pulse."</string>
     <string name="paint_photo">"Wie auf dem Foto"</string>
     <string name="paint_black">"Schwarz"</string>
     <string name="paint_dark_grey">"Dunkelgrau"</string>
@@ -1080,7 +1081,7 @@
     <string name="live_dash_over_phone">"Über der Handy-Karte behalten"</string>
     <string name="live_dash_over_phone_note">"Verdeckt die Handy-Navigation im Kombiinstrument."</string>
     <string name="live_dash_over_phone_need">"Berechtigung fehlt: Installer noch einmal starten."</string>
-    <string name="access_desc">"Startet Nag Killer nach einem Neustart des Bildschirms und hält Live im Kombiinstrument über der Handy-Karte. Liest nichts auf dem Bildschirm."</string>
+    <string name="access_desc">"Startet BYD Pulse nach einem Neustart des Bildschirms und hält Live im Kombiinstrument über der Handy-Karte. Liest nichts auf dem Bildschirm."</string>
     <string name="live_driver_left">"Fahrer sitzt links"</string>
     <string name="live_dash_vs_long">"Im Vergleich zum Langzeitwert"</string>
     <string name="live_long">"Langzeitverbrauch"</string>
@@ -1088,14 +1089,14 @@
     <string name="batt_hybrid_sub">"Der Test beginnt bei 10 %% oder weniger, und ein Plug-in-Hybrid hält etwa 20 %% in Reserve. Ohne vorher den Tank leer zu fahren, kommt er also nie dorthin. Deine Fahrten und Ladungen werden weiter aufgezeichnet."</string>
     <string name="start_wifi_saved">"WLAN beim Start"</string>
     <string name="start_wifi_saved_off">"Aus"</string>
-    <string name="start_wifi_saved_note">"Eine Minute nach dem Start schaltet Nag Killer das WLAN ein und lässt das Auto dieses gespeicherte Netzwerk verbinden. Gilt ab dem nächsten Start. Android zeigt einer App die gespeicherten Netzwerke nur mit Standortzugriff, deshalb bekommt Nag Killer diesen, sobald du eins auswählst. Dein Standort und Passwörter werden nie gelesen."</string>
+    <string name="start_wifi_saved_note">"Eine Minute nach dem Start schaltet BYD Pulse das WLAN ein und lässt das Auto dieses gespeicherte Netzwerk verbinden. Gilt ab dem nächsten Start. Android zeigt einer App die gespeicherten Netzwerke nur mit Standortzugriff, deshalb bekommt BYD Pulse diesen, sobald du eins auswählst. Dein Standort und Passwörter werden nie gelesen."</string>
     <string name="start_wifi_saved_empty">"Keine gespeicherten Netzwerke gefunden. Verbinde das Netzwerk einmal in den WLAN-Einstellungen des Autos, prüfe, dass das WLAN an ist, und öffne die Liste dann erneut."</string>
     <string name="start_wifi_saved_denied">"Kein Zugriff auf die gespeicherten Netzwerke. Prüfe, ob die Hintergrundhilfe eingerichtet ist, und versuche es noch einmal."</string>
     <!-- #50: phone follows the driver (test build). -->
     <string name="main_phone">"Handy"</string>
     <string name="main_phone_on">"Folgt dem Fahrer"</string>
     <string name="main_phone_off">"Aus"</string>
-    <string name="main_phone_note">"Testversion. In P wechseln CarPlay und das Bluetooth des Autos zum Handy des Fahrers, wenn du den Fahrer wechselst und einmal bei jedem Start. CarPlay auf dem anderen Handy endet, es kann aber per Bluetooth verbunden bleiben. Beide Handys müssen mit dem Auto gekoppelt sein."</string>
+    <string name="main_phone_note">"Testversion. Beim Fahrerwechsel in P und einmal bei jedem Start gehen CarPlay oder Android Auto auf das Handy des Fahrers. Beide müssen gekoppelt sein. Ist es noch nicht verbunden, kann das andere sie etwa eine Minute verlieren."</string>
     <string name="main_phone_switch">"Handy folgt dem Fahrer"</string>
     <string name="main_phone_switch_sub">"Nur in P. Anrufe auf dem anderen Handy brechen ab."</string>
     <string name="main_phone_none">"Kein Handy"</string>
@@ -1128,7 +1129,7 @@
     <string name="backup_page_title">"Nag-Killer-Sicherung"</string>
     <string name="backup_page_file">"settings-backup.txt herunterladen"</string>
     <string name="backup_page_keep">"Sicher aufbewahren (Dateien, iCloud Drive, Google Drive). Enthalten: Einstellungen, Fahrer, Fahrten und Batterietest. Nicht die Routen: die bleiben im Auto."</string>
-    <string name="backup_page_restore">"Zum Zurückspielen nach einem Zurücksetzen die Datei auf einem Computer in einen Ordner namens nag-killer-backup neben dem Nag-Killer-Installer legen und den Installer starten: Er fragt, ob er die Einstellungen zurückspielen soll."</string>
+    <string name="backup_page_restore">"Zum Zurückspielen nach einem Zurücksetzen die Datei auf einem Computer in einen Ordner namens byd-pulse-backup neben dem Nag-Killer-Installer legen und den Installer starten: Er fragt, ob er die Einstellungen zurückspielen soll."</string>
     <string name="backup_page_csv">"Fahrtenliste als Tabelle (CSV)"</string>
     <string name="backup_online_save_btn">"Online sichern"</string>
     <string name="backup_online_restore_btn">"Mit Code zurückholen"</string>
@@ -1141,7 +1142,7 @@
     <string name="backup_online_restore_body">"Gib den Code ein, den du beim Online-Sichern bekommen hast. Die Einstellungen, Fahrer, Fahrten und der Akkutest in diesem Auto werden durch die aus der Sicherung ersetzt."</string>
     <string name="backup_online_restore_go">"Zurückholen"</string>
     <string name="backup_online_fetching">"Sicherung wird geladen…"</string>
-    <string name="backup_online_restored">"Zurückgeholt. Nag Killer startet gleich mit deinen Einstellungen neu."</string>
+    <string name="backup_online_restored">"Zurückgeholt. BYD Pulse startet gleich mit deinen Einstellungen neu."</string>
     <string name="backup_online_bad_code">"Das ist kein Code. Er hat 16 Buchstaben und Ziffern, z. B. ABCD-EFGH-JKMN-PQRS."</string>
     <string name="backup_online_offline">"Keine Internetverbindung. Verbinde dich mit WLAN oder dem Hotspot deines Handys und versuch es noch einmal."</string>
     <string name="backup_online_not_found">"Keine Sicherung mit diesem Code. Prüf die Buchstaben. Eine Online-Sicherung wird 14 Tage gespeichert."</string>

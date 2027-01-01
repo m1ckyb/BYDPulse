@@ -426,7 +426,7 @@ final class LiveMini {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (RuntimeException ignored) {
             }
-        }, "naglab-mini-open").start();
+        }, "bydpulse-mini-open").start();
     }
 
     /** Same feel as the quick button: tap opens Live, hold then move drags, a quick swipe that

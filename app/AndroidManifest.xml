@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="257"
-    android:versionName="2027.1.0-exp2">
+    android:versionCode="259"
+    android:versionName="2027.1.0">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -161,7 +161,7 @@
         <!-- boot hook for the Sealion 5 (D63): Android binds enabled accessibility services at
              boot, which starts the app after a full screen reboot. No events (see NagAccess). -->
         <service android:name=".NagAccess"
-            android:label="Nag Killer start-up"
+            android:label="BYD Pulse start-up"
             android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
