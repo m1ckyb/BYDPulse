@@ -502,7 +502,11 @@ public class LauncherActivity extends Activity {
             bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
             petBtn = null;
-            towBtn = null;
+            towBtn.setBackground(pillBg(BrandConfig.PILL_BG, dp(99), BrandConfig.CARD_BORDER, dp(1)));
+            towBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
+            towBtn.setVisibility(NagService.showTowPill(this) || NagService.isTowModeOn(this)
+                    ? View.VISIBLE : View.GONE);
+            addPill(bar, towBtn);
             addPill(bar, pillMode);
             addPill(bar, pillRegen);
             addPill(bar, pill12v);
@@ -2081,11 +2085,13 @@ public class LauncherActivity extends Activity {
         }
         if (towBtn != null) {
             boolean towOn = NagService.isTowModeOn(this);
+            boolean showTow = towOn || NagService.showTowPill(this);
+            towBtn.setVisibility(showTow ? View.VISIBLE : View.GONE);
             towBtn.setText(towOn ? Words.t("pulse_ui_tow") + ": ON" : Words.t("pulse_ui_tow"));
             towBtn.setAlpha(parkOk || towOn ? 1f : 0.40f);
             towBtn.setTextColor(towOn ? BrandConfig.WARN : (parkOk ? BrandConfig.TEXT : BrandConfig.SUB));
-            towBtn.setBackground(pillBg(towOn ? 0xFF3A2408 : BrandConfig.RAISED,
-                    dp(10), towOn ? BrandConfig.WARN : BrandConfig.LINE, dp(1)));
+            towBtn.setBackground(pillBg(towOn ? (BrandConfig.isLight ? 0xFFFEF3C7 : 0xFF3A2408) : BrandConfig.PILL_BG,
+                    dp(99), towOn ? BrandConfig.WARN : BrandConfig.CARD_BORDER, dp(1)));
         }
         PulseFeatures.Telemetry t = NagService.pulseTelemetry;
         if (t != null) {

@@ -444,7 +444,7 @@ final class TripsScreen {
         over.addView(offline, op);
 
         DriverScreen.Icon x = new DriverScreen.Icon(a, DriverScreen.Icon.X, MainActivity.TEXT);
-        x.setBackground(MainActivity.round(0xF02E2F33, a.dp(14)));
+        x.setBackground(MainActivity.round(BrandConfig.isLight ? 0xF0FFFFFF : 0xF02E2F33, a.dp(14)));
         x.setClickable(true);
         x.setContentDescription(Words.t("route_close_spoken"));
         x.setOnClickListener(v -> unpick());
@@ -456,7 +456,7 @@ final class TripsScreen {
         LinearLayout full = new LinearLayout(a);
         full.setGravity(Gravity.CENTER_VERTICAL);
         full.setPadding(a.dp(12), 0, a.dp(14), 0);
-        full.setBackground(MainActivity.round(0xF02E2F33, a.dp(14)));
+        full.setBackground(MainActivity.round(BrandConfig.isLight ? 0xF0FFFFFF : 0xF02E2F33, a.dp(14)));
         Glyph g = new Glyph(a, Glyph.EXPAND);
         g.setColor(MainActivity.TEXT);
         full.addView(g, new LinearLayout.LayoutParams(a.dp(20), a.dp(20)));
@@ -550,7 +550,7 @@ final class TripsScreen {
     private TextView mapLabel(String s, float sp, int color) {
         TextView t = a.text(s, sp, color, false);
         t.setPadding(a.dp(10), a.dp(4), a.dp(10), a.dp(4));
-        t.setBackground(MainActivity.round(0xE6121315, a.dp(10)));
+        t.setBackground(MainActivity.round(BrandConfig.isLight ? 0xE6FFFFFF : 0xE6121315, a.dp(10)));
         return t;
     }
 

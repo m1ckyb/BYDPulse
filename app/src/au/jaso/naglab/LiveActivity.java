@@ -560,7 +560,10 @@ public class LiveActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         // tight top and bottom so the box fits the car's screen
         card.setPadding(dp(28), dp(12), dp(28), dp(8));
-        card.setBackground(MainActivity.round(0xFF232427, dp(18)));
+        android.graphics.drawable.GradientDrawable cardBg = MainActivity.round(
+                BrandConfig.isLight ? BrandConfig.CARD : 0xFF232427, dp(18));
+        if (BrandConfig.isLight) cardBg.setStroke(Math.max(1, dp(1)), BrandConfig.LINE);
+        card.setBackground(cardBg);
         card.setElevation(dp(12));
         card.setClickable(true);   // a tap on the box itself doesn't close it
         TextView eb = text(Words.t("live_settings"), 14, SUB);
@@ -729,7 +732,7 @@ public class LiveActivity extends Activity {
                 p.setStrokeWidth(2 * d);
                 c.drawLine(cx - half, ys[i], cx + half, ys[i], p);
                 p.setStyle(android.graphics.Paint.Style.FILL);
-                p.setColor(0xFF2A2B2F);
+                p.setColor(BrandConfig.isLight ? BrandConfig.CARD : 0xFF2A2B2F);
                 c.drawCircle(knobs[i], ys[i], 3.6f * d, p);
                 p.setColor(TEXT);
                 p.setStyle(android.graphics.Paint.Style.STROKE);
@@ -796,7 +799,7 @@ public class LiveActivity extends Activity {
             mapFrame.addView(liveMap, 0, new android.widget.FrameLayout.LayoutParams(-1, -1));
             TextView credit = text(RouteMap.CREDIT, 11, SUB);
             credit.setPadding(dp(8), dp(3), dp(8), dp(3));
-            credit.setBackground(MainActivity.round(0xE6121315, dp(8)));
+            credit.setBackground(MainActivity.round(BrandConfig.isLight ? 0xE6FFFFFF : 0xE6121315, dp(8)));
             android.widget.FrameLayout.LayoutParams cp = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
             cp.rightMargin = dp(8);
             cp.bottomMargin = dp(8);

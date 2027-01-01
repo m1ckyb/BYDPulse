@@ -188,7 +188,7 @@ public class RouteActivity extends Activity {
     private TextView label(String s, float sp, int color) {
         TextView t = text(s, sp, color);
         t.setPadding(dp(12), dp(5), dp(12), dp(5));
-        t.setBackground(MainActivity.round(0xE6121315, dp(10)));
+        t.setBackground(MainActivity.round(BrandConfig.isLight ? 0xE6FFFFFF : 0xE6121315, dp(10)));
         return t;
     }
 

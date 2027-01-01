@@ -3376,7 +3376,7 @@ public class NagService extends Service implements DmsClient.Listener {
                                 if (!running || !adas.isReady() || !isTowRadarMuteOn(NagService.this)) return;
                                 if (adas.gear() != 2) return;
                                 int cur = adas.readSensor("getNewReverseRadarSwitchState");
-                                if (cur != 0) {
+                                if (cur == 1) {
                                     int r = adas.setReverseRadarSwitch(1);
                                     h.postDelayed(() -> {
                                         if (!running || !adas.isReady()) return;
@@ -5096,7 +5096,7 @@ public class NagService extends Service implements DmsClient.Listener {
             // Verified from BydCarSystemUI ReversingRadar: getNewReverseRadarSwitchState is 1=ON, 0=OFF,
             // and setReverseRadarSwitchState(1) is a momentary toggle press (always sends 1).
             int curRadar = includeParkingSensors ? s.adas.readSensor("getNewReverseRadarSwitchState") : -1;
-            boolean needToggle = includeParkingSensors && (enable ? (curRadar != 0) : (curRadar == 0));
+            boolean needToggle = includeParkingSensors && (enable ? (curRadar == 1) : (curRadar == 0));
             int rRadar = needToggle ? s.adas.setReverseRadarSwitch(1) : 0;
             pulseTowModeOn = enable;
             pulseTowRadarMute = enable && includeParkingSensors;
@@ -5614,6 +5614,16 @@ public class NagService extends Service implements DmsClient.Listener {
 
     static void setLauncherSwapSides(Context c, boolean swap) {
         c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LAUNCHER_SWAP_SIDES, swap).apply();
+    }
+
+    static final String KEY_SHOW_TOW_PILL = "pulse_show_tow_pill";
+
+    static boolean showTowPill(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SHOW_TOW_PILL, false);
+    }
+
+    static void setShowTowPill(Context c, boolean show) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SHOW_TOW_PILL, show).apply();
     }
     private static long lastTailgateMs;
 

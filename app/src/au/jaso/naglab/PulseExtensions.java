@@ -368,6 +368,26 @@ final class PulseExtensions {
             shRow.addView(stockHomeBtnToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
             lnCard.addView(shRow, shlp);
 
+            // Show Tow Mode pill in top bar toggle (off by default to save top bar space)
+            LinearLayout towRow = new LinearLayout(a);
+            towRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams towLp = new LinearLayout.LayoutParams(-1, -2);
+            towLp.topMargin = a.dp(10);
+            LinearLayout towTxt = new LinearLayout(a);
+            towTxt.setOrientation(LinearLayout.VERTICAL);
+            towTxt.addView(a.text("Show Tow Mode Pill", 15, MainActivity.TEXT, true));
+            towTxt.addView(a.text("Show the Towing Mode button in the top bar (saves space when off).", 12, MainActivity.SUB, false));
+            towRow.addView(towTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle towPillToggle = new Toggle(a);
+            towPillToggle.setLabel("Show Tow Mode Pill");
+            towPillToggle.setOn(NagService.showTowPill(a), false);
+            towPillToggle.setOnChange(on -> {
+                NagService.setShowTowPill(a, on);
+                toast("Tow Mode pill → " + (on ? "Shown" : "Hidden"));
+            });
+            towRow.addView(towPillToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
+            lnCard.addView(towRow, towLp);
+
             // Classic UI (Nag Killer layout) toggle — retiring Feb 2027
             LinearLayout betaRow = new LinearLayout(a);
             betaRow.setGravity(Gravity.CENTER_VERTICAL);
