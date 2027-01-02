@@ -1327,4 +1327,11 @@
     <string name="charge_mon_est_note">"Temps jusqu\'à 80 %% estimé selon la puissance actuelle ; la charge DC ralentit vers 80 %%."</string>
     <string name="charge_mon_open_live">"Ouvrir Live"</string>
     <string name="pulse_ui_close">"Fermer"</string>
+    <string name="toggle_lock_close_win">"Fermer vitres au verrouillage"</string>
+    <string name="toggle_rain_close_win">"Fermeture vitres pluie"</string>
+    <string name="toggle_auto_wiper">"Essuie-glaces auto"</string>
+    <string name="toggle_overspeed_lock">"Verrouillage auto en roulant"</string>
+    <string name="toggle_mirror_autofold">"Rabattre rétros au verrouillage"</string>
+    <string name="toggle_on">"ON"</string>
+    <string name="toggle_off">"OFF"</string>
 </resources>

@@ -68,7 +68,7 @@ final class PulseExtensions {
         private final LinearLayout keyBindingsBox;
         private final LinearLayout wifiRow;
         private final Toggle adbToggle, homeKeepToggle, keepWifiToggle, keyToggle;
-        private TextView hlVal, welcomeBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn, avgSpeedBtn, avgSpeedDemoBtn, avgSpeedGrantBtn, avgSpeedStatusView;
+        private TextView hlVal, welcomeBtn, lockWinBtn, rainWinBtn, autoWiperBtn, speedLockBtn, mirrorFoldBtn, ambDynBtn, ambRhyBtn, btPhoneBtn, moveProjBtn, pm25AutoBtn, hlDimBtn, appModeBtn, cabinRefreshBtn, avgSpeedBtn, avgSpeedDemoBtn, avgSpeedGrantBtn, avgSpeedStatusView;
         private TextView hudPowerBtn, hudModeBtn, hudHeightVal, hudAngleVal, hudBrightVal, hudNavBtn, hudDriverBtn;
         private TextView hudAutoBtn, hudAutoRangeVal, favContactsStatus;
         private Toggle abrpToggle;
@@ -934,6 +934,23 @@ final class PulseExtensions {
             wlLp.topMargin = a.dp(10);
             lightsRightCard.addView(welcomeBtn, wlLp);
 
+            // Extra DiLink 5 convenience toggles (#21) — auto-hidden when unsupported on the car
+            lockWinBtn = makeCarToggleBtn(lightsRightCard, "toggle_lock_close_win", "getLockCarRiseWindow", "setLockCarRiseWindow", () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry; return t != null ? t.lockCloseWindows : -1;
+            });
+            rainWinBtn = makeCarToggleBtn(lightsRightCard, "toggle_rain_close_win", "getRainAutoLockWindowState", "setRainAutoLockWindowState", () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry; return t != null ? t.rainCloseWindows : -1;
+            });
+            autoWiperBtn = makeCarToggleBtn(lightsRightCard, "toggle_auto_wiper", "getAutoRainWiperState", "setAutoRainWiperState", () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry; return t != null ? t.autoWiper : -1;
+            });
+            speedLockBtn = makeCarToggleBtn(lightsRightCard, "toggle_overspeed_lock", "getOverspeedLock", "setOverspeedLock", () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry; return t != null ? t.overspeedLock : -1;
+            });
+            mirrorFoldBtn = makeCarToggleBtn(lightsRightCard, "toggle_mirror_autofold", "getAutoExternalRearMirrorFollowUpSwitch", "setAutoExternalRearMirrorFollowUpSwitch", () -> {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry; return t != null ? t.mirrorAutoFold : -1;
+            });
+
             // Controls Tab 2: Card 1 — Average Speed Zones (NSW, ACT & VIC)
             LinearLayout avgSpeedCard = a.card();
             avgSpeedCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
@@ -1649,6 +1666,38 @@ final class PulseExtensions {
             }
         }
 
+        private interface IntSupplier { int get(); }
+
+        private TextView makeCarToggleBtn(LinearLayout parent, String labelKey, String getter, String setter, IntSupplier current) {
+            String label = Words.t(labelKey);
+            TextView btn = a.text(label + ": —", 14, MainActivity.TEXT, true);
+            btn.setGravity(Gravity.CENTER);
+            btn.setBackground(MainActivity.round(MainActivity.RAISED, a.dp(10)));
+            btn.setClickable(true);
+            btn.setVisibility(View.GONE); // shown once car confirms support
+            btn.setOnClickListener(v -> {
+                boolean next = current.get() != 1;
+                NagService.pulseSetCarToggle(a, getter, setter, label, next);
+                toast(label + " -> " + (next ? "ON" : "OFF"));
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, a.dp(42));
+            lp.topMargin = a.dp(8);
+            parent.addView(btn, lp);
+            return btn;
+        }
+
+        private void updateCarToggleBtn(TextView btn, String labelKey, int state) {
+            if (btn == null) return;
+            if (state < 0) {
+                btn.setVisibility(View.GONE);
+                return;
+            }
+            btn.setVisibility(View.VISIBLE);
+            String label = Words.t(labelKey);
+            btn.setText(label + ": " + (state == 1 ? Words.t("toggle_on") : Words.t("toggle_off")));
+            MainActivity.paintPick(btn, state == 1);
+        }
+
         private void toast(String msg) {
             Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
         }
@@ -1708,6 +1757,11 @@ final class PulseExtensions {
             if (ambRhyBtn != null) ambRhyBtn.setText("Rhythm: " + (t.ambientRhythm == 1 ? "ON" : t.ambientRhythm == 0 ? "OFF" : "—"));
             if (hlVal != null) hlVal.setText("Level " + PulseExtras.headlightLabel(t.headlightLevel));
             if (welcomeBtn != null) welcomeBtn.setText("Welcome: " + (t.welcomeLights == 1 ? "ON" : t.welcomeLights == 0 ? "OFF" : "—"));
+            updateCarToggleBtn(lockWinBtn, "toggle_lock_close_win", t.lockCloseWindows);
+            updateCarToggleBtn(rainWinBtn, "toggle_rain_close_win", t.rainCloseWindows);
+            updateCarToggleBtn(autoWiperBtn, "toggle_auto_wiper", t.autoWiper);
+            updateCarToggleBtn(speedLockBtn, "toggle_overspeed_lock", t.overspeedLock);
+            updateCarToggleBtn(mirrorFoldBtn, "toggle_mirror_autofold", t.mirrorAutoFold);
             if (appModeBtn != null) {
                 appModeBtn.setText(Onboarding.modeLabel(
                         NagService.isLauncherOnly(a) ? Onboarding.MODE_LAUNCHER_ONLY : Onboarding.MODE_FULL) + "  \u25BE");

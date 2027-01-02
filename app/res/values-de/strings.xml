@@ -1453,4 +1453,11 @@
     <string name="charge_mon_est_note">"Zeit bis 80 %% aus aktueller Leistung geschätzt; DC-Laden drosselt ab ca. 80 %%."</string>
     <string name="charge_mon_open_live">"Live öffnen"</string>
     <string name="pulse_ui_close">"Schließen"</string>
+    <string name="toggle_lock_close_win">"Fenster beim Verriegeln schließen"</string>
+    <string name="toggle_rain_close_win">"Regen-Fensterschließung"</string>
+    <string name="toggle_auto_wiper">"Regensensor-Wischer"</string>
+    <string name="toggle_overspeed_lock">"Auto-Verriegelung beim Fahren"</string>
+    <string name="toggle_mirror_autofold">"Spiegel beim Verriegeln anklappen"</string>
+    <string name="toggle_on">"EIN"</string>
+    <string name="toggle_off">"AUS"</string>
 </resources>

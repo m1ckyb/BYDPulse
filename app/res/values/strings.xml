@@ -1819,4 +1819,11 @@
     <string name="charge_mon_est_note">"Time to 80%% is estimated from current power; DC charging tapers near 80%%."</string>
     <string name="charge_mon_open_live">"Open Live"</string>
     <string name="pulse_ui_close">"Close"</string>
+    <string name="toggle_lock_close_win">"Close windows on lock"</string>
+    <string name="toggle_rain_close_win">"Rain auto-close windows"</string>
+    <string name="toggle_auto_wiper">"Auto rain wipers"</string>
+    <string name="toggle_overspeed_lock">"Auto-lock when driving"</string>
+    <string name="toggle_mirror_autofold">"Auto-fold mirrors on lock"</string>
+    <string name="toggle_on">"ON"</string>
+    <string name="toggle_off">"OFF"</string>
 </resources>

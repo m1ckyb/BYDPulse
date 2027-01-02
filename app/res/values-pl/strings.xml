@@ -1846,4 +1846,11 @@
     <string name="charge_mon_est_note">"Czas do 80%% szacowany na podstawie obecnej mocy; ładowanie DC zwalnia przy 80%%."</string>
     <string name="charge_mon_open_live">"Otwórz Live"</string>
     <string name="pulse_ui_close">"Zamknij"</string>
+    <string name="toggle_lock_close_win">"Domknij szyby przy blokadzie"</string>
+    <string name="toggle_rain_close_win">"Domykanie szyb podczas deszczu"</string>
+    <string name="toggle_auto_wiper">"Automatyczne wycieraczki"</string>
+    <string name="toggle_overspeed_lock">"Auto-blokada w trakcie jazdy"</string>
+    <string name="toggle_mirror_autofold">"Składanie lusterek przy blokadzie"</string>
+    <string name="toggle_on">"WŁ"</string>
+    <string name="toggle_off">"WYŁ"</string>
 </resources>

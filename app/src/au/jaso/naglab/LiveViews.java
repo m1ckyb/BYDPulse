@@ -40,6 +40,8 @@ final class LiveViews {
         private int windowPct = 0;
         private int shadePct = 0;
         private boolean lampsOn = false;
+        private boolean brakeOn = false;
+        private int turnSignal = 0; // 0=off, 1=left, 2=right, 3=hazard
         private boolean chargingGlow = false;
         private final Paint alive = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -113,6 +115,13 @@ final class LiveViews {
             invalidate();
         }
 
+        void setLights(boolean brake, int turn) {
+            if (brake == brakeOn && turn == turnSignal) return;
+            brakeOn = brake;
+            turnSignal = turn;
+            invalidate();
+        }
+
         @Override
         protected void onDraw(Canvas cv) {
             Context c = getContext();
@@ -129,6 +138,52 @@ final class LiveViews {
                         0x5522C55E, 0x0022C55E, android.graphics.Shader.TileMode.CLAMP));
                 cv.drawCircle(cx, top + ch / 2f, gr, glow);
                 glow.setShader(null);
+            }
+
+            // Brake light rear red glow & tail-light bar
+            if (brakeOn) {
+                float gy = top + ch * 0.96f;
+                float gr = cw * 0.62f;
+                glow.setShader(new android.graphics.RadialGradient(cx, gy, gr,
+                        0xBBFF2D2D, 0x00FF2D2D, android.graphics.Shader.TileMode.CLAMP));
+                cv.drawCircle(cx, gy, gr, glow);
+                glow.setShader(null);
+                alive.setStyle(Paint.Style.FILL);
+                alive.setColor(0xFFFF3B30);
+                float bh = dp(c, 4.5f);
+                cv.drawRoundRect(l + cw * 0.10f, gy - bh / 2f, rt - cw * 0.10f, gy + bh / 2f, bh / 2f, bh / 2f, alive);
+            }
+
+            // Turn signal / hazard amber corner indicators
+            if (turnSignal != 0) {
+                boolean leftSig = (turnSignal == 1 || turnSignal == 3);
+                boolean rightSig = (turnSignal == 2 || turnSignal == 3);
+                alive.setStyle(Paint.Style.FILL);
+                alive.setColor(0xFFFFB020);
+                float iw = dp(c, 6f), ih = dp(c, 10f);
+                float fy = top + ch * 0.08f, ry = top + ch * 0.90f;
+                if (leftSig) {
+                    glow.setShader(new android.graphics.RadialGradient(l, fy, cw * 0.34f,
+                            0x99FFB020, 0x00FFB020, android.graphics.Shader.TileMode.CLAMP));
+                    cv.drawCircle(l, fy, cw * 0.34f, glow);
+                    glow.setShader(new android.graphics.RadialGradient(l, ry, cw * 0.34f,
+                            0x99FFB020, 0x00FFB020, android.graphics.Shader.TileMode.CLAMP));
+                    cv.drawCircle(l, ry, cw * 0.34f, glow);
+                    glow.setShader(null);
+                    cv.drawRoundRect(l - iw / 2f, fy - ih / 2f, l + iw / 2f, fy + ih / 2f, iw / 2f, iw / 2f, alive);
+                    cv.drawRoundRect(l - iw / 2f, ry - ih / 2f, l + iw / 2f, ry + ih / 2f, iw / 2f, iw / 2f, alive);
+                }
+                if (rightSig) {
+                    glow.setShader(new android.graphics.RadialGradient(rt, fy, cw * 0.34f,
+                            0x99FFB020, 0x00FFB020, android.graphics.Shader.TileMode.CLAMP));
+                    cv.drawCircle(rt, fy, cw * 0.34f, glow);
+                    glow.setShader(new android.graphics.RadialGradient(rt, ry, cw * 0.34f,
+                            0x99FFB020, 0x00FFB020, android.graphics.Shader.TileMode.CLAMP));
+                    cv.drawCircle(rt, ry, cw * 0.34f, glow);
+                    glow.setShader(null);
+                    cv.drawRoundRect(rt - iw / 2f, fy - ih / 2f, rt + iw / 2f, fy + ih / 2f, iw / 2f, iw / 2f, alive);
+                    cv.drawRoundRect(rt - iw / 2f, ry - ih / 2f, rt + iw / 2f, ry + ih / 2f, iw / 2f, iw / 2f, alive);
+                }
             }
 
             // Car Comes Alive: twin headlight beams when lamps are on

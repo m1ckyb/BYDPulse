@@ -178,6 +178,19 @@ public final class PulseFeaturesTest {
         eq(BrandConfig.applyPalette(false), true);
         eq(BrandConfig.isLight, false);
 
+        // #21: turn signal & DiLink 5 setting toggle normalization
+        eq(PulseFeatures.normalizeTurnSignal(0), 0);
+        eq(PulseFeatures.normalizeTurnSignal(1), 0);
+        eq(PulseFeatures.normalizeTurnSignal(2), 1);
+        eq(PulseFeatures.normalizeTurnSignal(4), 2);
+        eq(PulseFeatures.normalizeTurnSignal(6), 3);
+        eq(PulseFeatures.normalizeTurnSignal(-1), 0);
+        eq(PulseFeatures.normalizeSettingToggle(1), 1);
+        eq(PulseFeatures.normalizeSettingToggle(2), 0);
+        eq(PulseFeatures.normalizeSettingToggle(0), 0);
+        eq(PulseFeatures.normalizeSettingToggle(-1), -1);
+        eq(PulseFeatures.normalizeSettingToggle(99), -1);
+
         System.out.println("PulseFeaturesTest: ok");
     }
 

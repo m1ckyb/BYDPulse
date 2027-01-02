@@ -1325,4 +1325,11 @@
     <string name="charge_mon_est_note">"Tiempo hasta 80 %% estimado según la potencia actual; la carga DC reduce cerca del 80 %%."</string>
     <string name="charge_mon_open_live">"Abrir Live"</string>
     <string name="pulse_ui_close">"Cerrar"</string>
+    <string name="toggle_lock_close_win">"Cerrar ventanillas al bloquear"</string>
+    <string name="toggle_rain_close_win">"Cierre de ventanillas por lluvia"</string>
+    <string name="toggle_auto_wiper">"Limpiaparabrisas automático"</string>
+    <string name="toggle_overspeed_lock">"Bloqueo automático en marcha"</string>
+    <string name="toggle_mirror_autofold">"Plegar espejos al bloquear"</string>
+    <string name="toggle_on">"ON"</string>
+    <string name="toggle_off">"OFF"</string>
 </resources>

@@ -251,6 +251,13 @@ final class PulseFeatures {
         int acSync = -1;          // 1=synced/unified, 0=dual/separate, -1=unknown
         int doorMask = 0;         // bit 0=FL, 1=FR, 2=RL, 3=RR, 4=Hood, 5=Tailgate
         boolean lampsOn = false;  // low beam / high beam / side lamps active
+        boolean brakeOn = false;  // brake lamp / pedal active
+        int turnSignal = 0;       // 0=off, 1=left, 2=right, 3=hazard
+        int lockCloseWindows = -1; // 1=on, 0=off, -1=unsupported
+        int rainCloseWindows = -1; // 1=on, 0=off, -1=unsupported
+        int autoWiper = -1;        // 1=on, 0=off, -1=unsupported
+        int overspeedLock = -1;    // 1=on, 0=off, -1=unsupported
+        int mirrorAutoFold = -1;   // 1=on, 0=off, -1=unsupported
         int mirrorsFolded = -1;   // 1=folded, 0=unfolded, -1=unknown
         int headlightLevel = -1;  // 1..11 (0..5 in 0.5 steps), -1=unknown
         int welcomeLights = -1;   // 1=on, 0=off, -1=unknown
@@ -424,6 +431,21 @@ final class PulseFeatures {
 
     /** Door bitmask flags for Telemetry.doorMask (Car Comes Alive visualizer). */
     static final int DOOR_FL = 1, DOOR_FR = 2, DOOR_RL = 4, DOOR_RR = 8, DOOR_HOOD = 16, DOOR_BOOT = 32;
+
+    /** Normalize body:getTurnLightState (1/0=off, 2=left, 4=right, 6=hazard) to 0..3. */
+    static int normalizeTurnSignal(int raw) {
+        if (raw == 2) return 1;
+        if (raw == 4) return 2;
+        if (raw == 6) return 3;
+        return 0;
+    }
+
+    /** Normalize DiLink 5 ISettingService boolean toggle (1=on, 2/0=off, else -1 unsupported). */
+    static int normalizeSettingToggle(int raw) {
+        if (raw == 1) return 1;
+        if (raw == 2 || raw == 0) return 0;
+        return -1;
+    }
 
     /** Launcher dynamic accent modes: 0 = Default Cyan, 1 = Driver / Ambient colour, 2 = Pace (power). */
     static final int ACCENT_DEFAULT = 0, ACCENT_DRIVER = 1, ACCENT_PACE = 2;

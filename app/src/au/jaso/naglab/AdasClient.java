@@ -1973,6 +1973,53 @@ final class AdasClient {
         return low == 1 || high == 1 || side == 1;
     }
 
+    /** True when brake lamp (body:getStopLightState) or brake pedal (cabin:getBrakePedalState) is active. */
+    boolean brakeOn() {
+        Codes c = Codes.get();
+        int stop = call(body, BODY_DESC, c.code(c.body, "getStopLightState"), "getStopLightState", null);
+        if (stop == 1) return true;
+        if (stop == 0 || stop == 2 || stop == 3) return false;
+        int pedal = call(cabin, CABIN_DESC, c.code(c.cabin, "getBrakePedalState"), "getBrakePedalState", null);
+        return pedal == 1;
+    }
+
+    /** Turn signal / hazard state normalized to 0=off, 1=left, 2=right, 3=hazard. */
+    int turnSignal() {
+        Codes c = Codes.get();
+        int raw = call(body, BODY_DESC, c.code(c.body, "getTurnLightState"), "getTurnLightState", null);
+        return PulseFeatures.normalizeTurnSignal(raw);
+    }
+
+    /** Raw turn signal value for CarReport diagnostics. */
+    int turnSignalRaw() {
+        Codes c = Codes.get();
+        return orMinus(call(body, BODY_DESC, c.code(c.body, "getTurnLightState"), "getTurnLightState", null));
+    }
+
+    /** Raw brake lamp value for CarReport diagnostics. */
+    int stopLightRaw() {
+        Codes c = Codes.get();
+        return orMinus(call(body, BODY_DESC, c.code(c.body, "getStopLightState"), "getStopLightState", null));
+    }
+
+    /** Read a DiLink 5 ISettingService boolean toggle (1=on, 0=off, -1=unsupported). */
+    int carToggle(String getter) {
+        Codes c = Codes.get();
+        if (c.code(c.setting, getter) <= 0) return -1;
+        return PulseFeatures.normalizeSettingToggle(settingCall(getter, null));
+    }
+
+    /** Write a DiLink 5 ISettingService boolean toggle (1=on, 2=off) and read back state. */
+    int setCarToggle(String getter, String setter, boolean on) {
+        Codes c = Codes.get();
+        if (c.code(c.setting, setter) <= 0) return -1;
+        int val = on ? 1 : 2;
+        int r = settingCall(setter, val);
+        int after = carToggle(getter);
+        Log.w(TAG, "pulse: " + setter + "(" + val + ") reply=" + r + ", reads=" + after);
+        return after;
+    }
+
     /** Daytime Running Lights (DRL) switch state (read-only): tries ICarBodyService,
      *  then ISettingService.getNightDRLightOnInd, then legacy BYDAutoLightDevice if present. */
     int dayTimeLightState() {
@@ -2046,9 +2093,16 @@ final class AdasClient {
         t.tailgateState = (lug == 2) ? 1 : (lug == 1) ? 0 : -1;
         t.doorMask = doorMask(lug);
         t.lampsOn = lampsOn();
+        t.brakeOn = brakeOn();
+        t.turnSignal = turnSignal();
         t.mirrorsFolded = mirrorsFolded();
         t.headlightLevel = headlightLevel();
         t.welcomeLights = welcomeLights();
+        t.lockCloseWindows = carToggle("getLockCarRiseWindow");
+        t.rainCloseWindows = carToggle("getRainAutoLockWindowState");
+        t.autoWiper = carToggle("getAutoRainWiperState");
+        t.overspeedLock = carToggle("getOverspeedLock");
+        t.mirrorAutoFold = carToggle("getAutoExternalRearMirrorFollowUpSwitch");
         t.ambientArea = ambientArea();
         int acCol = ambientColour();
         t.ambientColor = acCol > 0 ? acCol : -1;

@@ -1766,4 +1766,11 @@
     <string name="charge_mon_est_note">"Tempo all\'80%% stimato dalla potenza attuale; la ricarica DC rallenta vicino all\'80%%."</string>
     <string name="charge_mon_open_live">"Apri Live"</string>
     <string name="pulse_ui_close">"Chiudi"</string>
+    <string name="toggle_lock_close_win">"Chiudi finestrini alla chiusura"</string>
+    <string name="toggle_rain_close_win">"Chiusura finestrini pioggia"</string>
+    <string name="toggle_auto_wiper">"Tergicristalli automatici"</string>
+    <string name="toggle_overspeed_lock">"Blocco auto in marcia"</string>
+    <string name="toggle_mirror_autofold">"Ripiega specchietti alla chiusura"</string>
+    <string name="toggle_on">"ON"</string>
+    <string name="toggle_off">"OFF"</string>
 </resources>

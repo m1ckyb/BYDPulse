@@ -5646,6 +5646,17 @@ public class NagService extends Service implements DmsClient.Listener {
         });
     }
 
+    /** Write a DiLink 5 ISettingService boolean toggle (1=ON, 2=OFF) with read-back. */
+    static void pulseSetCarToggle(final Context c, final String getter, final String setter, final String label, final boolean on) {
+        final NagService s = self;
+        if (s == null) { sync(c); return; }
+        s.h.post(() -> {
+            if (!s.adas.isReady()) { s.adas.connect(); return; }
+            int after = s.adas.setCarToggle(getter, setter, on);
+            pulseRefreshAfter(s, label + " -> " + (on ? "ON" : "OFF"), after);
+        });
+    }
+
     /** Full ambient lighting control (area 1..3, palette 1..127, brightness 0..5, dynamic, rhythm) + read-back. */
     static void pulseSetAmbient(final Context c, final int area, final int colorIdx,
                                 final int brightnessStep, final Boolean dynamicOn, final Boolean rhythmOn) {

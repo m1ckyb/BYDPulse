@@ -1324,4 +1324,11 @@
     <string name="charge_mon_est_note">"Masa ke 80%% dianggarkan daripada kuasa semasa; pengecasan DC perlahan menghampiri 80%%."</string>
     <string name="charge_mon_open_live">"Buka Live"</string>
     <string name="pulse_ui_close">"Tutup"</string>
+    <string name="toggle_lock_close_win">"Tutup tingkap bila kunci"</string>
+    <string name="toggle_rain_close_win">"Tutup tingkap automatik hujan"</string>
+    <string name="toggle_auto_wiper">"Pengelap cermin auto hujan"</string>
+    <string name="toggle_overspeed_lock">"Kunci automatik semasa memandu"</string>
+    <string name="toggle_mirror_autofold">"Lipat cermin bila kunci"</string>
+    <string name="toggle_on">"HIDUP"</string>
+    <string name="toggle_off">"MATI"</string>
 </resources>

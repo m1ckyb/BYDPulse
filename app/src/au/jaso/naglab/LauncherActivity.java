@@ -2196,6 +2196,7 @@ public class LauncherActivity extends Activity {
                 }, new String[4]);
                 tyreCar.setTyreTemp(Live.tyreTempOk(t.tyreTemp) ? (Math.round(t.tyreTemp) + "°C") : null);
                 tyreCar.setCarState(t.doorMask, t.windowOpenPct, t.sunshadePct, t.lampsOn, charging);
+                tyreCar.setLights(t.brakeOn, t.turnSignal);
             }
 
             // Clear optimistic overrides once real telemetry settles

@@ -1324,4 +1324,11 @@
     <string name="charge_mon_est_note">"เวลาถึง 80%% ประมาณจากกำลังไฟปัจจุบัน การชาร์จ DC จะลดความเร็วใกล้ 80%%"</string>
     <string name="charge_mon_open_live">"เปิด Live"</string>
     <string name="pulse_ui_close">"ปิด"</string>
+    <string name="toggle_lock_close_win">"ปิดกระจกเมื่อล็อกรถ"</string>
+    <string name="toggle_rain_close_win">"ปิดกระจกอัตโนมัติเมื่อฝนตก"</string>
+    <string name="toggle_auto_wiper">"ที่ปัดน้ำฝนอัตโนมัติ"</string>
+    <string name="toggle_overspeed_lock">"ล็อกประตูอัตโนมัติเมื่อขับ"</string>
+    <string name="toggle_mirror_autofold">"พับกระจกเมื่อล็อกรถ"</string>
+    <string name="toggle_on">"เปิด"</string>
+    <string name="toggle_off">"ปิด"</string>
 </resources>
