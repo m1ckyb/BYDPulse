@@ -80,8 +80,16 @@ final class DockShortcutInstaller {
                 }
 
                 a.runOnUiThread(() -> status.setText("Installing \"Pulse Pin\" shortcut..."));
-                String res = adb.shell("cat " + apkPath + " | pm install -r -S " + apk.length
-                        + " 2>&1; rm -f " + apkPath + " " + logPath).trim();
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] digest = md.digest(apk);
+                StringBuilder wantHex = new StringBuilder(digest.length * 2);
+                for (byte b : digest) wantHex.append(String.format(java.util.Locale.US, "%02x", b & 0xff));
+                String res = adb.shell(
+                        "WANT=" + wantHex + "; GOT=$(sha256sum " + apkPath + " 2>/dev/null | awk '{print $1}'); "
+                                + "if [ -n \"$GOT\" ] && [ \"$GOT\" != \"$WANT\" ]; then "
+                                + "echo 'Failure [sha256 mismatch]'; rm -f " + apkPath + " " + logPath + "; exit 1; fi; "
+                                + "cat " + apkPath + " | pm install -r -S " + apk.length
+                                + " 2>&1; rm -f " + apkPath + " " + logPath).trim();
                 Log.w(TAG, "dock-shortcut install: " + res);
                 if (res.contains("Success")) {
                     a.runOnUiThread(() -> {

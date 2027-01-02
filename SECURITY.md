@@ -1,30 +1,34 @@
-# Security
+# Security Policy
 
-## Reporting a problem
+## Reporting a Vulnerability
 
-Found a way BYD Pulse, its update check, or its `pulse.m1ckyb.com` report/backup service could be
-abused? Please don't open a public issue. Report it privately here:
+If you discover a security issue in **BYD Pulse**, please **do not open a public GitHub issue**.
 
-**[Report a vulnerability](https://github.com/m1ckyb/BYDPulse/security/advisories/new)**
+Instead, report it privately via GitHub's **Private Vulnerability Reporting**:
+https://github.com/BYDPulse/BYDPulse/security/advisories/new
 
-Say what you found, which version, and how to reproduce it. You'll get an answer within a week.
-Once it's fixed and released, you're credited in the release notes unless you'd rather not be.
+Include:
+- Affected version (e.g. `v2027.1.2`) and vehicle/DiLink firmware
+- Steps to reproduce or proof of concept
+- Potential impact
 
-## What counts
+We will acknowledge reports within a few days and coordinate a fix before public disclosure.
 
-* The app (`au.m1ckyb.bydpulse`), for example another app on the car being able to make BYD Pulse
-  switch a safety system off or move hardware outside Park.
-* The background helper script and the install, update and remove paths.
-* The update check and download.
-* Anything sent off the car (`pulse.m1ckyb.com` car reports & zero-knowledge AES-256-GCM backups;
-  see Privacy in the README).
+## Supported Versions
 
-## Versions
+Only the latest stable release (and active pre-release cycle) receive security fixes:
 
-Only the latest release gets fixes. Update from About > Check for update.
+| Version | Supported |
+|---|---|
+| `2027.1.x` | ✅ |
+| Older releases | ❌ (please update via OTA or GitHub Releases) |
 
-## BYD's own software
+## Security & Safety Design Notes
 
-Problems in the car's own system (DiLink, BYD apps, firmware) are BYD's to fix, not this
-project's. Report those to BYD. If you're not sure which side a problem is on, use the private
-report above and we'll work it out.
+- **No root / no destructive operations**: BYD Pulse never writes ECUs, firmware, coding, or fault codes.
+- **Hardware safety gate**: Physical movement (seats, windows, tailgate Open/Close) and drive-mode writes require Park + stationary (`Seats.mayMove(gear, speed)`).
+- **OTA integrity**: In-app updates verify the downloaded APK's SHA-256 checksum immediately before `pm install -r`.
+- **Watchdog & shortcut integrity**: Staged scripts and helper APKs verify SHA-256 before execution/installation.
+- **Local QR servers**: Temporary LAN servers (`ReportServer`, ABRP setup) run only while the dialog is open and require a random 96-bit pairing token (`?k=...`) on every request.
+- **ADB authentication**: Local loopback ADB (`127.0.0.1:5555`) uses RSA-2048 + `NONEwithRSA` strictly as required by Android's `adbd` protocol.
+- **Secrets excluded from plaintext backups**: API tokens/credentials (such as `abrp_token` and `abrp_api_key`) are excluded from external-storage snapshots.
