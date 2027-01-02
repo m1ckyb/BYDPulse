@@ -56,6 +56,9 @@ final class MediaWidgetHelper {
     private static final String SOURCE_CARPLAY = "__carplay__";
     private static final String CP_APP_PKG = "com.ts.carplay.app";
     private static final String SOURCE_BYD_RADIO = "__byd_radio__";
+    private static final long SWITCH_GRACE_MS = 5_000L;
+    private static volatile String lastPlayingSourceId = null;
+    private static volatile long lastPlayingAtMs = 0L;
 
     // CarPlay Now Playing bridge (via ts-platform-library ServiceProvider -> ICarPlayAppManager)
     private static final int CP_KEY_PLAY = 1, CP_KEY_PAUSE = 2, CP_KEY_NEXT = 4, CP_KEY_PREV = 8, CP_KEY_PLAY_PAUSE = 64;
@@ -968,6 +971,7 @@ final class MediaWidgetHelper {
 
     private static Source pickSource(List<Source> sources) {
         if (sources.isEmpty()) return null;
+        long now = android.os.SystemClock.elapsedRealtime();
         // Honour the user's selected source while it still exists, unless a DIFFERENT source is actively playing
         String pin = pinnedSourceId;
         if (pin != null) {
@@ -982,13 +986,30 @@ final class MediaWidgetHelper {
                 // Only unpin if another source actually started playing
                 if (!pinned.info.playing && sources.get(0).info.playing && !pin.equals(sources.get(0).id)) {
                     pinnedSourceId = null;
-                    return sources.get(0);
+                    return rememberPlaying(sources.get(0), now);
                 }
-                return pinned;
+                return rememberPlaying(pinned, now);
             }
             pinnedSourceId = null;
         }
-        return sources.get(0);
+        Source top = sources.get(0);
+        // Prevent brief track-change pauses (e.g. AA/CarPlay switching songs) from slipping back to paused BYD Radio
+        if (!top.info.playing && lastPlayingSourceId != null && (now - lastPlayingAtMs) < SWITCH_GRACE_MS) {
+            for (Source s : sources) {
+                if (lastPlayingSourceId.equals(s.id)) {
+                    return s;
+                }
+            }
+        }
+        return rememberPlaying(top, now);
+    }
+
+    private static Source rememberPlaying(Source s, long now) {
+        if (s != null && s.info != null && s.info.playing) {
+            lastPlayingSourceId = s.id;
+            lastPlayingAtMs = now;
+        }
+        return s;
     }
 
     static TrackInfo read(Context ctx) {
