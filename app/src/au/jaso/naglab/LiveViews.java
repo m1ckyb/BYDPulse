@@ -40,6 +40,7 @@ final class LiveViews {
         private int windowPct = 0;
         private int shadePct = 0;
         private boolean lampsOn = false;
+        private boolean highBeamOn = false;
         private boolean brakeOn = false;
         private int turnSignal = 0; // 0=off, 1=left, 2=right, 3=hazard
         private boolean chargingGlow = false;
@@ -115,10 +116,11 @@ final class LiveViews {
             invalidate();
         }
 
-        void setLights(boolean brake, int turn) {
-            if (brake == brakeOn && turn == turnSignal) return;
+        void setLights(boolean brake, int turn, boolean highBeam) {
+            if (brake == brakeOn && turn == turnSignal && highBeam == highBeamOn) return;
             brakeOn = brake;
             turnSignal = turn;
+            highBeamOn = highBeam;
             invalidate();
         }
 
@@ -186,22 +188,25 @@ final class LiveViews {
                 }
             }
 
-            // Car Comes Alive: twin headlight beams when lamps are on
-            if (lampsOn) {
-                float beamH = Math.min(top + ch * 0.04f, ch * 0.24f);
+            // Car Comes Alive: twin headlight beams when lamps are on (longer & brighter for high beam)
+            if (lampsOn || highBeamOn) {
+                float beamH = Math.min(top + ch * 0.04f, ch * (highBeamOn ? 0.44f : 0.24f));
                 if (beamH > dp(c, 4)) {
                     for (int side = -1; side <= 1; side += 2) {
                         float hx = cx + side * cw * 0.30f;
                         float hy = top + ch * 0.04f;
+                        float spread = highBeamOn ? 0.34f : 0.24f;
                         path.reset();
                         path.moveTo(hx - cw * 0.06f, hy);
                         path.lineTo(hx + cw * 0.06f, hy);
-                        path.lineTo(hx + cw * 0.24f, hy - beamH);
-                        path.lineTo(hx - cw * 0.24f, hy - beamH);
+                        path.lineTo(hx + cw * spread, hy - beamH);
+                        path.lineTo(hx - cw * spread, hy - beamH);
                         path.close();
                         alive.setStyle(Paint.Style.FILL);
+                        int topCol = highBeamOn ? 0xDDFFFFFF : 0x99E0F2FE;
+                        int endCol = highBeamOn ? 0x00BFDBFE : 0x00E0F2FE;
                         alive.setShader(new android.graphics.LinearGradient(hx, hy, hx, hy - beamH,
-                                0x99E0F2FE, 0x00E0F2FE, android.graphics.Shader.TileMode.CLAMP));
+                                topCol, endCol, android.graphics.Shader.TileMode.CLAMP));
                         cv.drawPath(path, alive);
                         alive.setShader(null);
                     }

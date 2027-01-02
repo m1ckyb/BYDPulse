@@ -108,6 +108,25 @@ public class LauncherActivity extends Activity {
         }
     };
 
+    private final Runnable lightsTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (tyreCar != null) {
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                boolean lamps = NagService.pulseLampsOn || (t != null && t.lampsOn);
+                boolean high = NagService.pulseHighBeamOn || (t != null && t.highBeamOn);
+                boolean brk = NagService.pulseBrakeOn || (t != null && t.brakeOn);
+                int trn = NagService.pulseTurnSignal;
+                int dm = NagService.pulseDoorMask;
+                if (t != null) {
+                    tyreCar.setCarState(dm, t.windowOpenPct, t.sunshadePct, lamps, NagService.plugged);
+                }
+                tyreCar.setLights(brk, trn, high);
+            }
+            ui.postDelayed(this, 200);
+        }
+    };
+
     private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
@@ -217,6 +236,7 @@ public class LauncherActivity extends Activity {
         }
         LauncherStore.homeGuard.onPulseHomeResumed();
         NagService.pulseVisible = true;
+        NagService.pulseStartLightsLoop();
         NagService.pulseRefreshTelemetry(this);
         MediaWidgetHelper.bind(this);
         if (radioWidgetBridge != null) radioWidgetBridge.start(radioWidgetHostBox);
@@ -224,13 +244,17 @@ public class LauncherActivity extends Activity {
         render();
         ui.removeCallbacks(ticker);
         ui.postDelayed(ticker, 1000);
+        ui.removeCallbacks(lightsTicker);
+        ui.postDelayed(lightsTicker, 200);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         NagService.pulseVisible = false;
+        NagService.pulseStopLightsLoop();
         ui.removeCallbacks(ticker);
+        ui.removeCallbacks(lightsTicker);
     }
 
     @Override
@@ -2196,7 +2220,7 @@ public class LauncherActivity extends Activity {
                 }, new String[4]);
                 tyreCar.setTyreTemp(Live.tyreTempOk(t.tyreTemp) ? (Math.round(t.tyreTemp) + "°C") : null);
                 tyreCar.setCarState(t.doorMask, t.windowOpenPct, t.sunshadePct, t.lampsOn, charging);
-                tyreCar.setLights(t.brakeOn, t.turnSignal);
+                tyreCar.setLights(t.brakeOn, t.turnSignal, t.highBeamOn);
             }
 
             // Clear optimistic overrides once real telemetry settles

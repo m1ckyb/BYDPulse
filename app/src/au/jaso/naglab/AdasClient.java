@@ -1964,6 +1964,14 @@ final class AdasClient {
         return mask;
     }
 
+    /** Fast door/hood/tailgate bitmask read for the 200ms wireframe loop. */
+    int readDoorMaskFast() {
+        Codes c = Codes.get();
+        int lug = call(body, BODY_DESC, c.code(c.body, "getDoorStateLuggage"), "getDoorStateLuggage", null);
+        int lugNorm = (lug == 2) ? 1 : (lug == 1) ? 0 : -1;
+        return doorMask(lugNorm);
+    }
+
     /** True when low beams, high beams, or side lamps are active. */
     boolean lampsOn() {
         Codes c = Codes.get();
@@ -1978,9 +1986,26 @@ final class AdasClient {
         Codes c = Codes.get();
         int stop = call(body, BODY_DESC, c.code(c.body, "getStopLightState"), "getStopLightState", null);
         if (stop == 1) return true;
-        if (stop == 0 || stop == 2 || stop == 3) return false;
         int pedal = call(cabin, CABIN_DESC, c.code(c.cabin, "getBrakePedalState"), "getBrakePedalState", null);
-        return pedal == 1;
+        if (pedal == 1) return true;
+        int pedal2 = call(cabin, CABIN_DESC, c.code(c.cabin, "getBrakePedalStatus"), "getBrakePedalStatus", null);
+        if (pedal2 == 1) return true;
+        int deep = call(sensor, SENSOR_DESC, c.code(c.sensor, "getBrakeDeepness"), "getBrakeDeepness", null);
+        return deep > 0 && deep <= 100;
+    }
+
+    /** Raw brake/light diagnostics for fast polling & transition logging. */
+    int[] readLightsRaw() {
+        Codes c = Codes.get();
+        int stop = orMinus(call(body, BODY_DESC, c.code(c.body, "getStopLightState"), "getStopLightState", null));
+        int pedal = orMinus(call(cabin, CABIN_DESC, c.code(c.cabin, "getBrakePedalState"), "getBrakePedalState", null));
+        int pedal2 = orMinus(call(cabin, CABIN_DESC, c.code(c.cabin, "getBrakePedalStatus"), "getBrakePedalStatus", null));
+        int deep = orMinus(call(sensor, SENSOR_DESC, c.code(c.sensor, "getBrakeDeepness"), "getBrakeDeepness", null));
+        int turn = orMinus(call(body, BODY_DESC, c.code(c.body, "getTurnLightState"), "getTurnLightState", null));
+        int low = orMinus(call(body, BODY_DESC, c.code(c.body, "getLightLowBeamStatus"), "getLightLowBeamStatus", null));
+        int high = orMinus(call(body, BODY_DESC, c.code(c.body, "getLightHighBeam"), "getLightHighBeam", null));
+        int side = orMinus(call(body, BODY_DESC, c.code(c.body, "getLightSideStatus"), "getLightSideStatus", null));
+        return new int[]{stop, pedal, pedal2, deep, turn, low, high, side};
     }
 
     /** Turn signal / hazard state normalized to 0=off, 1=left, 2=right, 3=hazard. */
@@ -2093,6 +2118,7 @@ final class AdasClient {
         t.tailgateState = (lug == 2) ? 1 : (lug == 1) ? 0 : -1;
         t.doorMask = doorMask(lug);
         t.lampsOn = lampsOn();
+        t.highBeamOn = highBeamState() == 1;
         t.brakeOn = brakeOn();
         t.turnSignal = turnSignal();
         t.mirrorsFolded = mirrorsFolded();

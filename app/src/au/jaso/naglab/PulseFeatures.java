@@ -251,6 +251,7 @@ final class PulseFeatures {
         int acSync = -1;          // 1=synced/unified, 0=dual/separate, -1=unknown
         int doorMask = 0;         // bit 0=FL, 1=FR, 2=RL, 3=RR, 4=Hood, 5=Tailgate
         boolean lampsOn = false;  // low beam / high beam / side lamps active
+        boolean highBeamOn = false; // high beam active
         boolean brakeOn = false;  // brake lamp / pedal active
         int turnSignal = 0;       // 0=off, 1=left, 2=right, 3=hazard
         int lockCloseWindows = -1; // 1=on, 0=off, -1=unsupported

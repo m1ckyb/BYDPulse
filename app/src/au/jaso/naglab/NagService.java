@@ -5440,6 +5440,63 @@ public class NagService extends Service implements DmsClient.Listener {
 
     // ---- BYD Pulse-exclusive: Quick Body Controls, Comfort Scenes, Live Telemetry ----
     static volatile boolean pulseVisible;
+    static volatile boolean pulseBrakeOn, pulseHighBeamOn, pulseLampsOn;
+    static volatile int pulseTurnSignal, pulseDoorMask;
+    private boolean lightsLoopActive;
+    private final Runnable lightsLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!pulseVisible || !lightsLoopActive) {
+                lightsLoopActive = false;
+                return;
+            }
+            if (adas.isReady()) {
+                int[] raw = adas.readLightsRaw();
+                // raw: {stop, pedal, pedal2, deep, turn, low, high, side}
+                boolean brk = raw[0] == 1 || raw[1] == 1 || raw[2] == 1 || (raw[3] > 0 && raw[3] <= 100);
+                int trn = PulseFeatures.normalizeTurnSignal(raw[4]);
+                boolean lowOn = raw[5] == 1;
+                boolean highOn = raw[6] == 1;
+                boolean sideOn = raw[7] == 1;
+                boolean lamps = lowOn || highOn || sideOn;
+                int dm = adas.readDoorMaskFast();
+                pulseBrakeOn = brk;
+                pulseTurnSignal = trn;
+                pulseHighBeamOn = highOn;
+                pulseLampsOn = lamps;
+                pulseDoorMask = dm;
+                PulseFeatures.Telemetry pt = pulseTelemetry;
+                if (pt != null) {
+                    pt.brakeOn = brk;
+                    pt.turnSignal = trn;
+                    pt.highBeamOn = highOn;
+                    pt.lampsOn = lamps;
+                    pt.doorMask = dm;
+                }
+            }
+            h.postDelayed(this, 200L);
+        }
+    };
+
+    static void pulseStartLightsLoop() {
+        NagService s = self;
+        if (s == null) return;
+        s.h.post(() -> {
+            if (s.lightsLoopActive) return;
+            s.lightsLoopActive = true;
+            s.h.removeCallbacks(s.lightsLoop);
+            s.h.post(s.lightsLoop);
+        });
+    }
+
+    static void pulseStopLightsLoop() {
+        NagService s = self;
+        if (s == null) return;
+        s.h.post(() -> {
+            s.lightsLoopActive = false;
+            s.h.removeCallbacks(s.lightsLoop);
+        });
+    }
     static volatile PulseFeatures.Telemetry pulseTelemetry;
     static volatile int pulseGear = -1;
     static final String KEY_TIME_24H = "pulse_time_24h";
