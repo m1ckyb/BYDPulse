@@ -2903,11 +2903,10 @@ public class MainActivity extends Activity {
             }
         }
         if (i != null && i.hasExtra("enable")) {
-            NagService.setEnabled(this, i.getBooleanExtra("enable", false));
-            i.removeExtra("enable");   // a recreated activity must not re-apply a stale extra
-        } else {
-            NagService.sync(this);
+            // Security (#16): never let an external intent silently toggle DMS keep-off.
+            i.removeExtra("enable");
         }
+        NagService.sync(this);
     }
 
     @Override

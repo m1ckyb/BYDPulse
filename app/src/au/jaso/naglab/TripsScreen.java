@@ -988,7 +988,7 @@ final class TripsScreen {
         if (err != null) {
             sh.text(Words.f("batt_report_failed", err));
         } else if (taxServer != null) {
-            sh.text(Words.t("batt_report_open_wifi")).big("http://" + ips.get(0) + ":" + ReportServer.PORT);
+            sh.text(Words.t("batt_report_open_wifi")).big("http://" + ips.get(0) + ":" + ReportServer.PORT + srv.authQuery());
         } else {
             sh.note(Words.f("fbt_saved", base + ".txt"));
         }

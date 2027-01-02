@@ -56,7 +56,7 @@ final class BackupBox {
             }
             final String fErr = err;
             final ReportServer fSrv = srv;
-            final String at = srv == null ? null : "http://" + ips.get(0) + ":" + ReportServer.PORT;
+            final String at = srv == null ? null : "http://" + ips.get(0) + ":" + ReportServer.PORT + srv.authQuery();
             a.runOnUiThread(() -> {
                 busy = false;
                 if (tok != token || a.isFinishing() || a.isDestroyed()) {

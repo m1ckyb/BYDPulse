@@ -1034,9 +1034,9 @@ final class BatteryScreen {
                     ? Words.f("batt_report_tested", Trips.pctShown(test.fullKwh), Trips.dateShown(test.endWall, cal))
                     : Words.t("batt_report_untested"));
             if (server != null) {
-                sh.text(Words.t("batt_report_open_wifi")).big("http://" + ips.get(0) + ":" + ReportServer.PORT);
+                sh.text(Words.t("batt_report_open_wifi")).big("http://" + ips.get(0) + ":" + ReportServer.PORT + srv.authQuery());
                 if (ips.size() > 1) {
-                    sh.text(Words.t("batt_report_open_hotspot")).big("http://" + ips.get(1) + ":" + ReportServer.PORT);
+                    sh.text(Words.t("batt_report_open_hotspot")).big("http://" + ips.get(1) + ":" + ReportServer.PORT + srv.authQuery());
                 }
                 sh.note(Words.t("batt_report_keep_open"));
             } else {

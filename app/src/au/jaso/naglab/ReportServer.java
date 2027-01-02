@@ -18,14 +18,26 @@ import java.util.Enumeration;
 final class ReportServer {
     static final int PORT = 8765;
     private final byte[] html, csv;
+    private final String authToken;
     /** One more file (the settings backup, #106): its path, type and bytes; null = none. */
     private String extraPath, extraType;
     private byte[] extra;
     private volatile ServerSocket server;
 
     ReportServer(String html, byte[] csv) {
-        this.html = html.getBytes(StandardCharsets.UTF_8);
+        byte[] b = new byte[12];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder sb = new StringBuilder(b.length * 2);
+        for (byte v : b) sb.append(String.format(java.util.Locale.US, "%02x", v & 0xff));
+        this.authToken = sb.toString();
+        String safeHtml = html.replace("href=\"/trips.csv\"", "href=\"/trips.csv?k=" + authToken + "\"")
+                .replace("href=\"/" + SettingsFile.NAME + "\"", "href=\"/" + SettingsFile.NAME + "?k=" + authToken + "\"");
+        this.html = safeHtml.getBytes(StandardCharsets.UTF_8);
         this.csv = csv;
+    }
+
+    String authQuery() {
+        return "?k=" + authToken;
     }
 
     /** Serves one more file at this path ("/settings-backup.txt"), as a download. */
@@ -75,8 +87,18 @@ final class ReportServer {
                     byte[] buf = new byte[1024];
                     int n = c.getInputStream().read(buf);
                     String first = n > 0 ? new String(buf, 0, n, StandardCharsets.US_ASCII) : "";
-                    boolean wantCsv = first.startsWith("GET /trips.csv");
-                    boolean wantExtra = extra != null && first.startsWith("GET " + extraPath + " ");
+                    String reqLine = first.split("\r\n", 2)[0];
+                    if (!reqLine.contains("k=" + authToken)) {
+                        byte[] deny = "Forbidden: scan the QR code on the car screen.".getBytes(StandardCharsets.UTF_8);
+                        OutputStream o = c.getOutputStream();
+                        o.write(("HTTP/1.0 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: "
+                                + deny.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                        o.write(deny);
+                        o.flush();
+                        continue;
+                    }
+                    boolean wantCsv = reqLine.startsWith("GET /trips.csv");
+                    boolean wantExtra = extra != null && reqLine.startsWith("GET " + extraPath);
                     byte[] body = wantExtra ? extra : wantCsv ? csv : html;
                     String type = wantExtra ? extraType : wantCsv ? "text/csv" : "text/html; charset=utf-8";
                     String save = wantExtra ? "\r\nContent-Disposition: attachment; filename=\""

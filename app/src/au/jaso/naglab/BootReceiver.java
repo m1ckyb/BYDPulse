@@ -7,10 +7,19 @@ import android.util.Log;
 
 /** Starts NagService after head-unit boot and after an app update, if enabled. */
 public class BootReceiver extends BroadcastReceiver {
+    private static boolean isAllowedAction(String action) {
+        return Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
+                || "android.intent.action.QUICKBOOT_POWERON".equals(action)
+                || "com.htc.intent.action.QUICKBOOT_POWERON".equals(action)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+    }
+
     @Override
     public void onReceive(Context c, Intent i) {
-        String action = i == null ? "UNKNOWN" : String.valueOf(i.getAction());
+        String action = i == null ? "" : String.valueOf(i.getAction());
         Log.w(DmsClient.TAG, "boot receiver: " + action);
+        if (!isAllowedAction(action)) return;
         // D63: no car report has ever shown a boot start. Write down that it came at all (the
         // listener or watchdog may have started the app first, and only the first start is logged).
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {

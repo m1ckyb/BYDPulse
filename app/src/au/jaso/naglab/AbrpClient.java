@@ -269,11 +269,21 @@ final class AbrpClient {
     static final class SetupServer {
         private final Context app;
         private final Runnable onSaved;
+        private final String authToken;
         private volatile ServerSocket server;
 
         SetupServer(Context c, Runnable onSaved) {
             this.app = c.getApplicationContext();
             this.onSaved = onSaved;
+            byte[] b = new byte[12];
+            new java.security.SecureRandom().nextBytes(b);
+            StringBuilder sb = new StringBuilder(b.length * 2);
+            for (byte v : b) sb.append(String.format(java.util.Locale.US, "%02x", v & 0xff));
+            this.authToken = sb.toString();
+        }
+
+        String authQuery() {
+            return "?k=" + authToken;
         }
 
         boolean start() {
@@ -323,6 +333,17 @@ final class AbrpClient {
                 }
             }
             String req = new String(buf, 0, total, StandardCharsets.UTF_8);
+            String firstLine = req.split("\r\n", 2)[0];
+            boolean authorized = firstLine.contains("k=" + authToken);
+            if (!authorized) {
+                byte[] deny = "Forbidden: scan the QR code on the car screen.".getBytes(StandardCharsets.UTF_8);
+                OutputStream out = sock.getOutputStream();
+                out.write(("HTTP/1.0 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: "
+                        + deny.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                out.write(deny);
+                out.flush();
+                return;
+            }
             boolean saved = false;
             if (req.startsWith("POST ")) {
                 int hdrEnd = req.indexOf("\r\n\r\n");

@@ -1913,7 +1913,7 @@ final class PulseExtensions {
             boolean srvOk = setupSrv.start();
             java.util.List<String> ips = ReportServer.addresses();
             String setupUrl = (srvOk && !ips.isEmpty())
-                    ? ("http://" + ips.get(0) + ":" + AbrpTelemetry.SETUP_PORT + "/abrp") : null;
+                    ? ("http://" + ips.get(0) + ":" + AbrpTelemetry.SETUP_PORT + "/abrp" + setupSrv.authQuery()) : null;
 
             LinearLayout cols = new LinearLayout(a);
             cols.setOrientation(a.portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
