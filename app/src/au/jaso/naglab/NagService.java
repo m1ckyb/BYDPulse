@@ -2684,6 +2684,18 @@ public class NagService extends Service implements DmsClient.Listener {
         Log.w(TAG, "dash: compare with long-term use " + on);
     }
 
+    /** Live on the dash theme: Original (0), Pulse Dark (1), Pulse Light (2), Pulse Light Dark Dial (3). */
+    static int dashTheme(Context c) {
+        int t = c.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(Live.KEY_DASH_THEME, Live.THEME_ORIGINAL);
+        return (t >= Live.THEME_ORIGINAL && t <= Live.THEME_PULSE_LIGHT_DARK_DIAL) ? t : Live.THEME_ORIGINAL;
+    }
+
+    static void setDashTheme(Context c, int theme) {
+        int t = (theme >= Live.THEME_ORIGINAL && theme <= Live.THEME_PULSE_LIGHT_DARK_DIAL) ? theme : Live.THEME_ORIGINAL;
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(Live.KEY_DASH_THEME, t).apply();
+        Log.w(TAG, "dash: theme " + Live.dashThemeLabel(t));
+    }
+
     /** Show Now Playing media (album art, title, artist) in the right wing of Live on the dash (#114). */
     static final String KEY_DASH_MEDIA = "live_dash_media";
 
@@ -2727,7 +2739,7 @@ public class NagService extends Service implements DmsClient.Listener {
     /** Is our accessibility service in Android's list? */
     static boolean hookListed(Context c) {
         String was = android.provider.Settings.Secure.getString(c.getContentResolver(), "enabled_accessibility_services");
-        return Live.accessListed(was, c.getPackageName(), "NagAccess");
+        return Live.accessListed(was, c.getPackageName(), NagAccess.class.getName());
     }
 
     /** Our accessibility service in or out of Android's list; the others stay. Does nothing when
@@ -2736,7 +2748,7 @@ public class NagService extends Service implements DmsClient.Listener {
         try {
             android.content.ContentResolver cr = c.getContentResolver();
             String was = android.provider.Settings.Secure.getString(cr, "enabled_accessibility_services");
-            String now = Live.accessList(was, c.getPackageName(), "NagAccess", in);
+            String now = Live.accessList(was, c.getPackageName(), NagAccess.class.getName(), in);
             if (!now.equals(was == null ? "" : was)) {
                 android.provider.Settings.Secure.putString(cr, "enabled_accessibility_services", now);
             }
@@ -3113,6 +3125,7 @@ public class NagService extends Service implements DmsClient.Listener {
             d.awd = Live.awd(dashDrive, dashMotor, d.peakOut);
             d.ps = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(Live.KEY_PS, false);
             d.style = dashStyle(NagService.this);
+            d.theme = dashTheme(NagService.this);
             d.back = Live.drive.backPct();
             d.preheat = preheatShown;
             d.showMedia = dashMedia;
@@ -3124,6 +3137,7 @@ public class NagService extends Service implements DmsClient.Listener {
                 d.mediaProgress = MediaWidgetHelper.progressFraction();
                 d.mediaLengthMs = MediaWidgetHelper.durationMs();
                 d.mediaArt = mt.art;
+                d.mediaIsRadio = MediaWidgetHelper.isRadioTrack(mt);
             }
             final boolean over = dashOverOn(NagService.this);
             if (over && dashCarOk) wantHook(now);   // only with the car on: see HookTries

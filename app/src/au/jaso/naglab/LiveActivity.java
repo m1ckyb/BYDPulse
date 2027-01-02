@@ -65,7 +65,8 @@ public class LiveActivity extends Activity {
     private boolean driverLeft;
     private static volatile String propArea, propCode;
     private static volatile boolean propsRead;
-    private View navWakeRow, longRow, mediaDashRow, overRow;
+    private View navWakeRow, longRow, mediaDashRow, themeDashRow, overRow;
+    private TextView themeDashVal;
     private TextView overNote;
     /** The settings box's two pages: the switches, and the look (DashStyle). */
     private LinearLayout settingsMain, settingsLookPage;
@@ -395,6 +396,8 @@ public class LiveActivity extends Activity {
         longRow.setVisibility(dash ? View.VISIBLE : View.GONE);
         mediaDashTg.setOn(NagService.dashMediaOn(this), true);
         mediaDashRow.setVisibility(dash ? View.VISIBLE : View.GONE);
+        if (themeDashVal != null) themeDashVal.setText(Live.dashThemeLabel(NagService.dashTheme(this)));
+        if (themeDashRow != null) themeDashRow.setVisibility(dash ? View.VISIBLE : View.GONE);
         overTg.setOn(NagService.dashOverOn(this), true);
         // without its permission the switch does nothing (3HXDF8): say so where it is
         overNote.setText(Words.t(NagService.adbPermitted(this) ? "live_dash_over_phone_note" : "live_dash_over_phone_need"));
@@ -628,6 +631,7 @@ public class LiveActivity extends Activity {
             navWakeRow.setVisibility(on ? View.VISIBLE : View.GONE);
             longRow.setVisibility(on ? View.VISIBLE : View.GONE);
             mediaDashRow.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (themeDashRow != null) themeDashRow.setVisibility(on ? View.VISIBLE : View.GONE);
             overRow.setVisibility(on ? View.VISIBLE : View.GONE);
         }));
         // only matters with Live on the dash (#53)
@@ -647,6 +651,40 @@ public class LiveActivity extends Activity {
         mediaDashRow = switchRow(Words.t("pulse_dash_media"), mediaDashTg, on -> NagService.setDashMedia(this, on));
         mediaDashRow.setPadding(dp(20), 0, 0, 0);
         main.addView(mediaDashRow);
+        // Live on the dash theme: Original (Nag Killer default) / Pulse Dark / Pulse Light
+        LinearLayout themeRow = new LinearLayout(this);
+        themeRow.setGravity(Gravity.CENTER_VERTICAL);
+        themeRow.setMinimumHeight(dp(56));
+        themeRow.setPadding(dp(20), 0, 0, 0);
+        TextView themeLbl = text("Dash theme", 19, TEXT);
+        themeLbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        themeRow.addView(themeLbl, new LinearLayout.LayoutParams(0, -2, 1f));
+        themeDashVal = text(Live.dashThemeLabel(NagService.dashTheme(this)), 17, BrandConfig.ACCENT_TEXT);
+        themeDashVal.setPadding(dp(14), dp(6), dp(14), dp(6));
+        themeDashVal.setBackground(MainActivity.round(MainActivity.RAISED, dp(10)));
+        themeRow.addView(themeDashVal, new LinearLayout.LayoutParams(-2, -2));
+        themeRow.setClickable(true);
+        themeRow.setOnClickListener(v -> {
+            String[] labels = new String[Live.DASH_THEMES.length];
+            int cur = NagService.dashTheme(this);
+            int checked = 0;
+            for (int i = 0; i < Live.DASH_THEMES.length; i++) {
+                labels[i] = Live.dashThemeLabel(Live.DASH_THEMES[i]);
+                if (Live.DASH_THEMES[i] == cur) checked = i;
+            }
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Dash theme")
+                    .setSingleChoiceItems(labels, checked, (dlg, which) -> {
+                        int picked = Live.DASH_THEMES[which];
+                        NagService.setDashTheme(this, picked);
+                        themeDashVal.setText(Live.dashThemeLabel(picked));
+                        dlg.dismiss();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+        themeDashRow = themeRow;
+        main.addView(themeDashRow);
         // stay up while CarPlay or Android Auto navigates, instead of making way for its map
         overTg = new Toggle(this);
         overNote = text(Words.t("live_dash_over_phone_note"), 14, SUB);

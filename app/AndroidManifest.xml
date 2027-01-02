@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="au.jaso.naglab"
-    android:versionCode="262"
-    android:versionName="2027.1.1-exp3">
+    android:versionCode="270"
+    android:versionName="2027.1.1">
 
     <!-- targetSdk 28: no Android 11 package-visibility filtering when binding BYD's service. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="28" />
@@ -42,6 +42,9 @@
     <!-- Per-Driver Bluetooth Favourite Contacts & 1-tap HFP Quick Call -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Calls Stay on Phone (While Parked): monitor HFP SCO audio & hand back to phone -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
 
     <application
         android:label="BYD Pulse"

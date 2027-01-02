@@ -161,8 +161,11 @@ final class LiveDash {
                 }
                 WindowManager w = c.getSystemService(WindowManager.class);
                 boolean dayNow = carDay();
+                int savedTheme = NagService.dashTheme(app);
                 Face f = new Face(c);
-                f.look(dayNow);
+                f.look(dayNow, savedTheme);
+                day = dayNow;
+                theme = savedTheme;
                 f.startLeft(rangeLeft);   // #90: a picture put back up between 15 and 20% keeps its side
                 w.addView(f, params(type));
                 wm = w;
@@ -218,10 +221,11 @@ final class LiveDash {
         Face f = face;
         if (f == null) return;
         boolean now = carDay();
-        if (now != day) {
+        if (now != day || d.theme != theme) {
             day = now;
-            Log.w(DmsClient.TAG, "dash: " + (day ? "day" : "night") + " colours");
-            f.look(day);
+            theme = d.theme;
+            Log.w(DmsClient.TAG, "dash: " + Live.dashThemeLabel(theme) + " (" + (day ? "day" : "night") + ")");
+            f.look(day, theme);
         }
         f.set(d);
         rangeLeft = f.rangeLeft();
@@ -229,6 +233,7 @@ final class LiveDash {
 
     /** #90: where the range was last (left = low battery), for the next picture put up. */
     private boolean rangeLeft;
+    private int theme = Live.THEME_ORIGINAL;
 
     /** What the dash shows, read by the service. NaN / -1 / MIN_VALUE = the car didn't give it. */
     static final class Data {
@@ -252,6 +257,8 @@ final class LiveDash {
         Trips.Trip trip;
         /** The owner's layout, colours and side panels (DashStyle). */
         DashStyle style = DashStyle.DEFAULT;
+        /** Dash theme: Original (0), Pulse Dark (1), Pulse Light (2). */
+        int theme = Live.THEME_ORIGINAL;
         /** Battery preheating (Preheat.NONE / WARMING / READY): shown in the hub (#69). */
         int preheat = Preheat.NONE;
         /** Now Playing media card in the right wing (#114). */
@@ -263,6 +270,8 @@ final class LiveDash {
         /** The song's length (-1 = not given): the running time under the title. */
         long mediaLengthMs = -1;
         android.graphics.Bitmap mediaArt;
+        /** True when active source is BYD Radio (draws radio icon when album art is absent). */
+        boolean mediaIsRadio;
     }
 
     /**
@@ -350,7 +359,11 @@ final class LiveDash {
 
         /** Day or night colours. The face stays dark either way, like a real instrument. */
         void look(boolean day) {
-            Live.DashLook n = Live.dashLook(day);
+            look(day, Live.THEME_ORIGINAL);
+        }
+
+        void look(boolean day, int theme) {
+            Live.DashLook n = Live.dashLook(day, theme);
             if (n == look) return;
             look = n;
             invalidate();
@@ -518,7 +531,9 @@ final class LiveDash {
             big.setTextSize(84);
             float w = big.measureText(num);
             if (w > 176) big.setTextSize(84 * 176 / w);
-            big.setColor(regen ? REGEN_COL : 0xFFF4F5F7);
+            boolean lightDial = k.pulse && k.day && !k.darkDial;
+            big.setColor(regen ? (lightDial ? k.regenFigure : REGEN_COL)
+                    : (lightDial ? k.text : 0xFFF4F5F7));
             c.drawText(num, GX, GY + 28, big);
             if (v.preheat != Preheat.NONE) drawPreheat(c, v.preheat, nowMs);
             c.restore();
@@ -695,8 +710,12 @@ final class LiveDash {
                 Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
                 c.drawBitmap(v.mediaArt, null, artR, bp);
                 c.restore();
+            } else if (v.mediaIsRadio) {
+                fill.setColor(k.day ? 0xFFC8CCD2 : (k.pulse ? 0xFF0F172A : 0xFF1A1D22));
+                c.drawCircle(MX, ART_CY, ART_R, fill);
+                drawRadioIcon(c, MX, ART_CY, 96f, k.pulse ? k.accent : k.sub);
             } else {
-                fill.setColor(k.day ? 0xFFC8CCD2 : 0xFF1A1D22);
+                fill.setColor(k.day ? 0xFFC8CCD2 : (k.pulse ? 0xFF0F172A : 0xFF1A1D22));
                 c.drawCircle(MX, ART_CY, ART_R, fill);
                 small.setTypeface(medium);
                 small.setTextSize(64);
@@ -901,8 +920,12 @@ final class LiveDash {
                 line.setStrokeWidth(2);
             }
 
-            // the face: carbon in Sport, smoked glass otherwise
-            if (sp) {
+            // the face: white in Pulse Light, carbon in Sport, smoked glass otherwise
+            boolean lightDial = k.pulse && k.day && !k.darkDial;
+            if (lightDial) {
+                fill.setShader(new android.graphics.RadialGradient(GX, GY - 60, R_FACE * 1.2f,
+                        new int[]{0xFFFFFFFF, 0xFFE2E8F0}, null, android.graphics.Shader.TileMode.CLAMP));
+            } else if (sp) {
                 fill.setShader(new android.graphics.BitmapShader(carbon(), android.graphics.Shader.TileMode.REPEAT,
                         android.graphics.Shader.TileMode.REPEAT));
             } else {
@@ -910,37 +933,47 @@ final class LiveDash {
                         new int[]{0xFF1E2024, 0xFF0B0C0E}, null, android.graphics.Shader.TileMode.CLAMP));
             }
             c.drawCircle(GX, GY, R_FACE, fill);
-            fill.setShader(new android.graphics.RadialGradient(GX, GY, R_FACE, new int[]{0x00000000, 0x00000000, 0xC0000000},
+            fill.setShader(new android.graphics.RadialGradient(GX, GY, R_FACE,
+                    new int[]{0x00000000, 0x00000000, lightDial ? 0x260F172A : 0xC0000000},
                     new float[]{0f, 0.62f, 1f}, android.graphics.Shader.TileMode.CLAMP));
             c.drawCircle(GX, GY, R_FACE, fill);
             fill.setShader(null);
 
-            // the machined bezel: a ring of brushed metal, a dark edge either side, and a fine
+            // the machined bezel: a ring of brushed metal, a dark/light edge either side, and a fine
             // line of the mode's colour inside it
             line.setStrokeWidth(10);
             line.setShader(new android.graphics.SweepGradient(GX, GY,
-                    new int[]{0xFF4E5257, 0xFFC9CDD2, 0xFF3E4146, 0xFF8D9196, 0xFF35383C, 0xFFB7BBC0, 0xFF4E5257}, null));
+                    lightDial
+                            ? new int[]{0xFFCBD5E1, 0xFFF8FAFC, 0xFF94A3B8, 0xFFE2E8F0, 0xFFCBD5E1, 0xFFFFFFFF, 0xFFCBD5E1}
+                            : new int[]{0xFF4E5257, 0xFFC9CDD2, 0xFF3E4146, 0xFF8D9196, 0xFF35383C, 0xFFB7BBC0, 0xFF4E5257},
+                    null));
             c.drawCircle(GX, GY, R_BEZ, line);
             line.setShader(null);
             line.setStrokeWidth(2);
-            line.setColor(0xFF000000);
+            line.setColor(lightDial ? 0xFF94A3B8 : 0xFF000000);
             c.drawCircle(GX, GY, R_BEZ - 6, line);
-            line.setColor(alpha(0xFF000000, 160));
+            line.setColor(alpha(lightDial ? 0xFF64748B : 0xFF000000, lightDial ? 120 : 160));
             c.drawCircle(GX, GY, R_BEZ + 6, line);
             line.setStrokeWidth(sp ? 3 : 2);
-            line.setColor(alpha(acc, sp ? 200 : 90));
+            line.setColor(alpha(acc, sp ? 200 : (lightDial ? 150 : 90)));
             c.drawCircle(GX, GY, R_BEZ - 8, line);
 
             // the band's unlit segments
+            int ghostCol = lightDial ? 0x220F172A : GHOST;
             for (int i = 0; i < SEGS; i++) {
                 seg.setStrokeWidth(segW[i]);
-                seg.setColor(sp ? GHOST_SPORT : GHOST);
+                seg.setColor(sp && !lightDial ? GHOST_SPORT : ghostCol);
                 c.drawArc(segOval[i], ZERO + PITCH * i + GAPDEG / 2, PITCH - GAPDEG, false, seg);
-                seg.setColor(GHOST);
+                seg.setColor(ghostCol);
                 c.drawArc(segOval[i], ZERO - PITCH * (i + 1) + GAPDEG / 2, PITCH - GAPDEG, false, seg);
             }
 
             // graduations and figures, in the unit shown
+            int tickMajor = lightDial ? 0xFF475569 : 0xFF9BA0A8;
+            int tickMinor = lightDial ? 0xFF94A3B8 : 0xFF5A5F66;
+            int figMajor = lightDial ? 0xFF334155 : 0xFF9BA0A8;
+            int figRed = lightDial ? 0xFFDC2626 : 0xFFFF6A5E;
+            int regenCol = lightDial ? k.regenFigure : REGEN_COL;
             small.setTypeface(regular);
             small.setTextSize(19);
             small.setLetterSpacing(0);
@@ -952,10 +985,10 @@ final class LiveDash {
                 float a = ZERO + u / uMax * SWEEP;
                 boolean red = u >= uMax * 0.85f;
                 line.setStrokeWidth(major ? 2.5f : 1.5f);
-                line.setColor(red ? alpha(0xFFFF3B2F, 220) : major ? 0xFF9BA0A8 : 0xFF5A5F66);
+                line.setColor(red ? alpha(0xFFFF3B2F, 220) : major ? tickMajor : tickMinor);
                 c.drawLine(px(a, major ? 143 : 148), py(a, major ? 143 : 148), px(a, 156), py(a, 156), line);
                 if (major) {
-                    small.setColor(red ? 0xFFFF6A5E : 0xFF9BA0A8);
+                    small.setColor(red ? figRed : figMajor);
                     c.drawText(String.valueOf(u), px(a, R_FIG), py(a, R_FIG) + 7, small);
                 }
             }
@@ -963,10 +996,10 @@ final class LiveDash {
                 boolean major = u % 50 == 0;
                 float a = ZERO - Math.min(1f, u / rMax) * SWEEP;
                 line.setStrokeWidth(major ? 2.5f : 1.5f);
-                line.setColor(major ? alpha(REGEN_COL, 200) : alpha(REGEN_COL, 110));
+                line.setColor(major ? alpha(regenCol, 220) : alpha(regenCol, 120));
                 c.drawLine(px(a, major ? 143 : 148), py(a, major ? 143 : 148), px(a, 156), py(a, 156), line);
                 if (major) {
-                    small.setColor(alpha(REGEN_COL, 210));
+                    small.setColor(alpha(regenCol, 230));
                     c.drawText("−" + u, px(a, R_FIG), py(a, R_FIG) + 7, small);
                 }
             }
@@ -988,34 +1021,38 @@ final class LiveDash {
             if (mid - span / 2 < 142 || mid + span / 2 > 218) over.add("regen word outside the bracket");
             android.graphics.Path p = new android.graphics.Path();
             p.addArc(new RectF(GX - R_WORD, GY - R_WORD, GX + R_WORD, GY + R_WORD), mid - span / 2, span + 1);
-            small.setColor(alpha(REGEN_COL, 170));
+            small.setColor(alpha(regenCol, lightDial ? 210 : 170));
             c.drawTextOnPath(rword, p, 0, 0, small);
             small.setLetterSpacing(0);
             // zero
             line.setStrokeWidth(3);
-            line.setColor(0xFFFFFFFF);
+            line.setColor(lightDial ? 0xFF0F172A : 0xFFFFFFFF);
             c.drawLine(GX, GY - 140, GX, GY - 158, line);
 
-            // the hub: a darker disc in a thin polished ring, the BYD name, the unit
+            // the hub: white disc in Pulse Light, dark disc in a thin polished ring otherwise
             fill.setShader(new android.graphics.RadialGradient(GX, GY - 30, R_HUB * 1.3f,
-                    new int[]{0xFF22252A, 0xFF0A0B0D}, null, android.graphics.Shader.TileMode.CLAMP));
+                    lightDial ? new int[]{0xFFFFFFFF, 0xFFF1F5F9} : new int[]{0xFF22252A, 0xFF0A0B0D},
+                    null, android.graphics.Shader.TileMode.CLAMP));
             c.drawCircle(GX, GY, R_HUB, fill);
             fill.setShader(null);
             line.setStrokeWidth(3);
             line.setShader(new android.graphics.SweepGradient(GX, GY,
-                    new int[]{0xFF3A3D42, 0xFFAEB2B7, 0xFF3A3D42, 0xFF8D9196, 0xFF3A3D42}, null));
+                    lightDial
+                            ? new int[]{0xFFCBD5E1, 0xFFFFFFFF, 0xFF94A3B8, 0xFFE2E8F0, 0xFFCBD5E1}
+                            : new int[]{0xFF3A3D42, 0xFFAEB2B7, 0xFF3A3D42, 0xFF8D9196, 0xFF3A3D42},
+                    null));
             c.drawCircle(GX, GY, R_HUB, line);
             line.setShader(null);
             small.setTypeface(bold);
             small.setTextSize(17);
             small.setLetterSpacing(0.55f);
             small.setTextAlign(Paint.Align.CENTER);
-            small.setColor(0xFF8E939A);
+            small.setColor(lightDial ? 0xFF64748B : 0xFF8E939A);
             if (!preheat) c.drawText("BYD", GX + 4, GY - 50, small);   // the preheat sign takes its place
             small.setTypeface(regular);
             small.setTextSize(20);
             small.setLetterSpacing(0.1f);
-            small.setColor(0xFF8E939A);
+            small.setColor(lightDial ? 0xFF64748B : 0xFF8E939A);
             c.drawText(Live.powerUnit(d.ps, Words.t("live_ps_unit")), GX, GY + 60, small);
             small.setLetterSpacing(0);
 
@@ -1033,12 +1070,13 @@ final class LiveDash {
                     fill.setColor(alpha(acc, 40));
                     c.drawRoundRect(new RectF(b.left - 8, b.top - 6, b.right + 8, b.bottom + 6), 14, 14, fill);
                 }
-                fill.setColor(sp ? 0xFF1A0907 : 0xFF0E0F11);
+                int modeCol = lightDial ? (Live.family(mode) == 0 ? k.text : k.mode(mode)) : acc;
+                fill.setColor(lightDial ? (sp ? 0xFFFEE2E2 : 0xFFFFFFFF) : (sp ? 0xFF1A0907 : 0xFF0E0F11));
                 c.drawRoundRect(b, 9, 9, fill);
                 line.setStrokeWidth(sp ? 2.5f : 1.5f);
-                line.setColor(sp ? acc : alpha(acc, 150));
+                line.setColor(sp ? modeCol : alpha(modeCol, lightDial ? 180 : 150));
                 c.drawRoundRect(b, 9, 9, line);
-                small.setColor(acc);
+                small.setColor(modeCol);
                 c.drawText(name, GX, by + 9, small);
                 small.setTextSkewX(0);
                 small.setLetterSpacing(0);
@@ -1296,5 +1334,23 @@ final class LiveDash {
         private static String one(float v) {
             return String.format(java.util.Locale.US, "%.1f", v);
         }
+    }
+
+    /** Draws a crisp vector FM/DAB radio icon centered at (cx, cy) — shared by LiveDash and Launcher. */
+    static void drawRadioIcon(Canvas c, float cx, float cy, float size, int color) {
+        float s = size / 100f;
+        Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
+        st.setStyle(Paint.Style.STROKE);
+        st.setStrokeCap(Paint.Cap.ROUND);
+        st.setStrokeJoin(Paint.Join.ROUND);
+        st.setStrokeWidth(5.5f * s);
+        st.setColor(color);
+        RectF body = new RectF(cx - 34 * s, cy - 12 * s, cx + 34 * s, cy + 32 * s);
+        c.drawRoundRect(body, 8 * s, 8 * s, st);
+        c.drawLine(cx - 22 * s, cy - 12 * s, cx + 20 * s, cy - 34 * s, st);
+        c.drawCircle(cx - 12 * s, cy + 10 * s, 11 * s, st);
+        c.drawLine(cx + 8 * s, cy + 2 * s, cx + 24 * s, cy + 2 * s, st);
+        c.drawLine(cx + 8 * s, cy + 10 * s, cx + 24 * s, cy + 10 * s, st);
+        c.drawLine(cx + 8 * s, cy + 18 * s, cx + 24 * s, cy + 18 * s, st);
     }
 }

@@ -533,23 +533,33 @@ final class Live {
     }
 
     /** Android's list of enabled accessibility services (colon-separated, null when empty) with
-     *  ours put in or taken out. Everybody else's stay, in the order they were. ours = the full
-     *  name to write; it may stand in the list in either spelling (pkg/.Name, pkg/pkg.Name). */
+     *  ours put in or taken out. Everybody else's stay, in the order they were. cls may be a bare
+     *  class name ("NagAccess") or a fully qualified class name ("au.jaso.naglab.NagAccess", used
+     *  when the manifest package is renamed). Also strips any stale pkg/pkg.ShortName entry. */
     static String accessList(String list, String pkg, String cls, boolean in) {
         StringBuilder out = new StringBuilder();
-        String full = pkg + "/" + pkg + "." + cls, brief = pkg + "/." + cls;
+        String shortCls = cls.contains(".") ? cls.substring(cls.lastIndexOf('.') + 1) : cls;
+        String fqCls = cls.contains(".") ? cls : (pkg + "." + cls);
+        String full = pkg + "/" + fqCls;
+        String stale = pkg + "/" + pkg + "." + shortCls;
+        String brief = pkg + "/." + shortCls;
         for (String s : (list == null || list.equals("null") ? "" : list).split(":")) {
-            if (s.isEmpty() || s.equals(full) || s.equals(brief)) continue;
+            if (s.isEmpty() || s.equals(full) || s.equals(stale) || s.equals(brief)) continue;
             out.append(out.length() == 0 ? "" : ":").append(s);
         }
         if (in) out.append(out.length() == 0 ? "" : ":").append(full);
         return out.toString();
     }
 
-    /** Is ours in that list, in either spelling? */
+    /** Is ours in that list under its real component name (or brief spelling when same package)? */
     static boolean accessListed(String list, String pkg, String cls) {
+        String shortCls = cls.contains(".") ? cls.substring(cls.lastIndexOf('.') + 1) : cls;
+        String fqCls = cls.contains(".") ? cls : (pkg + "." + cls);
+        String full = pkg + "/" + fqCls;
+        boolean samePkg = fqCls.equals(pkg + "." + shortCls);
+        String brief = pkg + "/." + shortCls;
         for (String s : (list == null ? "" : list).split(":")) {
-            if (s.equals(pkg + "/" + pkg + "." + cls) || s.equals(pkg + "/." + cls)) return true;
+            if (s.equals(full) || (samePkg && s.equals(brief))) return true;
         }
         return false;
     }
@@ -606,20 +616,46 @@ final class Live {
         return (uiMode & 0x30) == 0x10;
     }
 
+    static final String KEY_DASH_THEME = "live_dash_theme";
+    static final int THEME_ORIGINAL = 0, THEME_PULSE_DARK = 1, THEME_PULSE_LIGHT = 2, THEME_PULSE_LIGHT_DARK_DIAL = 3;
+    static final int[] DASH_THEMES = {THEME_ORIGINAL, THEME_PULSE_DARK, THEME_PULSE_LIGHT, THEME_PULSE_LIGHT_DARK_DIAL};
+
     static DashLook dashLook(boolean day) {
         return day ? DashLook.DAY : DashLook.NIGHT;
+    }
+
+    static DashLook dashLook(boolean day, int theme) {
+        if (theme == THEME_PULSE_DARK) return DashLook.PULSE_DARK;
+        if (theme == THEME_PULSE_LIGHT) return DashLook.PULSE_LIGHT;
+        if (theme == THEME_PULSE_LIGHT_DARK_DIAL) return DashLook.PULSE_LIGHT_DARK_DIAL;
+        return day ? DashLook.DAY : DashLook.NIGHT;
+    }
+
+    static String dashThemeLabel(int theme) {
+        if (theme == THEME_PULSE_DARK) return "Pulse Dark";
+        if (theme == THEME_PULSE_LIGHT) return "Pulse Light";
+        if (theme == THEME_PULSE_LIGHT_DARK_DIAL) return "Pulse Light (Dark Dial)";
+        return "Original";
     }
 
     /** The colours of the picture on the dash, one set for night and one for day. */
     static final class DashLook {
         /** The picture as it has always been, on black, for the dash's dark theme. */
-        static final DashLook NIGHT = new DashLook(false);
+        static final DashLook NIGHT = new DashLook(false, false, false);
         /** For the dash's light theme: on the grey BYD's own dash map has by day (0xDFE1E3, read
          *  off the owner's car on 17 Dec 2026), with each colour darkened until it reads on it.
          *  The figure after a day colour is its contrast against that grey. */
-        static final DashLook DAY = new DashLook(true);
+        static final DashLook DAY = new DashLook(true, false, false);
+        /** BYD Pulse Cyber-Obsidian Dark theme (matches BrandConfig Dark palette). */
+        static final DashLook PULSE_DARK = new DashLook(false, true, true);
+        /** BYD Pulse Clean Daylight Light theme with white dial face. */
+        static final DashLook PULSE_LIGHT = new DashLook(true, true, false);
+        /** BYD Pulse Clean Daylight Light theme with classic dark dial face. */
+        static final DashLook PULSE_LIGHT_DARK_DIAL = new DashLook(true, true, true);
 
         final boolean day;
+        final boolean pulse;
+        final boolean darkDial;
         /** What the whole picture sits on. */
         final int bg;
         /** Figures; labels and units; ticks and outlines (never text). */
@@ -635,29 +671,68 @@ final class Live {
         /** The bar across the tip of the fill, and how strong the glow around it is (0-255). */
         final int marker, glow;
 
-        private DashLook(boolean day) {
+        private DashLook(boolean day, boolean pulse, boolean darkDial) {
             this.day = day;
-            bg = day ? 0xFFDFE1E3 : 0xFF000000;
-            text = day ? 0xFF16181C : 0xFFF4F5F7;          // 13.6:1
-            sub = day ? 0xFF555B63 : 0xFF9BA0A8;           // 5.2:1
-            dim = day ? 0xFF7A8088 : 0xFF6B7078;           // 3.0:1
-            track = day ? 0xFFB4B9BF : 0xFF2C2E33;
-            inner = day ? 0xFFCDD1D5 : 0xFF17181B;
-            red = day ? 0xFFCF2217 : 0xFFFF3B30;           // 4.1:1
-            redZone = day ? 0x99CF2217 : 0x66FF3B30;
-            redFigure = 0xFFB0443C;                        // 4.3:1 by day, 3.7:1 on black
-            accent = day ? 0xFFC9520A : 0xFFE2620E;        // 3.4:1
-            accentText = day ? 0xFFA03E06 : 0xFFF2894A;    // 5.0:1
-            regenTick = day ? 0xFFA8754F : 0xFF6B4A33;     // 3.0:1
-            regenFigure = day ? 0xFF8F5326 : 0xFFB0764E;   // 4.7:1
-            regenHigh = day ? 0xB3C9520A : 0x80E2620E;
-            marker = day ? 0xFF16181C : 0xFFFFFFFF;
-            glow = day ? 56 : 110;
+            this.pulse = pulse;
+            this.darkDial = darkDial;
+            if (pulse && !day) {
+                bg = 0xFF050812;
+                text = 0xFFF1F5F9;
+                sub = 0xFF94A3B8;
+                dim = 0xFF475569;
+                track = 0xFF1E293B;
+                inner = 0xFF0F172A;
+                red = 0xFFEF4444;
+                redZone = 0x66EF4444;
+                redFigure = 0xFFF87171;
+                accent = 0xFF00F0FF;
+                accentText = 0xFF38BDF8;
+                regenTick = 0xFF059669;
+                regenFigure = 0xFF34D399;
+                regenHigh = 0x8010B981;
+                marker = 0xFF00F0FF;
+                glow = 120;
+            } else if (pulse) {
+                bg = 0xFFEEF2F7;
+                text = 0xFF0F172A;
+                sub = 0xFF475569;
+                dim = 0xFF94A3B8;
+                track = 0xFFCBD5E1;
+                inner = 0xFFFFFFFF;
+                red = 0xFFDC2626;
+                redZone = 0x80DC2626;
+                redFigure = 0xFFB91C1C;
+                accent = 0xFF0284C7;
+                accentText = 0xFF0369A1;
+                regenTick = 0xFF059669;
+                regenFigure = 0xFF047857;
+                regenHigh = 0x99059669;
+                marker = 0xFF0F172A;
+                glow = 60;
+            } else {
+                bg = day ? 0xFFDFE1E3 : 0xFF000000;
+                text = day ? 0xFF16181C : 0xFFF4F5F7;          // 13.6:1
+                sub = day ? 0xFF555B63 : 0xFF9BA0A8;           // 5.2:1
+                dim = day ? 0xFF7A8088 : 0xFF6B7078;           // 3.0:1
+                track = day ? 0xFFB4B9BF : 0xFF2C2E33;
+                inner = day ? 0xFFCDD1D5 : 0xFF17181B;
+                red = day ? 0xFFCF2217 : 0xFFFF3B30;           // 4.1:1
+                redZone = day ? 0x99CF2217 : 0x66FF3B30;
+                redFigure = 0xFFB0443C;                        // 4.3:1 by day, 3.7:1 on black
+                accent = day ? 0xFFC9520A : 0xFFE2620E;        // 3.4:1
+                accentText = day ? 0xFFA03E06 : 0xFFF2894A;    // 5.0:1
+                regenTick = day ? 0xFFA8754F : 0xFF6B4A33;     // 3.0:1
+                regenFigure = day ? 0xFF8F5326 : 0xFFB0764E;   // 4.7:1
+                regenHigh = day ? 0xB3C9520A : 0x80E2620E;
+                marker = day ? 0xFF16181C : 0xFFFFFFFF;
+                glow = day ? 56 : 110;
+            }
         }
 
         /** Colour of each drive mode. Night: Normal white, Eco a cool green, Sport red, Snow ice
          *  blue (modeColor). Day: Normal is the ink, the other three darkened for the grey. */
         int mode(int mode) {
+            if (pulse && family(mode) == 0) return accent;
             if (!day) return modeColor(mode);
             switch (family(mode)) {
                 case 1: return 0xFF0B7552;   // 4.3:1

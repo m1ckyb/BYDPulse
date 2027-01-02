@@ -2610,6 +2610,15 @@ public class LauncherActivity extends Activity {
             mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
             mediaArt.setPadding(0, 0, 0, 0);
             mediaArt.setImageBitmap(info.art);
+        } else if (MediaWidgetHelper.isRadioTrack(info)) {
+            int sz = dp(88);
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
+            LiveDash.drawRadioIcon(cv, sz / 2f, sz / 2f, sz * 0.68f, BrandConfig.ACCENT);
+            mediaArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            mediaArt.setPadding(0, 0, 0, 0);
+            mediaArt.setImageBitmap(bmp);
+            mediaArt.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
         } else if (info.packageName != null && !info.packageName.isEmpty()) {
             try {
                 android.graphics.drawable.Drawable icon = getPackageManager().getApplicationIcon(info.packageName);

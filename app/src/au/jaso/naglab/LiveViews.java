@@ -272,12 +272,12 @@ final class LiveViews {
             }
             if (doorMask != 0) {
                 boolean lhdDoors = LiveActivity.sideLeft(c);
-                // BYD's getDoorStateLeftFront/LeftRear report the driver side even on RHD cars,
-                // so mirror to the car's physical left/right side using LiveActivity.sideLeft(c).
+                // BYD's getDoorStateLeftFront/RightFront report driver/passenger side (swapped on RHD),
+                // while getDoorStateLeftRear/RightRear report the car's physical left/right side.
                 boolean frontLeftOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_FL : PulseFeatures.DOOR_FR)) != 0;
                 boolean frontRightOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_FR : PulseFeatures.DOOR_FL)) != 0;
-                boolean rearLeftOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_RL : PulseFeatures.DOOR_RR)) != 0;
-                boolean rearRightOpen = (doorMask & (lhdDoors ? PulseFeatures.DOOR_RR : PulseFeatures.DOOR_RL)) != 0;
+                boolean rearLeftOpen = (doorMask & PulseFeatures.DOOR_RL) != 0;
+                boolean rearRightOpen = (doorMask & PulseFeatures.DOOR_RR) != 0;
                 if (betaUi && betaCarBmp != null) {
                     // Holographic wireframe door / hood / tailgate panels matching car_topdown_wireframe.png
                     float swing = cw * 0.30f;

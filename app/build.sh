@@ -28,6 +28,10 @@ if [ -x ../driver-shortcut/build.sh ]; then
   (cd ../driver-shortcut && ./build.sh)
   cp ../driver-shortcut/build/bydpulse-driver.apk build/assets/bydpulse-driver.apk
 fi
+if [ -x ../dock-shortcut/build.sh ]; then
+  (cd ../dock-shortcut && ./build.sh)
+  cp ../dock-shortcut/build/bydpulse-dock.apk build/assets/bydpulse-dock.apk
+fi
 
 # Resources (launcher icon + drawables). Link first: it generates R.java for javac.
 # --rename-manifest-package keeps Java package au.jaso.naglab for clean upstream merges

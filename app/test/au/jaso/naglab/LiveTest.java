@@ -161,6 +161,15 @@ public final class LiveTest {
         check(Live.accessListed("a/.B:" + full, "au.x", "NagAccess") && Live.accessListed("au.x/.NagAccess", "au.x", "NagAccess")
                 && !Live.accessListed(null, "au.x", "NagAccess") && !Live.accessListed("a/.B:au.x/.NagAccess2", "au.x", "NagAccess"),
                 "accessibility list: ours found in either spelling, not in somebody else's name");
+        String pulseFull = "au.m1ckyb.bydpulse/au.jaso.naglab.NagAccess";
+        String pulseStale = "au.m1ckyb.bydpulse/au.m1ckyb.bydpulse.NagAccess";
+        check(Live.accessList("a/.B:" + pulseStale, "au.m1ckyb.bydpulse", "au.jaso.naglab.NagAccess", true)
+                        .equals("a/.B:" + pulseFull)
+                && Live.accessList("a/.B:" + pulseFull, "au.m1ckyb.bydpulse", "au.jaso.naglab.NagAccess", false)
+                        .equals("a/.B")
+                && Live.accessListed("a/.B:" + pulseFull, "au.m1ckyb.bydpulse", "au.jaso.naglab.NagAccess")
+                && !Live.accessListed("a/.B:" + pulseStale, "au.m1ckyb.bydpulse", "au.jaso.naglab.NagAccess"),
+                "accessibility list: renamed manifest package uses real fqcn and strips stale entry");
         // The app is a fresh process at every start (BYD stops it at power-off), so its picture can
         // be on the dash display before BYD's own map is: put up afresh a few seconds in, and a
         // presentation window, which a later map covers, once more after that.

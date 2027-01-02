@@ -931,27 +931,61 @@ final class MediaWidgetHelper {
         if (aaSrc != null && aaSrc.info.playing) ordered.add(aaSrc);
         // 4. Paused native apps that have real track metadata
         ordered.addAll(pausedWithMeta);
-        // 5. Connected/paused CarPlay or connected/paused Android Auto
+        // 5. Connected/paused BYD Radio (with a real station/title) ranks above idle Android Auto
+        if (radioSrc != null && !radioSrc.info.playing && radioSrc.info.title != null && !radioSrc.info.title.isEmpty()) {
+            ordered.add(radioSrc);
+        }
+        // 6. Connected/paused CarPlay or connected/paused Android Auto
         if (cpSrc != null && !cpSrc.info.playing) ordered.add(cpSrc);
         if (aaSrc != null && !aaSrc.info.playing && aaSrc.info.hasSession) ordered.add(aaSrc);
-        // 6. Idle BYD Radio / BYD Media (ranks above disconnected AA so BYD Media stays selected)
-        if (radioSrc != null && !radioSrc.info.playing) ordered.add(radioSrc);
-        // 7. Any remaining idle native sessions
+        // 7. Any remaining idle BYD Radio / BYD Media (no title yet)
+        if (radioSrc != null && !radioSrc.info.playing && (radioSrc.info.title == null || radioSrc.info.title.isEmpty())) {
+            ordered.add(radioSrc);
+        }
+        // 8. Any remaining idle native sessions
         ordered.addAll(pausedOther);
-        // 8. Disconnected Android Auto placeholder last so it never overrides active/paused media
+        // 9. Disconnected Android Auto placeholder last so it never overrides active/paused media
         if (aaSrc != null && !aaSrc.info.playing && !aaSrc.info.hasSession) ordered.add(aaSrc);
         return ordered;
     }
 
+    static boolean isActiveSourceRadio() {
+        String id = activeSourceId;
+        if (id == null) return false;
+        if (SOURCE_BYD_RADIO.equals(id) || BYD_MEDIA_PKG.equals(id)) return true;
+        String low = id.toLowerCase(java.util.Locale.ROOT);
+        return low.contains("radio") || low.contains("tuner");
+    }
+
+    static boolean isRadioTrack(TrackInfo t) {
+        if (isActiveSourceRadio()) return true;
+        if (t == null) return false;
+        String pkg = t.packageName == null ? "" : t.packageName.toLowerCase(java.util.Locale.ROOT);
+        String app = t.appName == null ? "" : t.appName.toLowerCase(java.util.Locale.ROOT);
+        return pkg.equals(BYD_MEDIA_PKG) || pkg.contains("radio") || pkg.contains("tuner")
+                || app.contains("radio") || app.contains("dab") || app.contains("byd media");
+    }
+
     private static Source pickSource(List<Source> sources) {
         if (sources.isEmpty()) return null;
-        // If user explicitly cycled to a source recently (within 60s), honour it unless another source started playing
+        // Honour the user's selected source while it still exists, unless a DIFFERENT source is actively playing
         String pin = pinnedSourceId;
-        if (pin != null && SystemClock.elapsedRealtime() < pinnedUntilMs) {
+        if (pin != null) {
+            Source pinned = null;
             for (Source s : sources) {
-                if (pin.equals(s.id)) return s;
+                if (pin.equals(s.id)) {
+                    pinned = s;
+                    break;
+                }
             }
-        } else {
+            if (pinned != null) {
+                // Only unpin if another source actually started playing
+                if (!pinned.info.playing && sources.get(0).info.playing && !pin.equals(sources.get(0).id)) {
+                    pinnedSourceId = null;
+                    return sources.get(0);
+                }
+                return pinned;
+            }
             pinnedSourceId = null;
         }
         return sources.get(0);
@@ -1482,6 +1516,37 @@ final class MediaWidgetHelper {
         return "";
     }
 
+    /** True when a bitmap is empty/transparent or a flat solid placeholder (e.g. BYD Radio's blank black card). */
+    static boolean isBlankOrSolidArt(Bitmap b) {
+        if (b == null || b.isRecycled()) return true;
+        int w = b.getWidth(), h = b.getHeight();
+        if (w <= 0 || h <= 0) return true;
+        int steps = 8;
+        int total = 0, transparent = 0, refR = -1, refG = -1, refB = -1, sameAsRef = 0;
+        for (int yi = 0; yi < steps; yi++) {
+            int y = (h - 1) * yi / (steps - 1);
+            for (int xi = 0; xi < steps; xi++) {
+                int x = (w - 1) * xi / (steps - 1);
+                int p = b.getPixel(x, y);
+                int a = (p >>> 24) & 0xFF;
+                total++;
+                if (a < 24) {
+                    transparent++;
+                    continue;
+                }
+                int r = (p >>> 16) & 0xFF, g = (p >>> 8) & 0xFF, bl = p & 0xFF;
+                if (refR < 0) {
+                    refR = r; refG = g; refB = bl;
+                    sameAsRef++;
+                } else if (Math.abs(r - refR) <= 12 && Math.abs(g - refG) <= 12 && Math.abs(bl - refB) <= 12) {
+                    sameAsRef++;
+                }
+            }
+        }
+        int opaque = total - transparent;
+        return opaque <= 2 || sameAsRef * 100 >= opaque * 95;
+    }
+
     /** Receives live FM/AM/DAB station or Local Music updates from BydRadioWidgetBridge. */
     static void onBydWidgetUpdate(String title, String artist, Bitmap art) {
         if (title == null) title = "";
@@ -1491,13 +1556,18 @@ final class MediaWidgetHelper {
         if (!title.isEmpty()) bydTitle = title;
         if (!artist.isEmpty()) bydArtist = artist;
         else if (bydArtist.isEmpty()) bydArtist = "BYD Radio / Media";
-        if (art != null) bydArt = art;
         String up = (title + " " + artist).toUpperCase(java.util.Locale.US);
-        if (up.contains("FM") || up.contains("AM") || up.contains("DAB")
-                || up.contains("MHZ") || up.contains("KHZ") || up.contains("RADIO")) {
+        boolean isRadio = up.contains("FM") || up.contains("AM") || up.contains("DAB")
+                || up.contains("MHZ") || up.contains("KHZ") || up.contains("RADIO");
+        if (isRadio) {
             bydSourceLabel = "BYD Radio";
         } else {
             bydSourceLabel = "BYD Media";
+        }
+        if (art != null && !isBlankOrSolidArt(art)) {
+            bydArt = art;
+        } else if (isRadio) {
+            bydArt = null;
         }
         if (PetModeActivity.active && !title.isEmpty()
                 && !"No songs".equalsIgnoreCase(title)

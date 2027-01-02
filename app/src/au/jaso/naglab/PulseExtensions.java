@@ -556,6 +556,20 @@ final class PulseExtensions {
                     () -> DriverShortcutInstaller.install(a, () -> onRender()), true);
             prefCard.addView(wizRow, wizLp);
 
+            LinearLayout pinRow = new LinearLayout(a);
+            pinRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams pinLp = new LinearLayout.LayoutParams(-1, -2);
+            pinLp.topMargin = a.dp(8);
+            TextView pinHint = a.text("Permanent stock dock icon (stays pinned across updates)", 14, MainActivity.SUB, false);
+            LinearLayout.LayoutParams pinHintLp = new LinearLayout.LayoutParams(0, -2, 1f);
+            pinHintLp.gravity = Gravity.CENTER_VERTICAL;
+            pinRow.addView(pinHint, pinHintLp);
+            addActionBtn(pinRow,
+                    DockShortcutInstaller.isInstalled(a) ? "Pulse Pin ✓" : "Install Pulse Pin",
+                    BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT,
+                    () -> DockShortcutInstaller.install(a, () -> onRender()), true);
+            prefCard.addView(pinRow, pinLp);
+
             // ---- Card 5b: Steering-Wheel Key Mapping (DiLink 5 — Multi-Button) ----
             LinearLayout keyCard = a.card();
             keyCard.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
