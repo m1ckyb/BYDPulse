@@ -170,9 +170,17 @@ final class HelperSetup {
                 saveError(ctx, err);
                 throw new Exception(err);
             }
+            String wantSha = sha256Hex(bytes);
+            String gotSha = adb.shell("sha256sum " + NEW + " 2>/dev/null | cut -c1-64").trim();
+            if (!gotSha.isEmpty() && !gotSha.equals(wantSha)) {
+                adb.shell("rm -f " + NEW);
+                String err = "upload: sha256 mismatch (" + gotSha + " vs " + wantSha + ")";
+                saveError(ctx, err);
+                throw new Exception(err);
+            }
             saveError(ctx, null);
 
-            String out = adb.shell(HelperScript.ensure(dir, interactive)).trim();
+            String out = adb.shell(HelperScript.ensure(dir, interactive, wantSha)).trim();
             Log.w(TAG, "helper setup: " + out);
             lastWhy = out.contains("NAGLAB_ALREADY_RUNNING") || out.contains("NAGLAB_STARTED") ? null
                     : "the shell answered: " + (out.length() > 200 ? out.substring(out.length() - 200) : out);
@@ -272,6 +280,13 @@ final class HelperSetup {
         try (FileOutputStream o = new FileOutputStream(f)) {
             o.write(b);
         }
+    }
+
+    private static String sha256Hex(byte[] data) throws Exception {
+        byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+        StringBuilder sb = new StringBuilder(d.length * 2);
+        for (byte b : d) sb.append(String.format(java.util.Locale.US, "%02x", b & 0xff));
+        return sb.toString();
     }
 
     private static String readAsset(Context ctx, String name) throws Exception {

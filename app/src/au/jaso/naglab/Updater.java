@@ -275,8 +275,8 @@ final class Updater {
                 // to open a path there. The usual folder keeps the way proven on the Sealion.
                 // Shared storage can be written by any app, so the file is checked against what
                 // was downloaded and checked above, right before it goes in.
-                String install = usual ? "pm install -r " + apkPath
-                        : HelperScript.installChecked(apkPath, apk.length, sha256(apk));
+                // Verify SHA-256 right before install on every path (#21) to close the staging TOCTOU window.
+                String install = HelperScript.installChecked(apkPath, apk.length, sha256(apk));
                 adb.shell(HelperScript.detachedInstall(install, logPath, apkPath, pkg));
                 // A good install kills this app part way, so this thread simply stops. Still
                 // here means it never began, it is slow, or it was refused: the log says which

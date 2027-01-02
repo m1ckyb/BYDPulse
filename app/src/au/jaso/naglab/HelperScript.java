@@ -196,8 +196,19 @@ final class HelperScript {
      * /proc/<pid>/cmdline names the watchdog (skipped where /proc is absent: the Mac tests).
      */
     static String ensure(String dir, boolean force) {
+        return ensure(dir, force, null);
+    }
+
+    /** Same as ensure(dir, force), plus verifying SHA-256 of $N right before moving & starting (#19/#23). */
+    static String ensure(String dir, boolean force, String expectedSha) {
         String w = BrandConfig.WATCHDOG_PREFIX;
+        String shaCheck = (expectedSha != null && expectedSha.matches("[0-9a-f]{64}"))
+                ? "H=$(sha256sum \"$N\" 2>/dev/null | cut -c1-64); "
+                        + "if [ -n \"$H\" ] && [ \"$H\" != " + expectedSha + " ]; then "
+                        + "rm -f \"$N\"; echo NAGLAB_SHA_MISMATCH; exit 1; fi; "
+                : "";
         return "D=" + quote(dir) + "; S=\"$D/" + w + ".sh\"; N=\"$S.new\"; "
+                + shaCheck
                 + "alive() { [ -n \"$1\" ] && kill -0 \"$1\" 2>/dev/null && "
                 + "{ [ ! -d /proc ] || grep -q " + w + " \"/proc/$1/cmdline\" 2>/dev/null; }; }; "
                 + (force ? "" : "if [ -f \"$D/" + w + ".disabled\" ]; then "
