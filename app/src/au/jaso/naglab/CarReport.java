@@ -215,6 +215,9 @@ final class CarReport {
                     adas.readSetting("getSeatHeatingStateLeftRear"), adas.readSetting("getSeatHeatingStateRightRear")));
             top.append(String.format(Locale.US, "  %-40s %s%n", "driver seat horizontal readings",
                     adas.seatHorizontalReport()));
+            top.append(String.format(Locale.US, "  %-40s %s%n", "tow mode (RackMode #49)",
+                    NagService.rackLine(c) + "; reads sensors " + ans(adas.parkingSensors())
+                            + ", alert " + ans(adas.rcta()) + ", brake " + ans(adas.rctb())));
             int shadePct = adas.sunshadePercent();
             top.append(String.format(Locale.US, "  %-40s %s (state %s)%n", "sunshade open percent",
                     shadePct < 0 ? "no reading" : shadePct + "%", adas.sunshadeStateRaw()));

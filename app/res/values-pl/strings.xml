@@ -1820,4 +1820,20 @@
     <string name="pulse_guest_pill">"Gość"</string>
     <string name="pulse_guest_active">"Tryb gościa aktywny (bez zapisu)"</string>
     <string name="pulse_guest_exit">"Wyjdź z trybu gościa"</string>
+    <string name="rack_title">"Tryb holowania"</string>
+    <string name="rack_home">"Przycisk na ekranie głównym"</string>
+    <string name="rack_on_drive">"Wł., ta jazda"</string>
+    <string name="rack_card_sub">"Bagażnik, przyczepa"</string>
+    <string name="rack_note">"Gdy coś z tyłu uruchamia czujniki."</string>
+    <string name="rack_switch">"Włączony teraz"</string>
+    <string name="rack_quiet">"Ciche czujniki parkowania na wstecznym"</string>
+    <string name="rack_quiet_sub">"Wył. na R, wł. po zjechaniu z R"</string>
+    <string name="rack_rct">"Ostrzeganie i hamowanie ruchu poprzecznego z tyłu wył."</string>
+    <string name="rack_rct_sub">"Wł. po wyłączeniu trybu"</string>
+    <string name="rack_switch_off">"Wyłącz"</string>
+    <string name="rack_warn_rct">"ostrzeganie i hamowanie ruchu poprzecznego z tyłu wył."</string>
+    <string name="rack_warn_quiet">"ciche czujniki parkowania na wstecznym"</string>
+    <string name="rack_warn_on">"Tryb holowania włączony"</string>
+    <string name="rack_once_sub">"Wył.: zostaje włączony, z ostrzeżeniem przy każdym starcie"</string>
+    <string name="rack_once">"Wyłącz przy następnym starcie"</string>
 </resources>

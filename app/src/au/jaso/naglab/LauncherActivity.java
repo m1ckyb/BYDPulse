@@ -1491,37 +1491,48 @@ public class LauncherActivity extends Activity {
     }
 
     private void onTowTap() {
-        if (!isParkControlReady()) {
-            toast("Towing Mode only changes in Park");
+        boolean currentlyOn = NagService.rackOn(this);
+        if (currentlyOn) {
+            NagService.setRack(this, false);
+            render();
             return;
         }
-        boolean currentlyOn = NagService.isTowModeOn(this);
-        if (currentlyOn) {
-            boolean hadRadar = NagService.isTowRadarMuteOn(this);
-            NagService.pulseSetTowMode(this, false, hadRadar);
-            render();
+        if (!isParkControlReady()) {
+            toast(Words.t("pulse_ui_modes_park_only"));
             return;
         }
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(22), dp(12), dp(22), dp(6));
-        TextView info = txt("Switches off Rear Cross-Traffic Alert & Brake (RCTA / RCTB) while towing so the car doesn't false-brake in Reverse. Resets automatically when the car turns off.",
-                15, BrandConfig.TEXT, false);
+        TextView info = txt(Words.t("rack_note"), 14, BrandConfig.TEXT, false);
         info.setPadding(0, 0, 0, dp(12));
         box.addView(info);
-        final android.widget.CheckBox radarChk = new android.widget.CheckBox(this);
-        radarChk.setText(Words.t("pulse_ln_tow_radar"));
-        radarChk.setTextColor(BrandConfig.SUB);
-        radarChk.setChecked(false);
-        box.addView(radarChk);
+        final android.widget.CheckBox quietChk = new android.widget.CheckBox(this);
+        quietChk.setText(Words.t("rack_quiet"));
+        quietChk.setTextColor(BrandConfig.SUB);
+        quietChk.setChecked(NagService.rackPart(this, RackMode.KEY_QUIET));
+        box.addView(quietChk);
+        final android.widget.CheckBox rctChk = new android.widget.CheckBox(this);
+        rctChk.setText(Words.t("rack_rct"));
+        rctChk.setTextColor(BrandConfig.SUB);
+        rctChk.setChecked(NagService.rackPart(this, RackMode.KEY_RCT));
+        box.addView(rctChk);
+        final android.widget.CheckBox onceChk = new android.widget.CheckBox(this);
+        onceChk.setText(Words.t("rack_once"));
+        onceChk.setTextColor(BrandConfig.SUB);
+        onceChk.setChecked(NagService.rackPart(this, RackMode.KEY_ONCE));
+        box.addView(onceChk);
         new android.app.AlertDialog.Builder(this)
-                .setTitle(Words.t("pulse_ln_tow_title"))
+                .setTitle(Words.t("rack_title"))
                 .setView(box)
                 .setPositiveButton(Words.t("pulse_ln_turn_on"), (d, w) -> {
-                    NagService.pulseSetTowMode(this, true, radarChk.isChecked());
+                    NagService.setRackPart(this, RackMode.KEY_QUIET, quietChk.isChecked());
+                    NagService.setRackPart(this, RackMode.KEY_RCT, rctChk.isChecked());
+                    NagService.setRackPart(this, RackMode.KEY_ONCE, onceChk.isChecked());
+                    NagService.setRack(this, true);
                     render();
                 })
-                .setNegativeButton(Words.t("pulse_fav_cancel"), null)
+                .setNegativeButton(Words.t("pulse_common_cancel"), null)
                 .show();
     }
 

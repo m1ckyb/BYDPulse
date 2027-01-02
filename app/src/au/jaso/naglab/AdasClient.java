@@ -968,6 +968,33 @@ final class AdasClient {
         return r;
     }
 
+    /** Upstream RackMode (#49) aliases matching byd-nag-killer v0.10.29-exp3 verbatim. */
+    int rcta() {
+        return rearCrossTrafficAlert();
+    }
+
+    int setRcta(int v) {
+        return setRearCrossTrafficAlert(v);
+    }
+
+    int rctb() {
+        return rearCrossTrafficBrake();
+    }
+
+    int setRctb(int v) {
+        return setRearCrossTrafficBrake(v);
+    }
+
+    /** The parking sensors (ICarSensorService, the pull-down's Reversing radar tile): 1 on, 0 off. */
+    int parkingSensors() {
+        return readSensor("getNewReverseRadarSwitchState");
+    }
+
+    /** One press of the tile: it flips the sensors, whatever they are (BYD's tile always sends 1). */
+    int pressParkingSensors() {
+        return setReverseRadarSwitch(RackMode.RADAR_PRESS);
+    }
+
     /** Adaptive Lights / Auto High Beam (ICarAssistAdapterService: AiDistanceLight).
      *  Verified from BydCarSettings ActiveSafeViewModel.setIntelligentStatus:
      *  1..3 = ON (1 standby, 2/3 active), 0 = OFF, 4/5 = fault/unavailable.

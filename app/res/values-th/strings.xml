@@ -1298,4 +1298,20 @@
     <string name="pulse_guest_pill">"ผู้เยี่ยมชม"</string>
     <string name="pulse_guest_active">"โหมดผู้เยี่ยมชมเปิดอยู่ (ไม่บันทึก)"</string>
     <string name="pulse_guest_exit">"ออกจากโหมดผู้เยี่ยมชม"</string>
+    <string name="rack_title">"โหมดลากจูง"</string>
+    <string name="rack_home">"ปุ่มบนหน้าหลัก"</string>
+    <string name="rack_on_drive">"เปิด ครั้งนี้"</string>
+    <string name="rack_card_sub">"แร็คจักรยาน รถพ่วง"</string>
+    <string name="rack_note">"เมื่อของท้ายรถทำให้เซ็นเซอร์ดัง"</string>
+    <string name="rack_switch">"เปิดตอนนี้"</string>
+    <string name="rack_quiet">"ปิดเสียงเซ็นเซอร์จอดรถตอนถอย"</string>
+    <string name="rack_quiet_sub">"ปิดในเกียร์ R เปิดอีกครั้งเมื่อออกจาก R"</string>
+    <string name="rack_rct">"ปิดการเตือนและเบรกรถตัดผ่านด้านหลัง"</string>
+    <string name="rack_rct_sub">"เปิดอีกครั้งเมื่อปิดโหมด"</string>
+    <string name="rack_switch_off">"ปิด"</string>
+    <string name="rack_warn_rct">"ปิดการเตือนและเบรกรถตัดผ่านด้านหลัง"</string>
+    <string name="rack_warn_quiet">"ปิดเสียงเซ็นเซอร์จอดรถตอนถอย"</string>
+    <string name="rack_warn_on">"โหมดลากจูงเปิดอยู่"</string>
+    <string name="rack_once_sub">"ปิด: เปิดค้างไว้ พร้อมคำเตือนทุกครั้งที่สตาร์ท"</string>
+    <string name="rack_once">"ปิดเมื่อสตาร์ทครั้งถัดไป"</string>
 </resources>
