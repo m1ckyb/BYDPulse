@@ -1,0 +1,33 @@
+# Attaches the Windows & macOS auto-installer zips to every published release, so the
+# install page's direct download buttons (releases/latest/download/...) always work.
+name: Installer zips
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the zips to (e.g. v2027.1.1)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  zips:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/win out/mac
+          cp install/install-windows.bat install/install-windows.ps1 install/uninstall-windows.bat install/uninstall-windows.ps1 out/win/
+          cp install/install-mac.command install/uninstall-mac.command out/mac/
+          chmod 755 out/mac/*.command
+          (cd out/win && zip -q -X ../bydpulse-installer-windows.zip *)
+          (cd out/mac && zip -q -X ../bydpulse-installer-mac.zip *)
+          unzip -l out/bydpulse-installer-windows.zip
+          unzip -l out/bydpulse-installer-mac.zip
+          gh release upload "$TAG" out/bydpulse-installer-windows.zip out/bydpulse-installer-mac.zip --clobber --repo "$GITHUB_REPOSITORY"
