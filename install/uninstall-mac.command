@@ -10,6 +10,7 @@
 set -u
 PULSE_PKG="au.m1ckyb.bydpulse"
 DOCK_PKG="au.m1ckyb.bydpulse.driver"
+PIN_PKG="au.m1ckyb.bydpulse.dock"
 NAG_PKG="au.jaso.naglab"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$HERE/byd-app-install"
@@ -255,8 +256,23 @@ remove_dock_app() {
   fi
 }
 
+remove_pin_app() {
+  local ST
+  ST="$(pkg_state "$PIN_PKG")"
+  if [ "$ST" = app ] || [ "$ST" = kept ]; then
+    note "Removing \"Pulse Pin\" dock shortcut ($PIN_PKG)..."
+    A shell pm uninstall "$PIN_PKG" >/dev/null 2>&1 || true
+    if [ "$(pkg_state "$PIN_PKG")" = nothing ]; then
+      echo "Pulse Pin removed cleanly."
+    else
+      echo "Warning: couldn't remove Pulse Pin ($PIN_PKG)."
+    fi
+  fi
+}
+
 if [ "$TARGET" = pulse ] || [ "$TARGET" = all ]; then
   remove_dock_app
+  remove_pin_app
   remove_main_app "BYD Pulse" "$PULSE_PKG" "m1ckyb/BYDPulse" "bydpulse.apk" "bydpulse" "bydpulse_watchdog" "/sdcard/Download/.bydpulse"
 fi
 

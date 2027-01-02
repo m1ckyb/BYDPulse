@@ -272,6 +272,10 @@ final class LiveDash {
         android.graphics.Bitmap mediaArt;
         /** True when active source is BYD Radio (draws radio icon when album art is absent). */
         boolean mediaIsRadio;
+        /** Optional peripheral regen/consume color cue (#31): green regen, amber consume. */
+        boolean flowCue;
+        /** Optional hide numeric kW/PS figure inside the hub (#31). */
+        boolean hidePower;
     }
 
     /**
@@ -471,7 +475,11 @@ final class LiveDash {
             // ---- the band: lit segments up to the reading
             boolean regen = shown < 0;
             float frac = Math.min(1f, Math.abs(shown) / (regen ? regenMax : driveMax));
-            int col = regen ? REGEN_COL : acc;
+            int cueGreen = 0xFF22C55E;
+            int cueAmber = 0xFFF59E0B;
+            int col = v.flowCue
+                    ? (regen ? cueGreen : (shown > 0.5f ? cueAmber : acc))
+                    : (regen ? REGEN_COL : acc);
             float dir = regen ? -1 : 1;
             if (frac > 0.003f) {
                 if (!k.day) {   // light under the segments (no blur: two wide faint strokes)
@@ -523,18 +531,44 @@ final class LiveDash {
                 }
             }
 
-            // ---- the hub: the power figure
-            String num = !v.ok || Float.isNaN(v.power) ? "–"
-                    : Math.abs(shown * f) < 2.5f ? "0" : (regen ? "−" : "") + Math.round(Math.abs(shown * f));
-            big.setTypeface(medium);
-            big.setTextAlign(Paint.Align.CENTER);
-            big.setTextSize(84);
-            float w = big.measureText(num);
-            if (w > 176) big.setTextSize(84 * 176 / w);
+            // ---- the hub: optional peripheral flow ring (#31) and power figure
             boolean lightDial = k.pulse && k.day && !k.darkDial;
-            big.setColor(regen ? (lightDial ? k.regenFigure : REGEN_COL)
-                    : (lightDial ? k.text : 0xFFF4F5F7));
-            c.drawText(num, GX, GY + 28, big);
+            if (v.flowCue && v.ok && !Float.isNaN(v.power)) {
+                boolean cueRegen = shown < -0.5f;
+                boolean cueDraw = shown > 0.5f;
+                if (cueRegen || cueDraw) {
+                    int ringCol = cueRegen ? cueGreen : cueAmber;
+                    line.setShader(null);
+                    line.setStrokeWidth(lightDial ? 6f : 7f);
+                    line.setColor(alpha(ringCol, lightDial ? 215 : 225));
+                    c.drawCircle(GX, GY, R_HUB + 3, line);
+                    if (!k.day) {
+                        glow.setStrokeWidth(16f);
+                        glow.setColor(alpha(ringCol, 55));
+                        c.drawCircle(GX, GY, R_HUB + 5, glow);
+                    }
+                }
+            }
+            if (!v.hidePower) {
+                String num = !v.ok || Float.isNaN(v.power) ? "–"
+                        : Math.abs(shown * f) < 2.5f ? "0" : (regen ? "−" : "") + Math.round(Math.abs(shown * f));
+                big.setTypeface(medium);
+                big.setTextAlign(Paint.Align.CENTER);
+                big.setTextSize(84);
+                float w = big.measureText(num);
+                if (w > 176) big.setTextSize(84 * 176 / w);
+                big.setColor(v.flowCue && regen ? cueGreen
+                        : v.flowCue && shown > 0.5f ? (lightDial ? 0xFFB45309 : cueAmber)
+                        : regen ? (lightDial ? k.regenFigure : REGEN_COL)
+                        : (lightDial ? k.text : 0xFFF4F5F7));
+                c.drawText(num, GX, GY + 28, big);
+            } else if (v.flowCue && v.ok && !Float.isNaN(v.power)) {
+                // Clean, distraction-free cue dot when numeric power is hidden
+                int dotCol = shown < -0.5f ? cueGreen : (shown > 0.5f ? cueAmber : k.sub);
+                fill.setShader(null);
+                fill.setColor(alpha(dotCol, shown < -0.5f || shown > 0.5f ? 220 : 110));
+                c.drawCircle(GX, GY + 4, 14, fill);
+            }
             if (v.preheat != Preheat.NONE) drawPreheat(c, v.preheat, nowMs);
             c.restore();
 

@@ -359,8 +359,52 @@ final class Drivers {
 
     /** Make driver n current: swap the settings. Returns false if nothing changed. The caller
      *  (NagService.switchDriver) puts the new settings into effect. */
+    static final String KEY_GUEST = "pulse_guest_mode";
+    private static final String STORE_GUEST_BACKUP = "drivers_guest_backup";
+
+    static boolean isGuest(Context c) {
+        return prefs(c).getBoolean(KEY_GUEST, false);
+    }
+
+    /**
+     * Toggle Guest Mode:
+     * - Turning ON snapshots the current driver's per-driver settings into STORE_GUEST_BACKUP,
+     *   clears them from live prefs (so Pulse runs on default settings), and sets KEY_GUEST=true.
+     * - Turning OFF discards any changes made during Guest Mode, restores the snapshot from
+     *   STORE_GUEST_BACKUP back into live prefs, and sets KEY_GUEST=false.
+     */
+    static synchronized void setGuest(Context c, boolean on) {
+        SharedPreferences live = prefs(c);
+        boolean was = live.getBoolean(KEY_GUEST, false);
+        if (on == was) return;
+        SharedPreferences backup = c.getSharedPreferences(STORE_GUEST_BACKUP, Context.MODE_PRIVATE);
+        if (on) {
+            Map<String, Object> cur = DriverKeys.pick(live.getAll());
+            write(backup, cur);
+            SharedPreferences.Editor e = live.edit();
+            for (String k : cur.keySet()) e.remove(k);
+            e.putBoolean(KEY_GUEST, true).commit();
+            Log.w(NagService.TAG, "drivers: entered Guest Mode (defaults active, snapshot saved)");
+        } else {
+            Map<String, Object> cur = DriverKeys.pick(live.getAll());
+            Map<String, ?> saved = backup.getAll();
+            SharedPreferences.Editor e = live.edit();
+            for (String k : cur.keySet()) e.remove(k);
+            put(e, DriverKeys.pick(saved));
+            e.putBoolean(KEY_GUEST, false).commit();
+            backup.edit().clear().commit();
+            Log.w(NagService.TAG, "drivers: exited Guest Mode (guest changes discarded, driver restored)");
+        }
+        NagService.send(c, NagService.ACTION_SYNC);
+    }
+
     static synchronized boolean swapTo(Context c, int n) {
-        if (n < 1 || n > count(c) || n == current(c)) return false;
+        if (n < 1 || n > count(c)) return false;
+        if (isGuest(c)) {
+            setGuest(c, false);
+            if (n == current(c)) return true;
+        }
+        if (n == current(c)) return false;
         int from = current(c);
         SharedPreferences live = prefs(c);
         SharedPreferences out = c.getSharedPreferences(STORE + from, Context.MODE_PRIVATE);

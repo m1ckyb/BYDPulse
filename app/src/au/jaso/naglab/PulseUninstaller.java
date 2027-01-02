@@ -96,6 +96,9 @@ final class PulseUninstaller {
                 String out = adb.shell(HelperScript.removeHelper(pkg)).trim();
                 Log.w(TAG, "uninstall helper cleanup: " + out);
                 adbRemovedHelper = out.contains("PULSE_HELPER_REMOVED");
+                // Also remove companion dock shortcut apps if installed
+                adb.shell("pm uninstall " + DriverShortcutInstaller.PKG + " >/dev/null 2>&1; "
+                        + "pm uninstall " + DockShortcutInstaller.PKG + " >/dev/null 2>&1");
 
                 a.runOnUiThread(() -> status.setText(
                         "Step 2/3: Background helper removed.\n\nStep 3/3: Uninstalling " + BrandConfig.APP_NAME + "..."));

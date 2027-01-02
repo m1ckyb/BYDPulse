@@ -11,6 +11,7 @@ $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $PulsePkg = "au.m1ckyb.bydpulse"
 $DockPkg  = "au.m1ckyb.bydpulse.driver"
+$PinPkg   = "au.m1ckyb.bydpulse.dock"
 $NagPkg   = "au.jaso.naglab"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Work = Join-Path $Here "byd-app-install"
@@ -278,8 +279,20 @@ function Remove-DockApp {
     }
 }
 
+function Remove-PinApp {
+    $st = Get-PkgState $PinPkg
+    if ($st -eq "app" -or $st -eq "kept") {
+        Write-Host ""
+        Write-Host "Removing `"Pulse Pin`" dock shortcut ($PinPkg)..."
+        Adb shell pm uninstall $PinPkg | Out-Null
+        if ((Get-PkgState $PinPkg) -eq "nothing") { Write-Host "Pulse Pin removed cleanly." -ForegroundColor Green }
+        else { Write-Host "Warning: couldn't remove Pulse Pin ($PinPkg)." -ForegroundColor Yellow }
+    }
+}
+
 if ($Target -eq "pulse" -or $Target -eq "all") {
     Remove-DockApp
+    Remove-PinApp
     Remove-MainApp "BYD Pulse" $PulsePkg "m1ckyb/BYDPulse" "bydpulse.apk" "bydpulse" "bydpulse_watchdog" "/sdcard/Download/.bydpulse"
 }
 

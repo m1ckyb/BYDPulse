@@ -213,6 +213,8 @@ final class CarReport {
             top.append(String.format(Locale.US, "  %-40s %s / %s (alt %s / %s)%n", "rear seat heat L/R (457/458, 348/349)",
                     adas.readSetting("getSeatHeatingStateRearLeft"), adas.readSetting("getSeatHeatingStateRearRight"),
                     adas.readSetting("getSeatHeatingStateLeftRear"), adas.readSetting("getSeatHeatingStateRightRear")));
+            top.append(String.format(Locale.US, "  %-40s %s%n", "driver seat horizontal readings",
+                    adas.seatHorizontalReport()));
             int shadePct = adas.sunshadePercent();
             top.append(String.format(Locale.US, "  %-40s %s (state %s)%n", "sunshade open percent",
                     shadePct < 0 ? "no reading" : shadePct + "%", adas.sunshadeStateRaw()));

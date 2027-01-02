@@ -507,6 +507,7 @@ final class CockpitHubView {
             else if (tab == PulseExtensions.TAB_PULSE || tab == MainActivity.TAB_START) active = 3;
             else if (tab == MainActivity.TAB_TRIPS || tab == MainActivity.TAB_BATTERY) active = 4;
             else if (tab == MainActivity.TAB_HEALTH || tab == PulseExtensions.TAB_PULSE_SYS
+                    || tab == PulseExtensions.TAB_PULSE_TOOLS
                     || tab == PulseExtensions.TAB_PULSE_TILES || tab == PulseExtensions.TAB_PULSE_TELE) active = 5;
             else active = 1;
 

@@ -332,7 +332,7 @@ public class MainActivity extends Activity {
     private CockpitHubView.BottomDock betaDock;
     private LinearLayout pulseMenuBox, sysSubBar, tripsSubBar, controlsSubBar;
     private TextView ctrlTabStartBtn, ctrlTabLightsBtn, ctrlTabHudBtn, ctrlTabPhoneBtn;
-    private TextView sysTabSystemBtn, sysTabTilesBtn, sysTabTeleBtn, sysTabHealthBtn;
+    private TextView sysTabSystemBtn, sysTabToolsBtn, sysTabTilesBtn, sysTabTeleBtn, sysTabHealthBtn;
     private TextView tripsTabSummaryBtn, tripsTabLogBtn, tripsTabChargingBtn;
     private ScrollView menuScroll;
     private TextView menuArrowUp, menuArrowDown;
@@ -456,6 +456,12 @@ public class MainActivity extends Activity {
         sysTabSystemBtn.setClickable(true);
         sysTabSystemBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_SYS));
 
+        sysTabToolsBtn = text(Words.t("pulse_sub_tools"), 15, TEXT, true);
+        sysTabToolsBtn.setGravity(Gravity.CENTER);
+        sysTabToolsBtn.setSingleLine(true);
+        sysTabToolsBtn.setClickable(true);
+        sysTabToolsBtn.setOnClickListener(v -> showTab(PulseExtensions.TAB_PULSE_TOOLS));
+
         sysTabTilesBtn = text(Words.t("pulse_sub_home_tiles"), 15, TEXT, true);
         sysTabTilesBtn.setGravity(Gravity.CENTER);
         sysTabTilesBtn.setSingleLine(true);
@@ -474,7 +480,7 @@ public class MainActivity extends Activity {
         sysTabHealthBtn.setClickable(true);
         sysTabHealthBtn.setOnClickListener(v -> showTab(TAB_HEALTH));
 
-        TextView[] btns = {sysTabSystemBtn, sysTabTilesBtn, sysTabTeleBtn, sysTabHealthBtn};
+        TextView[] btns = {sysTabSystemBtn, sysTabToolsBtn, sysTabTilesBtn, sysTabTeleBtn, sysTabHealthBtn};
         for (int i = 0; i < btns.length; i++) {
             if (betaUi) {
                 btns[i].setMinWidth(dp(128));
@@ -1241,12 +1247,14 @@ public class MainActivity extends Activity {
         if (sysSubBar == null) return;
         boolean launcherOnly = NagService.isLauncherOnly(this);
         boolean inSysGroup = tab == PulseExtensions.TAB_PULSE_SYS
+                || tab == PulseExtensions.TAB_PULSE_TOOLS
                 || tab == PulseExtensions.TAB_PULSE_TILES
                 || tab == PulseExtensions.TAB_PULSE_TELE
                 || (!launcherOnly && tab == TAB_HEALTH);
         sysSubBar.setVisibility(inSysGroup ? View.VISIBLE : View.GONE);
         if (inSysGroup) {
             paintSubTab(sysTabSystemBtn, tab == PulseExtensions.TAB_PULSE_SYS, betaUi);
+            paintSubTab(sysTabToolsBtn, tab == PulseExtensions.TAB_PULSE_TOOLS, betaUi);
             paintSubTab(sysTabTilesBtn, tab == PulseExtensions.TAB_PULSE_TILES, betaUi);
             paintSubTab(sysTabTeleBtn, tab == PulseExtensions.TAB_PULSE_TELE, betaUi);
             if (sysTabHealthBtn != null) {
@@ -1485,7 +1493,8 @@ public class MainActivity extends Activity {
             if (et != null) {
                 int subIdx = tab == PulseExtensions.TAB_PULSE_TELE ? 1
                         : tab == PulseExtensions.TAB_PULSE_SYS ? 2
-                        : tab == PulseExtensions.TAB_PULSE_TILES ? 3 : 0;
+                        : tab == PulseExtensions.TAB_PULSE_TILES ? 3
+                        : tab == PulseExtensions.TAB_PULSE_TOOLS ? 4 : 0;
                 et.selectSubTab(subIdx);
             }
         }
@@ -1504,7 +1513,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < PULSE_MENU_IDS.length; i++) {
             boolean on = PULSE_MENU_IDS[i] == tab
                     || ((tab == TAB_HEALTH || tab == PulseExtensions.TAB_PULSE_TELE
-                    || tab == PulseExtensions.TAB_PULSE_TILES)
+                    || tab == PulseExtensions.TAB_PULSE_TILES || tab == PulseExtensions.TAB_PULSE_TOOLS)
                     && PULSE_MENU_IDS[i] == PulseExtensions.TAB_PULSE_SYS);
             if (pulseEntryNames[i] != null) {
                 pulseEntryNames[i].setTextColor(on ? ACCENT : SUB);

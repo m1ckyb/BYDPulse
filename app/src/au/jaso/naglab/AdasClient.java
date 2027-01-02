@@ -1073,17 +1073,33 @@ final class AdasClient {
     }
 
     /** Where the driver's seat is: slide + backrest + height added up, to see if it is still
-     *  moving. NaN when the car doesn't say. */
+     *  moving. Falls back to setting:getSeatHorizationDriver when body:getDriverSeatHorizontalPosition
+     *  is absent (build-your-profiles v1.0.8). NaN when the car doesn't say. */
     float driverSeatPosition() {
         Codes c = Codes.get();
-        float sum = 0;
-        for (String m : new String[]{"getDriverSeatHorizontalPosition", "getDriverSeatBackrestPosition",
-                "getDriverSeatHeightPosition"}) {
+        float horiz = callFloat(body, BODY_DESC, c.code(c.body, "getDriverSeatHorizontalPosition"), "getDriverSeatHorizontalPosition");
+        if (Float.isNaN(horiz)) {
+            int alt = settingCall("getSeatHorizationDriver", null);
+            if (alt >= 0 && alt <= 100) horiz = alt;
+            else return Float.NaN;
+        }
+        float sum = horiz;
+        for (String m : new String[]{"getDriverSeatBackrestPosition", "getDriverSeatHeightPosition"}) {
             float v = callFloat(body, BODY_DESC, c.code(c.body, m), m);
             if (Float.isNaN(v)) return Float.NaN;
             sum += v;
         }
         return sum;
+    }
+
+    /** Both driver seat horizontal position readings for the Car Report (build-your-profiles v1.0.8). */
+    String seatHorizontalReport() {
+        Codes c = Codes.get();
+        float b = callFloat(body, BODY_DESC, c.code(c.body, "getDriverSeatHorizontalPosition"), "getDriverSeatHorizontalPosition");
+        int s = settingCall("getSeatHorizationDriver", null);
+        String bs = Float.isNaN(b) ? "not present" : String.format(java.util.Locale.US, "%.1f", b);
+        String ss = s == Integer.MIN_VALUE ? "not present" : String.valueOf(s);
+        return "body:getDriverSeatHorizontalPosition=" + bs + ", setting:getSeatHorizationDriver=" + ss;
     }
 
     /** Gear (1 = Park), -1 unknown. */

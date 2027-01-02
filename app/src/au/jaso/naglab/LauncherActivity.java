@@ -51,7 +51,7 @@ public class LauncherActivity extends Activity {
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, d MMM", Locale.getDefault());
 
     // Top bar
-    private TextView brandTv, clockTv, dateTv, pillMode, pillRegen, pill12v, pillOutTemp, driverBtn, petBtn, towBtn;
+    private TextView brandTv, clockTv, dateTv, pillMode, pillRegen, pill12v, pillOutTemp, pillWeather, driverBtn, petBtn, towBtn;
 
     // Telemetry card
     private TextView heroSoc, heroRange, heroRangeSub, heroSpeed, heroCabin, heroShade;
@@ -389,6 +389,8 @@ public class LauncherActivity extends Activity {
         });
         pill12v = statusPill("12V: —", BrandConfig.GREEN);
         pillOutTemp = statusPill("—°C", BrandConfig.TEXT);
+        pillWeather = statusPill("—°", BrandConfig.ACCENT);
+        pillWeather.setOnClickListener(v -> OpenMeteoWeather.showForecastDialog(this));
 
         // Brand + Clock
         brandTv = txt("BYD PULSE", 14, BrandConfig.ACCENT, true);
@@ -447,6 +449,7 @@ public class LauncherActivity extends Activity {
             addPill(row2, pill12v);
             row2.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
             addPill(row2, pillOutTemp);
+            addPill(row2, pillWeather);
             wrap.addView(row2, r2Lp);
             return wrap;
         }
@@ -511,6 +514,7 @@ public class LauncherActivity extends Activity {
             addPill(bar, pillRegen);
             addPill(bar, pill12v);
             addPill(bar, pillOutTemp);
+            addPill(bar, pillWeather);
             if (!lhd) addPill(bar, favBtn);
             driverBtn.setBackground(pillBg(BrandConfig.PILL_BG, dp(99), BrandConfig.CARD_BORDER, dp(1)));
             driverBtn.setPadding(dp(16), dp(6), dp(16), dp(6));
@@ -536,6 +540,7 @@ public class LauncherActivity extends Activity {
         addPill(bar, pillRegen);
         addPill(bar, pill12v);
         addPill(bar, pillOutTemp);
+        addPill(bar, pillWeather);
         if (!lhd) addPill(bar, favBtn);
         addPill(bar, driverBtn);
 
@@ -1448,6 +1453,43 @@ public class LauncherActivity extends Activity {
         return PulseFeatures.parkControlsEnabled(gear, speed);
     }
 
+    private void applyTopPillVisibility() {
+        boolean wxOn = NagService.weatherEnabled(this)
+                && NagService.showPill(this, NagService.KEY_PILL_WEATHER, true);
+        if (pillWeather != null) {
+            pillWeather.setVisibility(wxOn ? View.VISIBLE : View.GONE);
+            if (wxOn) {
+                OpenMeteoWeather.Snapshot snap = OpenMeteoWeather.cached(this);
+                pillWeather.setText(OpenMeteoWeather.pillText(snap));
+                OpenMeteoWeather.refreshIfStale(this, this::applyTopPillVisibility);
+            }
+        }
+        if (towBtn != null) {
+            towBtn.setVisibility(NagService.showTowPill(this) || NagService.isTowModeOn(this)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (pillMode != null) {
+            pillMode.setVisibility(NagService.showPill(this, NagService.KEY_PILL_MODE, true)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (pillRegen != null) {
+            pillRegen.setVisibility(NagService.showPill(this, NagService.KEY_PILL_REGEN, true)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (pill12v != null) {
+            pill12v.setVisibility(NagService.showPill(this, NagService.KEY_PILL_12V, true)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (pillOutTemp != null) {
+            pillOutTemp.setVisibility(NagService.showPill(this, NagService.KEY_PILL_OUT_TEMP, true)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (favBtn != null) {
+            favBtn.setVisibility(NagService.showPill(this, NagService.KEY_PILL_FAVS, true)
+                    ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void onTowTap() {
         if (!isParkControlReady()) {
             toast("Towing Mode only changes in Park");
@@ -2014,8 +2056,9 @@ public class LauncherActivity extends Activity {
             boolean two = Drivers.two(this);
             String dName = two ? Drivers.name(this, cur) : Words.t("pulse_ui_drivers");
             int col = two ? driverAccentColor(cur) : BrandConfig.ACCENT;
-            driverBtn.setText("👤 " + dName);
-            driverBtn.setTextColor(BrandConfig.TEXT);
+            boolean guestOn = Drivers.isGuest(this);
+            driverBtn.setText("👤 " + (guestOn ? Words.t("pulse_guest_pill") : dName));
+            driverBtn.setTextColor(guestOn ? BrandConfig.WARN : BrandConfig.TEXT);
             driverBtn.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(10), col, dp(1)));
         }
 
@@ -2099,8 +2142,8 @@ public class LauncherActivity extends Activity {
             pillMode.setText(Words.f("pulse_ui_mode_fmt", PulseFeatures.driveModeLabel(dm)) + (parkOk ? " ↻" : ""));
             if (parkOk) {
                 int dmColor = dm == 1 ? BrandConfig.GREEN
-                        : dm == 2 ? BrandConfig.WARN
-                        : dm == 3 ? 0xFF60A5FA
+                        : dm == 2 ? 0xFFFF3B2F
+                        : dm == 3 ? (BrandConfig.isLight ? 0xFF334155 : 0xFFFFFFFF)
                         : BrandConfig.ACCENT_TEXT;
                 pillMode.setTextColor(dmColor);
                 pillMode.setBackground(pillBg(BrandConfig.ACCENT_DEEP, dp(10),
@@ -2116,6 +2159,7 @@ public class LauncherActivity extends Activity {
             pill12v.setText("12V: " + v12);
             pill12v.setTextColor("Low".equals(v12) ? BrandConfig.WARN : BrandConfig.GREEN);
             pillOutTemp.setText(Float.isNaN(t.outsideTemp) ? "—°C" : Math.round(t.outsideTemp) + "°C");
+            applyTopPillVisibility();
 
             String setPass = PulseFeatures.acTempLabel(t.deputyTemp);
             String setDrv = PulseFeatures.acTempLabel(t.mainTemp);
@@ -2660,9 +2704,10 @@ public class LauncherActivity extends Activity {
 
         int count = Drivers.two(this) ? 2 : 1;
         int cur = Drivers.current(this);
+        boolean guestActive = Drivers.isGuest(this);
         for (int i = 1; i <= count; i++) {
             final int driverNum = i;
-            boolean active = (i == cur);
+            boolean active = !guestActive && (i == cur);
             int col = driverAccentColor(i);
 
             LinearLayout row = new LinearLayout(this);
@@ -2695,8 +2740,12 @@ public class LauncherActivity extends Activity {
             }
 
             row.setOnClickListener(v -> {
-                if (driverNum != Drivers.current(this)) {
-                    NagService.switchDriver(this, driverNum, "launcher");
+                if (Drivers.isGuest(this) || driverNum != Drivers.current(this)) {
+                    if (Drivers.isGuest(this) && driverNum == Drivers.current(this)) {
+                        Drivers.setGuest(this, false);
+                    } else {
+                        NagService.switchDriver(this, driverNum, "launcher");
+                    }
                     toast("Switched to " + Drivers.name(this, driverNum));
                     render();
                 }
@@ -2707,6 +2756,40 @@ public class LauncherActivity extends Activity {
             if (i > 1) rLp.topMargin = dp(10);
             box.addView(row, rLp);
         }
+
+        // Guest Mode row (default settings, nothing saved or overwritten)
+        LinearLayout gRow = new LinearLayout(this);
+        gRow.setOrientation(LinearLayout.HORIZONTAL);
+        gRow.setGravity(Gravity.CENTER_VERTICAL);
+        int gCol = BrandConfig.WARN;
+        gRow.setBackground(pillBg(guestActive ? BrandConfig.ACCENT_DEEP : BrandConfig.RAISED,
+                dp(14), guestActive ? gCol : BrandConfig.LINE, dp(guestActive ? 2 : 1)));
+        gRow.setPadding(dp(16), dp(14), dp(16), dp(14));
+        gRow.setClickable(true);
+        TextView gBadge = txt("G", 16, BrandConfig.BG, true);
+        gBadge.setGravity(Gravity.CENTER);
+        gBadge.setBackground(pillBg(gCol, dp(22), 0, 0));
+        gRow.addView(gBadge, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout gInfo = new LinearLayout(this);
+        gInfo.setOrientation(LinearLayout.VERTICAL);
+        gInfo.setPadding(dp(14), 0, dp(10), 0);
+        gInfo.addView(txt(Words.t("pulse_guest_mode"), 17, BrandConfig.TEXT, true));
+        gInfo.addView(txt(Words.t(guestActive ? "pulse_guest_active" : "pulse_guest_sub"),
+                13, guestActive ? gCol : BrandConfig.SUB, false));
+        gRow.addView(gInfo, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (guestActive) {
+            gRow.addView(txt(Words.t("pulse_guest_exit"), 13, gCol, true));
+        }
+        gRow.setOnClickListener(v -> {
+            boolean next = !Drivers.isGuest(this);
+            Drivers.setGuest(this, next);
+            toast(Words.t(next ? "pulse_guest_active" : "pulse_guest_exit"));
+            render();
+            dlg.dismiss();
+        });
+        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(-1, -2);
+        gLp.topMargin = dp(10);
+        box.addView(gRow, gLp);
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);

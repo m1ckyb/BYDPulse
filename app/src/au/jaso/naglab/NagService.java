@@ -2698,6 +2698,28 @@ public class NagService extends Service implements DmsClient.Listener {
 
     /** Show Now Playing media (album art, title, artist) in the right wing of Live on the dash (#114). */
     static final String KEY_DASH_MEDIA = "live_dash_media";
+    /** Optional peripheral regen/consume color cue (#31, GitHub #8): green while regenerating, amber while consuming. */
+    static final String KEY_DASH_FLOW_CUE = "live_dash_flow_cue";
+    /** Optional hide numeric kW/PS figure inside the Live Dash hub (#31, GitHub #8). */
+    static final String KEY_DASH_HIDE_POWER = "live_dash_hide_power";
+
+    static boolean dashFlowCueOn(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_DASH_FLOW_CUE, false);
+    }
+
+    static void setDashFlowCue(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_DASH_FLOW_CUE, on).apply();
+        Log.w(TAG, "dash: power colour cue " + (on ? "on" : "off"));
+    }
+
+    static boolean dashHidePowerOn(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_DASH_HIDE_POWER, false);
+    }
+
+    static void setDashHidePower(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_DASH_HIDE_POWER, on).apply();
+        Log.w(TAG, "dash: hide power figure " + (on ? "on" : "off"));
+    }
 
     static boolean dashMediaOn(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_DASH_MEDIA, true);
@@ -3126,6 +3148,8 @@ public class NagService extends Service implements DmsClient.Listener {
             d.ps = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(Live.KEY_PS, false);
             d.style = dashStyle(NagService.this);
             d.theme = dashTheme(NagService.this);
+            d.flowCue = dashFlowCueOn(NagService.this);
+            d.hidePower = dashHidePowerOn(NagService.this);
             d.back = Live.drive.backPct();
             d.preheat = preheatShown;
             d.showMedia = dashMedia;
@@ -5631,6 +5655,13 @@ public class NagService extends Service implements DmsClient.Listener {
     }
 
     static final String KEY_SHOW_TOW_PILL = "pulse_show_tow_pill";
+    static final String KEY_WEATHER_ENABLED = "pulse_weather_enabled";
+    static final String KEY_PILL_WEATHER = "pulse_pill_weather";
+    static final String KEY_PILL_MODE = "pulse_pill_mode";
+    static final String KEY_PILL_REGEN = "pulse_pill_regen";
+    static final String KEY_PILL_12V = "pulse_pill_12v";
+    static final String KEY_PILL_OUT_TEMP = "pulse_pill_out_temp";
+    static final String KEY_PILL_FAVS = "pulse_pill_favs";
 
     static boolean showTowPill(Context c) {
         return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SHOW_TOW_PILL, false);
@@ -5638,6 +5669,22 @@ public class NagService extends Service implements DmsClient.Listener {
 
     static void setShowTowPill(Context c, boolean show) {
         c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SHOW_TOW_PILL, show).apply();
+    }
+
+    static boolean weatherEnabled(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_WEATHER_ENABLED, false);
+    }
+
+    static void setWeatherEnabled(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_WEATHER_ENABLED, on).apply();
+    }
+
+    static boolean showPill(Context c, String key, boolean def) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(key, def);
+    }
+
+    static void setShowPill(Context c, String key, boolean show) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(key, show).apply();
     }
     private static long lastTailgateMs;
 

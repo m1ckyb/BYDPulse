@@ -68,8 +68,10 @@ public class LiveActivity extends Activity {
     private View navWakeRow, longRow, mediaDashRow, themeDashRow, overRow;
     private TextView themeDashVal;
     private TextView overNote;
+    private Toggle flowCueTg, hidePowerTg;
+    private View flowCueRow, hidePowerRow;
     /** The settings box's two pages: the switches, and the look (DashStyle). */
-    private LinearLayout settingsMain, settingsLookPage;
+    private View settingsMain, settingsLookPage;
     private TextView lookSummary;
     /** The look page's rows: their current value, and its colour dot (null: no dot). */
     private final TextView[] lookVal = new TextView[5];
@@ -398,6 +400,10 @@ public class LiveActivity extends Activity {
         mediaDashRow.setVisibility(dash ? View.VISIBLE : View.GONE);
         if (themeDashVal != null) themeDashVal.setText(Live.dashThemeLabel(NagService.dashTheme(this)));
         if (themeDashRow != null) themeDashRow.setVisibility(dash ? View.VISIBLE : View.GONE);
+        if (flowCueTg != null) flowCueTg.setOn(NagService.dashFlowCueOn(this), true);
+        if (flowCueRow != null) flowCueRow.setVisibility(dash ? View.VISIBLE : View.GONE);
+        if (hidePowerTg != null) hidePowerTg.setOn(NagService.dashHidePowerOn(this), true);
+        if (hidePowerRow != null) hidePowerRow.setVisibility(dash ? View.VISIBLE : View.GONE);
         overTg.setOn(NagService.dashOverOn(this), true);
         // without its permission the switch does nothing (3HXDF8): say so where it is
         overNote.setText(Words.t(NagService.adbPermitted(this) ? "live_dash_over_phone_note" : "live_dash_over_phone_need"));
@@ -685,6 +691,26 @@ public class LiveActivity extends Activity {
         });
         themeDashRow = themeRow;
         main.addView(themeDashRow);
+        // #31: optional green regen / warm amber consume peripheral cue
+        View cueDiv = new View(this);
+        cueDiv.setBackgroundColor(MainActivity.RAISED);
+        LinearLayout.LayoutParams cueDivLp = new LinearLayout.LayoutParams(-1, 1);
+        cueDivLp.topMargin = dp(6);
+        cueDivLp.bottomMargin = dp(4);
+        main.addView(cueDiv, cueDivLp);
+        flowCueTg = new Toggle(this);
+        flowCueRow = switchRow(Words.t("pulse_dash_flow_cue"),
+                text(Words.t("pulse_dash_flow_cue_sub"), 13, SUB),
+                flowCueTg, on -> NagService.setDashFlowCue(this, on));
+        flowCueRow.setPadding(dp(20), dp(4), 0, dp(4));
+        main.addView(flowCueRow);
+        // #31: optional hide numeric kW/PS figure inside the dial hub
+        hidePowerTg = new Toggle(this);
+        hidePowerRow = switchRow(Words.t("pulse_dash_hide_power"),
+                text(Words.t("pulse_dash_hide_power_sub"), 13, SUB),
+                hidePowerTg, on -> NagService.setDashHidePower(this, on));
+        hidePowerRow.setPadding(dp(20), dp(4), 0, dp(6));
+        main.addView(hidePowerRow);
         // stay up while CarPlay or Android Auto navigates, instead of making way for its map
         overTg = new Toggle(this);
         overNote = text(Words.t("live_dash_over_phone_note"), 14, SUB);
@@ -725,7 +751,10 @@ public class LiveActivity extends Activity {
         look.setClickable(true);
         look.setContentDescription(Words.t("live_look"));
         look.setOnClickListener(x -> lookPage(true));
-        card.addView(main);
+        android.widget.ScrollView mainScroll = new android.widget.ScrollView(this);
+        mainScroll.setVerticalScrollBarEnabled(false);
+        mainScroll.addView(main, new android.widget.ScrollView.LayoutParams(-1, -2));
+        card.addView(mainScroll, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -744,7 +773,7 @@ public class LiveActivity extends Activity {
         note.setPadding(0, dp(6), 0, 0);
         page.addView(note);
         settingsLookPage = page;
-        settingsMain = main;
+        settingsMain = mainScroll;
         card.addView(page);
         settingsCard = card;
         return card;

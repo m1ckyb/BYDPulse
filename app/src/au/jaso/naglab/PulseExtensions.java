@@ -20,9 +20,11 @@ final class PulseExtensions {
     static final int TAB_PULSE_TELE = 6;
     static final int TAB_PULSE_SYS = 7;
     static final int TAB_PULSE_TILES = 8;
+    static final int TAB_PULSE_TOOLS = 9;
 
     static boolean isPulseTab(int id) {
-        return id == TAB_PULSE || id == TAB_PULSE_TELE || id == TAB_PULSE_SYS || id == TAB_PULSE_TILES;
+        return id == TAB_PULSE || id == TAB_PULSE_TELE || id == TAB_PULSE_SYS
+                || id == TAB_PULSE_TILES || id == TAB_PULSE_TOOLS;
     }
 
     interface Tab {
@@ -50,8 +52,8 @@ final class PulseExtensions {
         private final View root;
         private final ScrollView scroller;
         private final TextView pageTitle;
-        private final TextView[] subTabBtns = new TextView[4];
-        private final LinearLayout[] subTabPanes = new LinearLayout[4];
+        private final TextView[] subTabBtns = new TextView[5];
+        private final LinearLayout[] subTabPanes = new LinearLayout[5];
         private final TextView[] ctrlTabBtns = new TextView[3];
         private final LinearLayout[] ctrlTabPanes = new LinearLayout[3];
         private final TextView[] parkTileBtns = new TextView[HomeTiles.SLOT_COUNT];
@@ -88,7 +90,7 @@ final class PulseExtensions {
             // Sub-tab bar kept hidden because System/Telemetry/Controls are driven from MainActivity
             LinearLayout subBar = new LinearLayout(a);
             subBar.setVisibility(View.GONE);
-            String[] subLabels = {"Controls", "Telemetry", "General", "Home Tiles"};
+            String[] subLabels = {"Controls", "Telemetry", "General", "Home Tiles", Words.t("pulse_sub_tools")};
             for (int i = 0; i < subLabels.length; i++) {
                 final int idx = i;
                 TextView tb = a.text(subLabels[i], 15, MainActivity.TEXT, true);
@@ -368,25 +370,84 @@ final class PulseExtensions {
             shRow.addView(stockHomeBtnToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
             lnCard.addView(shRow, shlp);
 
-            // Show Tow Mode pill in top bar toggle (off by default to save top bar space)
-            LinearLayout towRow = new LinearLayout(a);
-            towRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams towLp = new LinearLayout.LayoutParams(-1, -2);
-            towLp.topMargin = a.dp(10);
-            LinearLayout towTxt = new LinearLayout(a);
-            towTxt.setOrientation(LinearLayout.VERTICAL);
-            towTxt.addView(a.text("Show Tow Mode Pill", 15, MainActivity.TEXT, true));
-            towTxt.addView(a.text("Show the Towing Mode button in the top bar (saves space when off).", 12, MainActivity.SUB, false));
-            towRow.addView(towTxt, new LinearLayout.LayoutParams(0, -2, 1f));
-            Toggle towPillToggle = new Toggle(a);
-            towPillToggle.setLabel("Show Tow Mode Pill");
-            towPillToggle.setOn(NagService.showTowPill(a), false);
-            towPillToggle.setOnChange(on -> {
-                NagService.setShowTowPill(a, on);
-                toast("Tow Mode pill → " + (on ? "Shown" : "Hidden"));
+            // Zero-key Live Weather (Open-Meteo) toggle
+            LinearLayout wxRow = new LinearLayout(a);
+            wxRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams wxLp = new LinearLayout.LayoutParams(-1, -2);
+            wxLp.topMargin = a.dp(10);
+            LinearLayout wxTxt = new LinearLayout(a);
+            wxTxt.setOrientation(LinearLayout.VERTICAL);
+            wxTxt.addView(a.text(Words.t("pulse_weather_title"), 15, MainActivity.TEXT, true));
+            wxTxt.addView(a.text(Words.t("pulse_weather_sub"), 12, MainActivity.SUB, false));
+            wxRow.addView(wxTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            Toggle wxToggle = new Toggle(a);
+            wxToggle.setLabel(Words.t("pulse_weather_title"));
+            wxToggle.setOn(NagService.weatherEnabled(a), false);
+            wxToggle.setOnChange(on -> {
+                NagService.setWeatherEnabled(a, on);
+                if (on) OpenMeteoWeather.refreshNow(a, null);
+                toast(Words.t("pulse_weather_title") + " → " + (on ? Words.t("pulse_common_on") : Words.t("pulse_common_off")));
             });
-            towRow.addView(towPillToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
-            lnCard.addView(towRow, towLp);
+            wxRow.addView(wxToggle, new LinearLayout.LayoutParams(a.dp(64), a.dp(34)));
+            lnCard.addView(wxRow, wxLp);
+
+            // Top bar pills configurator (choose which pills appear in Cockpit Hub header)
+            LinearLayout pillsRow = new LinearLayout(a);
+            pillsRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams pillsLp = new LinearLayout.LayoutParams(-1, -2);
+            pillsLp.topMargin = a.dp(10);
+            LinearLayout pillsTxt = new LinearLayout(a);
+            pillsTxt.setOrientation(LinearLayout.VERTICAL);
+            pillsTxt.addView(a.text(Words.t("pulse_pills_title"), 15, MainActivity.TEXT, true));
+            pillsTxt.addView(a.text(Words.t("pulse_pills_sub"), 12, MainActivity.SUB, false));
+            pillsRow.addView(pillsTxt, new LinearLayout.LayoutParams(0, -2, 1f));
+            addActionBtn(pillsRow, Words.t("pulse_pills_btn"),
+                    BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT,
+                    () -> {
+                        String[] labels = {
+                                Words.t("pulse_pill_weather"),
+                                Words.t("pulse_pill_tow"),
+                                Words.t("pulse_pill_mode"),
+                                Words.t("pulse_pill_regen"),
+                                Words.t("pulse_pill_12v"),
+                                Words.t("pulse_pill_out_temp"),
+                                Words.t("pulse_pill_favs")
+                        };
+                        String[] keys = {
+                                NagService.KEY_PILL_WEATHER,
+                                NagService.KEY_SHOW_TOW_PILL,
+                                NagService.KEY_PILL_MODE,
+                                NagService.KEY_PILL_REGEN,
+                                NagService.KEY_PILL_12V,
+                                NagService.KEY_PILL_OUT_TEMP,
+                                NagService.KEY_PILL_FAVS
+                        };
+                        boolean[] checked = {
+                                NagService.showPill(a, NagService.KEY_PILL_WEATHER, true),
+                                NagService.showTowPill(a),
+                                NagService.showPill(a, NagService.KEY_PILL_MODE, true),
+                                NagService.showPill(a, NagService.KEY_PILL_REGEN, true),
+                                NagService.showPill(a, NagService.KEY_PILL_12V, true),
+                                NagService.showPill(a, NagService.KEY_PILL_OUT_TEMP, true),
+                                NagService.showPill(a, NagService.KEY_PILL_FAVS, true)
+                        };
+                        new android.app.AlertDialog.Builder(a)
+                                .setTitle(Words.t("pulse_pills_title"))
+                                .setMultiChoiceItems(labels, checked, (dlg, which, isChecked) -> checked[which] = isChecked)
+                                .setPositiveButton(Words.t("pulse_common_save"), (dlg, w) -> {
+                                    for (int i = 0; i < keys.length; i++) {
+                                        if (keys[i].equals(NagService.KEY_SHOW_TOW_PILL)) {
+                                            NagService.setShowTowPill(a, checked[i]);
+                                        } else {
+                                            NagService.setShowPill(a, keys[i], checked[i]);
+                                        }
+                                    }
+                                    toast(Words.t("pulse_pills_title") + " ✓");
+                                })
+                                .setNegativeButton(Words.t("pulse_common_cancel"), null)
+                                .show();
+                    }, true);
+            lnCard.addView(pillsRow, pillsLp);
 
             // Classic UI (Nag Killer layout) toggle — retiring Feb 2027
             LinearLayout betaRow = new LinearLayout(a);
@@ -1281,16 +1342,25 @@ final class PulseExtensions {
             LinearLayout sysLeftCol = new LinearLayout(a);
             sysLeftCol.setOrientation(LinearLayout.VERTICAL);
             sysLeftCol.addView(lnCard, new LinearLayout.LayoutParams(-1, -2));
-            sysLeftCol.addView(bkCard, smGap);
-            sysLeftCol.addView(adbCard, smGap);
 
             LinearLayout sysRightCol = new LinearLayout(a);
             sysRightCol.setOrientation(LinearLayout.VERTICAL);
             sysRightCol.addView(prefCard, new LinearLayout.LayoutParams(-1, -2));
-            sysRightCol.addView(testCard, smGap);
-            sysRightCol.addView(unCard, smGap);
 
             LinearLayout sysPane = twoColPane(sysLeftCol, sysRightCol, 1f, 1f);
+
+            // System -> Tools: Webapp Link & Backup, ADB Rescue, Check Settings, Uninstall (zero scrolling)
+            LinearLayout toolsLeftCol = new LinearLayout(a);
+            toolsLeftCol.setOrientation(LinearLayout.VERTICAL);
+            toolsLeftCol.addView(bkCard, new LinearLayout.LayoutParams(-1, -2));
+            toolsLeftCol.addView(adbCard, smGap);
+
+            LinearLayout toolsRightCol = new LinearLayout(a);
+            toolsRightCol.setOrientation(LinearLayout.VERTICAL);
+            toolsRightCol.addView(testCard, new LinearLayout.LayoutParams(-1, -2));
+            toolsRightCol.addView(unCard, smGap);
+
+            LinearLayout toolsPane = twoColPane(toolsLeftCol, toolsRightCol, 1f, 1f);
 
             // System -> Home Tiles: 2-column side-by-side (In Park left, While Driving right — zero scrolling)
             LinearLayout tilesPane = twoColPane(
@@ -1302,6 +1372,7 @@ final class PulseExtensions {
             subTabPanes[1] = telePane;
             subTabPanes[2] = sysPane;
             subTabPanes[3] = tilesPane;
+            subTabPanes[4] = toolsPane;
             for (LinearLayout pane : subTabPanes) {
                 pg.addView(pane, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -1399,9 +1470,9 @@ final class PulseExtensions {
 
         @Override
         public void selectSubTab(int idx) {
-            int clamped = Math.max(0, Math.min(3, idx));
+            int clamped = Math.max(0, Math.min(subTabPanes.length - 1, idx));
             activeSubTab = clamped;
-            String[] titles = {"Controls", "Telemetry", "General", "Home Tiles"};
+            String[] titles = {"Controls", "Telemetry", "General", "Home Tiles", Words.t("pulse_sub_tools")};
             if (pageTitle != null) pageTitle.setText(titles[clamped]);
             for (int i = 0; i < subTabBtns.length; i++) {
                 if (subTabBtns[i] != null) MainActivity.paintPick(subTabBtns[i], i == clamped);

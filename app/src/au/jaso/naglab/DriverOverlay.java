@@ -263,13 +263,14 @@ final class DriverOverlay {
         head.addView(x, new LinearLayout.LayoutParams(dp(64), dp(64)));
         in.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
+        final boolean guestActive = Drivers.isGuest(c);
         LinearLayout tiles = new LinearLayout(c);
         for (int n = 1; n <= 2; n++) {
             final int nn = n;
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -1, 1f);
             if (n == 2) tp.leftMargin = dp(16);
-            tiles.addView(boxTile(n, n == cur, () -> {
-                if (DriverStart.tap(nn, cur) == DriverStart.SWITCH) {
+            tiles.addView(boxTile(n, !guestActive && n == cur, () -> {
+                if (Drivers.isGuest(c) || DriverStart.tap(nn, cur) == DriverStart.SWITCH) {
                     removeCard();
                     onPick.pick(nn);   // the service says what the switch did on the bar
                 } else {
@@ -280,6 +281,30 @@ final class DriverOverlay {
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
         tl.topMargin = dp(16);
         in.addView(tiles, tl);
+
+        // Guest Mode button (default settings, nothing saved or overwritten)
+        LinearLayout gBtn = new LinearLayout(c);
+        gBtn.setOrientation(LinearLayout.HORIZONTAL);
+        gBtn.setGravity(Gravity.CENTER);
+        gBtn.setPadding(dp(20), dp(14), dp(20), dp(14));
+        GradientDrawable gbg = new GradientDrawable();
+        gbg.setColor(guestActive ? BrandConfig.ACCENT_DEEP : MainActivity.RAISED);
+        gbg.setCornerRadius(dp(16));
+        gbg.setStroke(dp(guestActive ? 2 : 1), guestActive ? BrandConfig.WARN : BrandConfig.LINE);
+        gBtn.setBackground(gbg);
+        gBtn.setClickable(true);
+        TextView gTxt = text(c, Words.t(guestActive ? "pulse_guest_exit" : "pulse_guest_mode"),
+                19, guestActive ? BrandConfig.WARN : MainActivity.TEXT, true);
+        gBtn.addView(gTxt);
+        gBtn.setOnClickListener(v -> {
+            boolean next = !Drivers.isGuest(c);
+            Drivers.setGuest(c, next);
+            removeCard();
+            if (atStart) noticeChip(false);
+        });
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+        gl.topMargin = dp(12);
+        in.addView(gBtn, gl);
 
         final TextView foot = text(c, "", 18, MainActivity.SUB, false);
         foot.setSingleLine(true);
