@@ -43,6 +43,19 @@ final class LiveViews {
         private boolean highBeamOn = false;
         private boolean brakeOn = false;
         private int turnSignal = 0; // 0=off, 1=left, 2=right, 3=hazard
+        private boolean turnPhaseOn = true;
+        private final Runnable turnBlink = new Runnable() {
+            @Override
+            public void run() {
+                if (turnSignal == 0) {
+                    turnPhaseOn = true;
+                    return;
+                }
+                turnPhaseOn = !turnPhaseOn;
+                invalidate();
+                postDelayed(this, 500);
+            }
+        };
         private boolean chargingGlow = false;
         private final Paint alive = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -118,10 +131,25 @@ final class LiveViews {
 
         void setLights(boolean brake, int turn, boolean highBeam) {
             if (brake == brakeOn && turn == turnSignal && highBeam == highBeamOn) return;
+            int prevTurn = turnSignal;
             brakeOn = brake;
             turnSignal = turn;
             highBeamOn = highBeam;
+            if (turn != 0 && prevTurn == 0) {
+                turnPhaseOn = true;
+                removeCallbacks(turnBlink);
+                postDelayed(turnBlink, 500);
+            } else if (turn == 0 && prevTurn != 0) {
+                removeCallbacks(turnBlink);
+                turnPhaseOn = true;
+            }
             invalidate();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            removeCallbacks(turnBlink);
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -156,8 +184,8 @@ final class LiveViews {
                 cv.drawRoundRect(l + cw * 0.10f, gy - bh / 2f, rt - cw * 0.10f, gy + bh / 2f, bh / 2f, bh / 2f, alive);
             }
 
-            // Turn signal / hazard amber corner indicators
-            if (turnSignal != 0) {
+            // Turn signal / hazard amber corner indicators (blinks 500 ms ON / 500 ms OFF)
+            if (turnSignal != 0 && turnPhaseOn) {
                 boolean leftSig = (turnSignal == 1 || turnSignal == 3);
                 boolean rightSig = (turnSignal == 2 || turnSignal == 3);
                 alive.setStyle(Paint.Style.FILL);

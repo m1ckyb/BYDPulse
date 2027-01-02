@@ -235,8 +235,9 @@ final class CarReport {
             int[] fx = adas.lightEffects();
             top.append(String.format(Locale.US, "  %-40s %s / %s (1 on, 2 off)%n", "BYD light effects: multi-colour, music", fx[0], fx[1]));
             // issue #21: DiLink 5 extra convenience toggles + brake/turn light getters (read-only)
-            top.append(String.format(Locale.US, "  %-40s stop=%s, turn=%s (brake=%s, normTurn=%s)%n",
-                    "wireframe lights (#21)", adas.stopLightRaw(), adas.turnSignalRaw(), adas.brakeOn(), adas.turnSignal()));
+            top.append(String.format(Locale.US, "  %-40s stop=%s, turn=%s, flash=%s (brake=%s, normTurn=%s)%n",
+                    "wireframe lights (#21)", adas.stopLightRaw(), adas.turnSignalRaw(), adas.turnFlashRaw(),
+                    adas.brakeOn(), adas.turnSignal()));
             top.append(String.format(Locale.US, "  %-40s lockWin=%s rainWin=%s wiper=%s welcome=%s speedLock=%s mirrorFold=%s%n",
                     "extra DiLink 5 toggles (#21)",
                     adas.carToggle("getLockCarRiseWindow"),

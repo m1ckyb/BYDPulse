@@ -2021,6 +2021,12 @@ final class AdasClient {
         return orMinus(call(body, BODY_DESC, c.code(c.body, "getTurnLightState"), "getTurnLightState", null));
     }
 
+    /** Raw turn signal flash phase value (code 394) for CarReport diagnostics. */
+    int turnFlashRaw() {
+        Codes c = Codes.get();
+        return orMinus(call(body, BODY_DESC, c.code(c.body, "getTurnLightFlashState"), "getTurnLightFlashState", null));
+    }
+
     /** Raw brake lamp value for CarReport diagnostics. */
     int stopLightRaw() {
         Codes c = Codes.get();
