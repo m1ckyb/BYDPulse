@@ -48,7 +48,7 @@ if [ "$CHOICE" = nagkiller ]; then
   WD_NAME="naglab_watchdog.sh"
 else
   APP_NAME="BYD Pulse"
-  REPO="m1ckyb/BYDPulse"
+  REPO="BYDPulse/BYDPulse"
   PKG="au.m1ckyb.bydpulse"
   ACT="au.m1ckyb.bydpulse/au.jaso.naglab.MainActivity"
   LISTENER="au.m1ckyb.bydpulse/au.jaso.naglab.NagListener"

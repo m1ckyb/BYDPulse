@@ -293,7 +293,7 @@ function Remove-PinApp {
 if ($Target -eq "pulse" -or $Target -eq "all") {
     Remove-DockApp
     Remove-PinApp
-    Remove-MainApp "BYD Pulse" $PulsePkg "m1ckyb/BYDPulse" "bydpulse.apk" "bydpulse" "bydpulse_watchdog" "/sdcard/Download/.bydpulse"
+    Remove-MainApp "BYD Pulse" $PulsePkg "BYDPulse/BYDPulse" "bydpulse.apk" "bydpulse" "bydpulse_watchdog" "/sdcard/Download/.bydpulse"
 }
 
 if ($Target -eq "nagkiller" -or $Target -eq "all") {

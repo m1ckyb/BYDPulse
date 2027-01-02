@@ -273,7 +273,7 @@ remove_pin_app() {
 if [ "$TARGET" = pulse ] || [ "$TARGET" = all ]; then
   remove_dock_app
   remove_pin_app
-  remove_main_app "BYD Pulse" "$PULSE_PKG" "m1ckyb/BYDPulse" "bydpulse.apk" "bydpulse" "bydpulse_watchdog" "/sdcard/Download/.bydpulse"
+  remove_main_app "BYD Pulse" "$PULSE_PKG" "BYDPulse/BYDPulse" "bydpulse.apk" "bydpulse" "bydpulse_watchdog" "/sdcard/Download/.bydpulse"
 fi
 
 if [ "$TARGET" = nagkiller ] || [ "$TARGET" = all ]; then

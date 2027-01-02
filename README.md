@@ -139,7 +139,7 @@ Available in **System**:
 - **Custom Home Launcher & 24-Hour Time**: Toggle default-home persistence, switch between 24-hour (default) and 12-hour time across the app, choose dynamic Launcher Accent, switch between *Launcher + Nag Killer* and *Launcher Only* mode, or re-run the First-Start Setup Wizard.
 - **ADB Rescue & Keep Wi-Fi ON**: Integrates [BYD-ADB-Unlock](https://github.com/DottoreTozzi/BYD-ADB-Unlock) (MIT) to restore both standard (`adb_enabled`) and wireless ADB after reboots, plus **Keep Wi-Fi ON with CarPlay / Android Auto** via local ADB.
 - **Local Backup & Restore**: Saves all settings, dock pins, driver profiles, and trip/battery history locally (`bydpulse-backup.json`) for easy restore after reinstalls, plus full service-visit settings backup/restore (`SettingsBackup`).
-- **In-Car OTA Updates**: Automatically checks [GitHub Releases](https://github.com/m1ckyb/BYDPulse/releases) and installs updates seamlessly via local ADB.
+- **In-Car OTA Updates**: Automatically checks [GitHub Releases](https://github.com/BYDPulse/BYDPulse/releases) and installs updates seamlessly via local ADB.
 
 <p align="center">
   <img src="img/pulse-hub-system.png" width="100%" alt="BYD Pulse Hub — System Tab">
@@ -228,7 +228,7 @@ Output APK: `app/build/bydpulse.apk` (install via `adb install -r app/build/bydp
 
 ## Having an issue?
 
-- **Launcher / BYD Pulse features or enhancements**: Open an issue on the [BYD Pulse issue tracker](https://github.com/m1ckyb/BYDPulse/issues).
+- **Launcher / BYD Pulse features or enhancements**: Open an issue on the [BYD Pulse issue tracker](https://github.com/BYDPulse/BYDPulse/issues).
 - **Core Nag Killer features** (nag silencing, driver profiles, start-up comfort, trips, charging, battery health, etc.): The best place to ask or report is the [byd-nag-killer issue tracker](https://github.com/jasoisjaso/byd-nag-killer/issues).
 
 ---
@@ -251,4 +251,4 @@ Also consider supporting **Nag Killer** ([jasoisjaso/byd-nag-killer](https://git
 - Automatic HUD brightness, full HUD controls, Safe Self-Test, and CarPlay / Android Auto switching inspired by [chrisfriday/build-your-profiles](https://github.com/chrisfriday/build-your-profiles) (MIT).
 - ADB boot persistence inspired by [DottoreTozzi/BYD-ADB-Unlock](https://github.com/DottoreTozzi/BYD-ADB-Unlock) (MIT).
 - Average speed camera corridor data sourced from [OpenStreetMap](https://www.openstreetmap.org) contributors (ODbL).
-- Maintained by [@m1ckyb](https://github.com/m1ckyb/BYDPulse).
+- Maintained by [@m1ckyb](https://github.com/BYDPulse/BYDPulse).

@@ -51,7 +51,7 @@ if ($Choice -eq "nagkiller") {
     $WdName = "naglab_watchdog.sh"
 } else {
     $AppName = "BYD Pulse"
-    $Repo = "m1ckyb/BYDPulse"
+    $Repo = "BYDPulse/BYDPulse"
     $Pkg = "au.m1ckyb.bydpulse"
     $Act = "au.m1ckyb.bydpulse/au.jaso.naglab.MainActivity"
     $Listener = "au.m1ckyb.bydpulse/au.jaso.naglab.NagListener"
