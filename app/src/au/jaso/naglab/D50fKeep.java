@@ -187,7 +187,9 @@ final class D50fKeep {
         }
         try {
             D50fCar car = new D50fCar(c, "app");
-            String motion = D50fPlan.motion(car.gear(), car.speed());
+            int gear = car.gear();
+            String motion = D50fPlan.motion(gear, car.speed());
+            if (gear == D50fPlan.GEAR_P) last.put("gear", gear);
             if (carStarted) {
                 carStarted = false;
                 freshStart(c, fails, said, "boot message");
@@ -233,13 +235,7 @@ final class D50fKeep {
                     }
                 } else if (a == D50fKeepPlan.WRITE) {
                     String w = car.write(s.group, s.set, p.write);
-                    int after = D50fPlan.UNREAD;
-                    long until = D50fCar.now() + 6000;
-                    while (D50fCar.now() < until) {
-                        Thread.sleep(500);
-                        after = car.read(s.group, s.status);
-                        if (after == p.off) break;
-                    }
+                    int after = readBack(car, s.group, s.status, p.off, 6000);
                     if (after == p.on || after == p.off) last.put(s.key, after);
                     boolean ok = after == p.off;
                     if (!ok) failed(s.key, fails, f);
@@ -249,10 +245,41 @@ final class D50fKeep {
                 }
             }
             st.append(lane);
+            // did the switches make it before the car drove off? Otherwise a report can't tell (NVQC2M)
+            gear = car.gear();
+            if (gear >= 1 && gear <= 10) {
+                Integer was = last.put("gear", gear);
+                if (was != null && was == D50fPlan.GEAR_P && gear != D50fPlan.GEAR_P) {
+                    StringBuilder left = new StringBuilder();   // as last read, after any write of this look
+                    for (D50fPlan.Sw s : D50fPlan.ALL) if (last.containsKey(s.key)) left.append(' ').append(s.key).append('=').append(last.get(s.key));
+                    if (last.containsKey("lane")) left.append(" lane=").append(D50fPlan.show(last.get("lane")));
+                    D50fTest.log(c, "keep: the car is out of P (gear " + gear + "), app up " + (SystemClock.elapsedRealtime() - started) / 1000 + " s:" + left);
+                }
+            }
             status = "on, last look app up " + t + " s: " + st.toString().trim();
         } finally {
             D50fTest.busy = false;
         }
+    }
+
+    /** Reads a switch until it says want, for up to ms. A kick in the meantime waits until it's
+     *  done, so a write is always read back and logged, then has the car looked at again. */
+    private static int readBack(D50fCar car, String group, String status, int want, long ms) {
+        boolean kicked = false;
+        int after = D50fPlan.UNREAD;
+        long until = D50fCar.now() + ms;
+        while (D50fCar.now() < until) {
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                kicked = true;
+                continue;
+            }
+            after = car.read(group, status);
+            if (after == want) break;
+        }
+        if (kicked) Thread.currentThread().interrupt();
+        return after;
     }
 
     /** What Try off once proved for s, if it was with the command used now; else null. */
@@ -303,13 +330,7 @@ final class D50fKeep {
             }
         } else if (a == D50fKeepPlan.WRITE) {
             String w = car.write("Adas", D50fTest.LANE_SET, write);
-            int after = D50fPlan.UNREAD;
-            long until = D50fCar.now() + 3000;
-            while (D50fCar.now() < until) {
-                Thread.sleep(500);
-                after = car.read("Adas", D50fTest.LANE_STATUS);
-                if (after == target) break;
-            }
+            int after = readBack(car, "Adas", D50fTest.LANE_STATUS, target, 3000);
             last.put("lane", after);
             boolean ok = after == target;
             if (!ok) failed("lane", fails, f);
