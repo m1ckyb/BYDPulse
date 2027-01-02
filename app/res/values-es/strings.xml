@@ -1315,4 +1315,14 @@
     <string name="rack_warn_on">"Modo remolque activado"</string>
     <string name="rack_once_sub">"Apagado: sigue activo, con aviso en cada arranque"</string>
     <string name="rack_once">"Apagar en el próximo arranque"</string>
+    <string name="charge_mon_title">"Monitor de carga"</string>
+    <string name="charge_mon_power">"Potencia de carga"</string>
+    <string name="charge_to_80">"Tiempo hasta 80 %%"</string>
+    <string name="charge_to_80_short">"a 80 %%"</string>
+    <string name="charge_mon_complete">"Carga completa"</string>
+    <string name="charge_mon_plugged">"Conectado"</string>
+    <string name="charge_mon_reached">"Alcanzado"</string>
+    <string name="charge_mon_est_note">"Tiempo hasta 80 %% estimado según la potencia actual; la carga DC reduce cerca del 80 %%."</string>
+    <string name="charge_mon_open_live">"Abrir Live"</string>
+    <string name="pulse_ui_close">"Cerrar"</string>
 </resources>

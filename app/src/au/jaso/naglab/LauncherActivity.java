@@ -662,6 +662,8 @@ public class LauncherActivity extends Activity {
         chargeSection.setBackground(pillBg(BrandConfig.GREEN_DEEP, dp(12), BrandConfig.GREEN, dp(1)));
         chargeSection.setPadding(dp(10), dp(7), dp(10), dp(7));
         chargeSection.setVisibility(View.GONE);
+        chargeSection.setClickable(true);
+        chargeSection.setOnClickListener(v -> showChargingMonitorDialog());
         LinearLayout chTop = new LinearLayout(this);
         chTop.setOrientation(LinearLayout.HORIZONTAL);
         chTop.setGravity(Gravity.CENTER_VERTICAL);
@@ -3430,6 +3432,184 @@ public class LauncherActivity extends Activity {
 
         dlg.setContentView(box);
         dlg.show();
+    }
+
+    private void showChargingMonitorDialog() {
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(pillBg(BrandConfig.CARD, dp(18), BrandConfig.GREEN, dp(1)));
+        box.setPadding(dp(22), dp(18), dp(22), dp(18));
+        box.setMinimumWidth(dp(portrait ? 380 : 540));
+
+        // Header row: status title + SoC %
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView statusTv = txt(Words.t("pulse_ui_charging"), 18, BrandConfig.GREEN, true);
+        final TextView socTv = txt("—%", 28, BrandConfig.TEXT, true);
+        header.addView(statusTv, new LinearLayout.LayoutParams(0, -2, 1f));
+        header.addView(socTv, new LinearLayout.LayoutParams(-2, -2));
+        box.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+        // Charging bar
+        final BatteryViews.Bar bar = new BatteryViews.Bar(this);
+        bar.setLow(false);
+        bar.setPlugged(true);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(9));
+        barLp.topMargin = dp(8);
+        box.addView(bar, barLp);
+
+        // Car graphic with green charging halo
+        final LiveViews.TyreCar carView = new LiveViews.TyreCar(this);
+        LinearLayout.LayoutParams carLp = new LinearLayout.LayoutParams(-1, dp(portrait ? 150 : 140));
+        carLp.topMargin = dp(10);
+        carLp.bottomMargin = dp(8);
+        box.addView(carView, carLp);
+
+        // 2-column grid of charging stats
+        final TextView powerVal = txt("—", 20, BrandConfig.GREEN, true);
+        final TextView speedAddedVal = txt("—", 16, BrandConfig.TEXT, true);
+        final TextView to80Val = txt("—", 20, BrandConfig.ACCENT_TEXT, true);
+        final TextView toFullVal = txt("—", 20, BrandConfig.TEXT, true);
+        final TextView rangeVal = txt("—", 18, BrandConfig.TEXT, true);
+        final TextView realRangeVal = txt("—", 18, BrandConfig.TEXT, true);
+
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(chargeStatCell(Words.t("charge_mon_power"), powerVal), new LinearLayout.LayoutParams(0, -2, 1f));
+        View g1 = new View(this);
+        row1.addView(g1, new LinearLayout.LayoutParams(dp(10), 1));
+        row1.addView(chargeStatCell(Words.t("live_per_hour"), speedAddedVal), new LinearLayout.LayoutParams(0, -2, 1f));
+        box.addView(row1, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(-1, -2);
+        r2Lp.topMargin = dp(8);
+        row2.addView(chargeStatCell(Words.t("charge_to_80"), to80Val), new LinearLayout.LayoutParams(0, -2, 1f));
+        View g2 = new View(this);
+        row2.addView(g2, new LinearLayout.LayoutParams(dp(10), 1));
+        row2.addView(chargeStatCell(Words.t("live_to_full"), toFullVal), new LinearLayout.LayoutParams(0, -2, 1f));
+        box.addView(row2, r2Lp);
+
+        LinearLayout row3 = new LinearLayout(this);
+        row3.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r3Lp = new LinearLayout.LayoutParams(-1, -2);
+        r3Lp.topMargin = dp(8);
+        row3.addView(chargeStatCell(Words.t("live_range"), rangeVal), new LinearLayout.LayoutParams(0, -2, 1f));
+        View g3 = new View(this);
+        row3.addView(g3, new LinearLayout.LayoutParams(dp(10), 1));
+        row3.addView(chargeStatCell(Words.t("live_your_range"), realRangeVal), new LinearLayout.LayoutParams(0, -2, 1f));
+        box.addView(row3, r3Lp);
+
+        TextView noteTv = txt(Words.t("charge_mon_est_note"), 11, BrandConfig.DIM, false);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
+        noteLp.topMargin = dp(10);
+        box.addView(noteTv, noteLp);
+
+        // Footer buttons: Open Live + Close
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(-1, -2);
+        fLp.topMargin = dp(14);
+        footer.addView(topActionBtn(Words.t("charge_mon_open_live"), BrandConfig.ACCENT_DEEP, BrandConfig.ACCENT_TEXT, () -> {
+            dlg.dismiss();
+            startActivity(new Intent(this, LiveActivity.class));
+        }));
+        footer.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        footer.addView(topActionBtn(Words.t("pulse_ui_close"), BrandConfig.RAISED, BrandConfig.TEXT, dlg::dismiss));
+        box.addView(footer, fLp);
+
+        final Runnable refreshDlg = new Runnable() {
+            @Override public void run() {
+                if (!dlg.isShowing()) return;
+                Trips.Reading r = NagService.live;
+                int soc = r != null ? r.soc : -1;
+                int carRange = r != null ? r.range : -1;
+                PulseFeatures.RealRange rr = PulseFeatures.calcRealRange(cachedTrips, r);
+                float ckw = NagService.chargeKw;
+                boolean activeChg = NagService.isActivelyCharging();
+                boolean done = NagService.chargeDone;
+                boolean plugged = NagService.plugged;
+
+                if (done) {
+                    statusTv.setText(Words.t("charge_mon_complete"));
+                    statusTv.setTextColor(BrandConfig.GREEN);
+                } else if (activeChg) {
+                    statusTv.setText(Words.t("pulse_ui_charging"));
+                    statusTv.setTextColor(BrandConfig.GREEN);
+                } else if (plugged) {
+                    statusTv.setText(Words.t("charge_mon_plugged"));
+                    statusTv.setTextColor(BrandConfig.ORANGE);
+                } else {
+                    statusTv.setText(Words.t("charge_mon_title"));
+                    statusTv.setTextColor(BrandConfig.SUB);
+                }
+
+                socTv.setText(soc >= 0 ? (soc + "%") : "—%");
+                bar.set(-1, Math.max(0, soc), activeChg);
+
+                PulseFeatures.Telemetry t = NagService.pulseTelemetry;
+                if (t != null) {
+                    carView.setCarState(t.doorMask, t.windowOpenPct, t.sunshadePct, t.lampsOn, plugged);
+                } else {
+                    carView.setCarState(0, 0, 0, false, plugged);
+                }
+                carView.setDrive(Float.NaN, false, activeChg ? BrandConfig.GREEN : BrandConfig.ACCENT);
+
+                powerVal.setText(activeChg && !Float.isNaN(ckw)
+                        ? String.format(Locale.US, "%.1f kW", ckw) : "—");
+                powerVal.setTextColor(activeChg ? BrandConfig.GREEN : BrandConfig.SUB);
+
+                int addKmH = activeChg ? Live.kmPerHour(ckw, rr.recentEff) : -1;
+                speedAddedVal.setText(addKmH >= 0 ? ("+" + addKmH + " km/h") : "—");
+
+                int to80 = activeChg ? Live.minutesToSoc(soc, 80, ckw, Trips.PACK_KWH) : -1;
+                if (soc >= 80) {
+                    to80Val.setText(Words.t("charge_mon_reached"));
+                    to80Val.setTextColor(BrandConfig.GREEN);
+                } else if (to80 > 0) {
+                    to80Val.setText("~" + PulseFeatures.formatEta(to80));
+                    to80Val.setTextColor(BrandConfig.ACCENT_TEXT);
+                } else {
+                    to80Val.setText("—");
+                    to80Val.setTextColor(BrandConfig.SUB);
+                }
+
+                String etaFull = PulseFeatures.formatEta(NagService.chargeRestMin);
+                toFullVal.setText(!etaFull.isEmpty() ? etaFull : "—");
+
+                rangeVal.setText(carRange >= 0 ? (carRange + " km") : "—");
+                realRangeVal.setText(rr.realKm >= 0 ? ("~" + rr.realKm + " km") : "—");
+
+                box.postDelayed(this, 1000);
+            }
+        };
+
+        dlg.setOnDismissListener(d -> box.removeCallbacks(refreshDlg));
+        dlg.setContentView(box);
+        dlg.show();
+        box.post(refreshDlg);
+    }
+
+    private LinearLayout chargeStatCell(String label, TextView valueView) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setBackground(pillBg(BrandConfig.RAISED, dp(12), BrandConfig.LINE, dp(1)));
+        cell.setPadding(dp(12), dp(9), dp(12), dp(9));
+        TextView lbl = txt(label, 11, BrandConfig.SUB, false);
+        cell.addView(lbl, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(-1, -2);
+        vLp.topMargin = dp(2);
+        cell.addView(valueView, vLp);
+        return cell;
     }
 
     private void showDriveModePicker() {

@@ -260,8 +260,13 @@ public class LiveActivity extends Activity {
             speedDial.value(s.soc >= 0 ? s.soc : Float.NaN, Float.NaN, Float.NaN);
             speedDial.centre(s.soc >= 0 ? String.valueOf(s.soc) : NONE, "%", Words.t("live_battery"), SUB);
             speedDial.top(Words.t(s.state == 2 ? "live_charge_done" : "live_charging"), MainActivity.ACCENT, "", SUB, false);
+            int to80 = on ? Live.minutesToSoc(s.soc, 80, s.kw, Trips.PACK_KWH) : -1;
+            String toFullLabel = Words.t("live_to_full");
+            if (to80 > 0) {
+                toFullLabel = toFullLabel + "  ·  ~" + (to80 / 60) + ":" + String.format(java.util.Locale.US, "%02d", to80 % 60) + " " + Words.t("charge_to_80_short");
+            }
             speedDial.bottom(s.rest >= 0 ? (s.rest / 60) + ":" + String.format(java.util.Locale.US, "%02d", s.rest % 60) : NONE,
-                    TEXT, Words.t("live_to_full"));
+                    TEXT, toFullLabel);
             float kwMax = Live.chargeDialMax(on ? s.kw : Float.NaN);
             powerDial.scale(0, kwMax, 0, kwMax / 40f, kwMax > 25 ? 50 : 5, Float.NaN);
             powerDial.look(MainActivity.ACCENT, false);

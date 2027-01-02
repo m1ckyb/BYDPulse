@@ -815,4 +815,15 @@ final class Live {
     static boolean charging(int plug) {
         return plug >= 1 && plug <= 3;
     }
+
+    /** Estimated minutes remaining to reach targetSoc at the current charging power.
+     *  Returns -1 when not charging, target already reached, or inputs are invalid.
+     *  Note: on DC fast chargers power tapers above ~80%, so this is an estimate. */
+    static int minutesToSoc(int soc, int targetSoc, float kw, float packKwh) {
+        if (soc < 0 || soc >= targetSoc || targetSoc > 100) return -1;
+        if (Float.isNaN(kw) || kw <= 0.2f || kw > 400f) return -1;
+        if (Float.isNaN(packKwh) || packKwh <= 10f || packKwh > 250f) return -1;
+        float kwhNeeded = (targetSoc - soc) / 100f * packKwh;
+        return Math.max(1, Math.round(kwhNeeded / kw * 60f));
+    }
 }

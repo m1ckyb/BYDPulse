@@ -1317,4 +1317,14 @@
     <string name="rack_warn_on">"Mode remorquage actif"</string>
     <string name="rack_once_sub">"Désactivé : reste actif, avec un avertissement à chaque démarrage"</string>
     <string name="rack_once">"Arrêter au prochain démarrage"</string>
+    <string name="charge_mon_title">"Moniteur de charge"</string>
+    <string name="charge_mon_power">"Puissance de charge"</string>
+    <string name="charge_to_80">"Temps jusqu\'à 80 %%"</string>
+    <string name="charge_to_80_short">"à 80 %%"</string>
+    <string name="charge_mon_complete">"Charge terminée"</string>
+    <string name="charge_mon_plugged">"Branché"</string>
+    <string name="charge_mon_reached">"Atteint"</string>
+    <string name="charge_mon_est_note">"Temps jusqu\'à 80 %% estimé selon la puissance actuelle ; la charge DC ralentit vers 80 %%."</string>
+    <string name="charge_mon_open_live">"Ouvrir Live"</string>
+    <string name="pulse_ui_close">"Fermer"</string>
 </resources>

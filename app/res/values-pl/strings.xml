@@ -1836,4 +1836,14 @@
     <string name="rack_warn_on">"Tryb holowania włączony"</string>
     <string name="rack_once_sub">"Wył.: zostaje włączony, z ostrzeżeniem przy każdym starcie"</string>
     <string name="rack_once">"Wyłącz przy następnym starcie"</string>
+    <string name="charge_mon_title">"Monitor ładowania"</string>
+    <string name="charge_mon_power">"Moc ładowania"</string>
+    <string name="charge_to_80">"Czas do 80%%"</string>
+    <string name="charge_to_80_short">"do 80%%"</string>
+    <string name="charge_mon_complete">"Ładowanie zakończone"</string>
+    <string name="charge_mon_plugged">"Podłączono"</string>
+    <string name="charge_mon_reached">"Osiągnięto"</string>
+    <string name="charge_mon_est_note">"Czas do 80%% szacowany na podstawie obecnej mocy; ładowanie DC zwalnia przy 80%%."</string>
+    <string name="charge_mon_open_live">"Otwórz Live"</string>
+    <string name="pulse_ui_close">"Zamknij"</string>
 </resources>

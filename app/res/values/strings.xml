@@ -1809,4 +1809,14 @@
     <string name="rack_warn_on">"Tow mode is on"</string>
     <string name="rack_once_sub">"Off: stays on, with a warning at every start"</string>
     <string name="rack_once">"Switch off at the next start"</string>
+    <string name="charge_mon_title">"Charging Monitor"</string>
+    <string name="charge_mon_power">"Charging power"</string>
+    <string name="charge_to_80">"Time to 80%%"</string>
+    <string name="charge_to_80_short">"to 80%%"</string>
+    <string name="charge_mon_complete">"Charge complete"</string>
+    <string name="charge_mon_plugged">"Plugged in"</string>
+    <string name="charge_mon_reached">"Reached"</string>
+    <string name="charge_mon_est_note">"Time to 80%% is estimated from current power; DC charging tapers near 80%%."</string>
+    <string name="charge_mon_open_live">"Open Live"</string>
+    <string name="pulse_ui_close">"Close"</string>
 </resources>

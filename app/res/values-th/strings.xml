@@ -1314,4 +1314,14 @@
     <string name="rack_warn_on">"โหมดลากจูงเปิดอยู่"</string>
     <string name="rack_once_sub">"ปิด: เปิดค้างไว้ พร้อมคำเตือนทุกครั้งที่สตาร์ท"</string>
     <string name="rack_once">"ปิดเมื่อสตาร์ทครั้งถัดไป"</string>
+    <string name="charge_mon_title">"หน้าจอติดตามการชาร์จ"</string>
+    <string name="charge_mon_power">"กำลังไฟชาร์จ"</string>
+    <string name="charge_to_80">"เวลาถึง 80%%"</string>
+    <string name="charge_to_80_short">"ถึง 80%%"</string>
+    <string name="charge_mon_complete">"ชาร์จเสร็จแล้ว"</string>
+    <string name="charge_mon_plugged">"เสียบสายแล้ว"</string>
+    <string name="charge_mon_reached">"ถึงแล้ว"</string>
+    <string name="charge_mon_est_note">"เวลาถึง 80%% ประมาณจากกำลังไฟปัจจุบัน การชาร์จ DC จะลดความเร็วใกล้ 80%%"</string>
+    <string name="charge_mon_open_live">"เปิด Live"</string>
+    <string name="pulse_ui_close">"ปิด"</string>
 </resources>

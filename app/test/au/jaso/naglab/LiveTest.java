@@ -269,6 +269,7 @@ public final class LiveTest {
         driverSide();
         driveUse();
         compare();
+        minutesToSocTest();
 
         if (fails > 0) {
             System.out.println(fails + " FAILED");
@@ -366,5 +367,21 @@ public final class LiveTest {
         c = Live.compare(17.3f, Float.NaN);
         check(c.hasMine() && !c.hasDiff(), "no recent figure from the car: this drive alone");
         check(!Live.compare(17.3f, 0f).hasDiff(), "a recent figure of 0 is no reading, not 17.3 worse");
+    }
+
+    static void minutesToSocTest() {
+        // 50% -> 80% on 82.5 kWh pack at 10 kW: 24.75 kWh / 10 kW = 2.475 h = 149 min
+        int m = Live.minutesToSoc(50, 80, 10f, 82.5f);
+        check(m == 149, "50->80% @ 10kW on 82.5kWh: ~149 min (got " + m + ")");
+        // Already at or above 80%
+        check(Live.minutesToSoc(80, 80, 50f, 82.5f) == -1, "at target: -1");
+        check(Live.minutesToSoc(92, 80, 50f, 82.5f) == -1, "above target: -1");
+        // Invalid inputs
+        check(Live.minutesToSoc(-1, 80, 50f, 82.5f) == -1, "unknown soc: -1");
+        check(Live.minutesToSoc(40, 80, 0f, 82.5f) == -1, "zero kw: -1");
+        check(Live.minutesToSoc(40, 80, Float.NaN, 82.5f) == -1, "NaN kw: -1");
+        check(Live.minutesToSoc(40, 80, 50f, 0f) == -1, "zero pack: -1");
+        // Very short remaining charge rounds up to at least 1 min
+        check(Live.minutesToSoc(79, 80, 200f, 82.5f) == 1, "sub-minute rounds to 1 min");
     }
 }

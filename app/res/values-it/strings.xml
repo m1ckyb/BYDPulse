@@ -1756,4 +1756,14 @@
     <string name="rack_warn_on">"Modalità traino attiva"</string>
     <string name="rack_once_sub">"Off: resta attiva, con un avviso a ogni avvio"</string>
     <string name="rack_once">"Spegni al prossimo avvio"</string>
+    <string name="charge_mon_title">"Monitor di ricarica"</string>
+    <string name="charge_mon_power">"Potenza di ricarica"</string>
+    <string name="charge_to_80">"Tempo all\'80%%"</string>
+    <string name="charge_to_80_short">"all\'80%%"</string>
+    <string name="charge_mon_complete">"Ricarica completata"</string>
+    <string name="charge_mon_plugged">"Collegato"</string>
+    <string name="charge_mon_reached">"Raggiunto"</string>
+    <string name="charge_mon_est_note">"Tempo all\'80%% stimato dalla potenza attuale; la ricarica DC rallenta vicino all\'80%%."</string>
+    <string name="charge_mon_open_live">"Apri Live"</string>
+    <string name="pulse_ui_close">"Chiudi"</string>
 </resources>

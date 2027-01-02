@@ -1443,4 +1443,14 @@
     <string name="rack_warn_on">"Anhängermodus ist an"</string>
     <string name="rack_once_sub">"Aus: bleibt an, mit Warnung bei jedem Start"</string>
     <string name="rack_once">"Beim nächsten Start ausschalten"</string>
+    <string name="charge_mon_title">"Lademonitor"</string>
+    <string name="charge_mon_power">"Ladeleistung"</string>
+    <string name="charge_to_80">"Zeit bis 80 %%"</string>
+    <string name="charge_to_80_short">"bis 80 %%"</string>
+    <string name="charge_mon_complete">"Laden abgeschlossen"</string>
+    <string name="charge_mon_plugged">"Angesteckt"</string>
+    <string name="charge_mon_reached">"Erreicht"</string>
+    <string name="charge_mon_est_note">"Zeit bis 80 %% aus aktueller Leistung geschätzt; DC-Laden drosselt ab ca. 80 %%."</string>
+    <string name="charge_mon_open_live">"Live öffnen"</string>
+    <string name="pulse_ui_close">"Schließen"</string>
 </resources>

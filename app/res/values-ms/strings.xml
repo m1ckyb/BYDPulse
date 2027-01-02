@@ -1314,4 +1314,14 @@
     <string name="rack_warn_on">"Mod tunda hidup"</string>
     <string name="rack_once_sub">"Mati: kekal hidup, dengan amaran setiap kali bermula"</string>
     <string name="rack_once">"Matikan pada permulaan seterusnya"</string>
+    <string name="charge_mon_title">"Monitor Pengecasan"</string>
+    <string name="charge_mon_power">"Kuasa pengecasan"</string>
+    <string name="charge_to_80">"Masa ke 80%%"</string>
+    <string name="charge_to_80_short">"ke 80%%"</string>
+    <string name="charge_mon_complete">"Pengecasan selesai"</string>
+    <string name="charge_mon_plugged">"Dipasang"</string>
+    <string name="charge_mon_reached">"Dicapai"</string>
+    <string name="charge_mon_est_note">"Masa ke 80%% dianggarkan daripada kuasa semasa; pengecasan DC perlahan menghampiri 80%%."</string>
+    <string name="charge_mon_open_live">"Buka Live"</string>
+    <string name="pulse_ui_close">"Tutup"</string>
 </resources>
